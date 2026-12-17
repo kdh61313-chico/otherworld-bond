@@ -48,7 +48,7 @@ export const CORE_ASSETS = [
   CHAR_PARTS.heads.m, CHAR_PARTS.heads.f,
   CHAR_PARTS.outfits.peasant.m, CHAR_PARTS.outfits.peasant.f, CHAR_PARTS.outfits.ranger.m, CHAR_PARTS.outfits.ranger.f,
   ...CHAR_PARTS.hair, CHAR_PARTS.beard,
-  'enemies/Wolf.glb', 'enemies/Orc.glb', 'enemies/Bull.glb',
+  'enemies/Wolf.glb', 'enemies/Orc.glb', 'enemies/Bull.glb', 'enemies/Skeleton_Minion.glb', 'enemies/Skeleton_Warrior.glb', 'enemies/Yeti.glb', 'enemies/Demon.glb',
 ];
 
 // ---------- 동작 ----------

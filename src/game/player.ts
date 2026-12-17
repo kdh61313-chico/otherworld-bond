@@ -2,6 +2,8 @@ import * as THREE from 'three'
 import { JOBS, RACES, XP_TABLE, MAX_LEVEL, RANGED_KINDS, type JobDef, type RaceDef, type SkillDef } from '../data'
 import type { SaveData } from '../save'
 import { ITEMS, ensureInventory, type ItemDef } from '../items'
+import { extraMods } from '../content'
+import { totalMods, STAT_PER_LEVEL, SKILL_PER_LEVEL, type TotalMods } from '../progress'
 import { Avatar, type Anim } from '../char/avatar'
 import type { Input } from '../engine/input'
 import type { World } from '../world/world'
@@ -63,6 +65,11 @@ export class Player {
   def = 1
   spd = 7
   critRate = 0.15
+  mods!: TotalMods
+  ride: { speed: number; height: number } | null = null // 탈것을 탄 동안
+  private skillWin = 0
+  private overloadT = 0
+  private counterCd = 0
   atkSpeed = 1
   dead = false
   private deadT = 0
@@ -103,7 +110,7 @@ export class Player {
     this.recalc(true)
   }
 
-  get weapon() { return this.job.weapons[this.save.weapon] }
+  get weapon() { return this.job.weapons[this.item?.slot ?? 0] }
   private lookOf(i: number) { return ITEMS[this.save.equip[i]]?.look ?? 0 }
   get item(): ItemDef | undefined { return ITEMS[this.save.equip[this.save.weapon]] }
   // 무기를 바꿔 끼면 모양과 능력치를 다시 맞춘다
@@ -115,14 +122,19 @@ export class Player {
     const s = this.job.stats, b = this.race.bonus
     const lv = 1 + (this.save.level - 1) * 0.08
     const it = this.item
-    this.maxHp = Math.round(s.hp * (1 + (b.hp ?? 0)) * lv * (1 + (it?.hp ?? 0) / 100))
-    this.maxMp = Math.round(s.mp * (1 + (b.mp ?? 0)))
-    this.atk = s.atk * (1 + (b.atk ?? 0)) * lv * (1 + (it?.atk ?? 0) / 100)
-    this.critRate = 0.15 + (it?.crit ?? 0) / 100
-    this.atkSpeed = 1 + (it?.spd ?? 0) / 100
-    this.def = s.def * (1 + (b.def ?? 0)) * lv
-    this.spd = s.spd * (1 + (b.spd ?? 0))
+    const m = this.mods = totalMods(this.job.id, this.race.id, this.save.learned ?? [], this.save.stats ?? { str: 0, vit: 0, agi: 0, spi: 0 })
+    const x = extraMods(this.save)
+    m.atk += x.atk; m.hp += x.hp; m.def += x.def; m.crit += x.crit; m.aspd += x.spd; m.regen += x.regen; m.mp += x.mp
+    const hpFrac = this.maxHp > 1 ? this.hp / this.maxHp : 1
+    this.maxHp = Math.round(s.hp * (1 + (b.hp ?? 0)) * lv * (1 + ((it?.hp ?? 0) + m.hp) / 100))
+    this.maxMp = Math.round(s.mp * (1 + (b.mp ?? 0)) * (1 + m.mp / 100))
+    this.atk = s.atk * (1 + (b.atk ?? 0)) * lv * (1 + ((it?.atk ?? 0) + m.atk) / 100)
+    this.critRate = 0.15 + ((it?.crit ?? 0) + m.crit) / 100
+    this.atkSpeed = 1 + ((it?.spd ?? 0) + m.aspd) / 100
+    this.def = s.def * (1 + (b.def ?? 0)) * lv * (1 + m.def / 100)
+    this.spd = s.spd * (1 + (b.spd ?? 0)) * (1 + m.move / 100)
     if (fill) { this.hp = this.maxHp; this.mp = this.maxMp }
+    else this.hp = Math.min(this.maxHp, Math.max(1, hpFrac * this.maxHp))
   }
 
   gainXp(n: number) {
@@ -130,9 +142,11 @@ export class Player {
     this.save.xp += n
     while (this.save.level < MAX_LEVEL && this.save.xp >= XP_TABLE[this.save.level]) {
       this.save.level++
+      this.save.statPts = (this.save.statPts ?? 0) + STAT_PER_LEVEL
+      this.save.skillPts = (this.save.skillPts ?? 0) + SKILL_PER_LEVEL
       this.recalc(true)
       this.host.fx.pillar(this.pos, 0xffe08a, 10, 1.2)
-      this.host.toast(`레벨 업! Lv.${this.save.level}`)
+      this.host.toast(`레벨 업! Lv.${this.save.level} · 능력치 +${STAT_PER_LEVEL}, 스킬 포인트 +${SKILL_PER_LEVEL}`)
     }
   }
 
@@ -141,7 +155,12 @@ export class Player {
     let dmg = this.atk * this.weapon.power * mult * (0.9 + Math.random() * 0.2)
     const crit = Math.random() < this.critRate
     if (crit) dmg *= 1.6
+    const m = this.mods
+    if (this.skillWin > 0) dmg *= 1 + m.skillDmg / 100
+    if (m.cores.has('execute') && e.hp < e.maxHp * 0.3) dmg *= 1.6
+    if (m.cores.has('bloodRage') && this.hp < this.maxHp / 2) dmg *= 1.25
     dmg = Math.round(dmg)
+    if (m.cores.has('lifesteal')) this.hp = Math.min(this.maxHp, this.hp + dmg * 0.06)
     e.takeDamage(dmg, this.pos, knock)
     const at = e.pos.clone().setY(e.pos.y + 1.6 * e.def.scale)
     this.host.fx.number(at, String(dmg), crit ? 'crit' : 'dmg')
@@ -151,7 +170,7 @@ export class Player {
     this.host.fx.spark(hitAt, crit ? 0xffd27a : this.job.line === '무협' ? 0xd8f0ff : 0xfff0c8, crit ? 14 : 8, crit ? 1.3 : 1)
     this.host.hitStop(crit ? 0.06 : 0.03)
     this.host.shake(crit ? 0.1 : 0.04)
-    this.ult = Math.min(100, this.ult + dmg * 0.03 * (this.race.id === 'machina' ? 2 : 1))
+    this.ult = Math.min(100, this.ult + dmg * 0.03 * (this.race.id === 'machina' ? 2 : 1) * (1 + m.ultGain / 100) * (m.cores.has('overload') ? 2 : 1))
     if (this.job.resource === '기') this.mp = Math.min(this.maxMp, this.mp + 2)
     this.inCombatT = 5
   }
@@ -161,6 +180,7 @@ export class Player {
     if (this.counterT > 0) { this.counterStrike(from); return }
     if (this.iframe > 0) {
       this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '회피!', 'info')
+      if (this.mods.cores.has('dodgeCounter') && this.counterCd <= 0) { this.counterCd = 1.2; this.later(0.05, () => this.counterStrike(from)) }
       return
     }
     let d = dmg * (100 / (100 + this.def * 4))
@@ -272,9 +292,17 @@ export class Player {
     return g
   }
 
-  private shoot(color: number, speed: number, mult: number, opts: Partial<Projectile> & { size?: number; range?: number; shape?: Shape; yawOff?: number; from?: THREE.Vector3 } = {}) {
+  private shoot(color: number, speed: number, mult: number, opts: Partial<Projectile> & { size?: number; range?: number; shape?: Shape; yawOff?: number; from?: THREE.Vector3; noTwin?: boolean } = {}) {
     const size = opts.size ?? 0.3
     const shape = opts.shape ?? 'orb'
+    if (this.skillWin > 1.2 && this.mods.cores.has('twin') && !opts.noTwin) this.shoot(color, speed, mult * 0.6, { ...opts, noTwin: true, yawOff: (opts.yawOff ?? 0) + 0.16 })
+    if (this.skillWin <= 0 && this.mods.cores.has('chain') && !opts.onHit) {
+      opts = { ...opts, onHit: (e, p) => {
+        this.dealDamage(e, mult, 0.4)
+        const next = this.host.enemies.enemies.filter(o => !o.dead && o !== e && o.pos.distanceTo(e.pos) < 9).sort((a, b) => a.pos.distanceTo(e.pos) - b.pos.distanceTo(e.pos))[0]
+        if (next) { this.host.fx.beam(p, next.pos.clone().setY(next.pos.y + 1), color, 0.06); this.dealDamage(next, mult * 0.6, 0.2) }
+      } }
+    }
     const mesh = this.projMesh(shape, color, size)
     const start = (opts.from ?? this.chest()).clone().addScaledVector(this.forward(), 0.8)
     mesh.position.copy(start)
@@ -333,7 +361,7 @@ export class Player {
     const anim = this.combo === 0 ? 'attack1' : this.combo === 1 ? 'attack2' : this.combo === 2 && hits === 4 ? 'attack1' : 'attack3'
     const dur = w.speed * (last ? 2.2 : 1.8)
     this.act(anim, dur)
-    this.attackCd = w.speed * (last ? 1.3 : 1) / this.atkSpeed
+    this.attackCd = w.speed * (last ? 1.3 : 1) / this.atkSpeed / (this.mods.cores.has('bloodRage') && this.hp < this.maxHp / 2 ? 1.25 : 1)
     this.lockT = 0.25
     // 한 발 내딛기 (순간이동 대신 짧은 속도)
     this.push.addScaledVector(this.forward(), last ? 6 : 4)
@@ -346,7 +374,9 @@ export class Player {
         this.host.fx.ring(c, 0xffe2b0, 3.5, 0.35)
         this.host.shake(0.15)
       }
-      for (const e of this.enemiesInArc(w.range, last ? 2.6 : 2)) this.dealDamage(e, last ? 1.5 : 1, last ? 1.5 : 0.6)
+      const all = last && this.mods.cores.has('cleaveAll')
+      if (all) this.host.fx.slash(this.chest(), this.yaw, this.swingColor, w.range * 1.3, Math.PI * 1.9)
+      for (const e of this.enemiesInArc(w.range * (all ? 1.2 : 1), all ? Math.PI * 2 : last ? 2.6 : 2)) this.dealDamage(e, last ? 1.5 : 1, last ? 1.5 : 0.6)
     })
   }
 
@@ -357,12 +387,15 @@ export class Player {
       if (this.skillCd[i] > 0) return
       if (this.mp < s.cost) { this.host.toast(`${this.job.resource}이 부족해요`); return }
       this.mp -= s.cost
-      this.skillCd[i] = s.cooldown
+      this.skillCd[i] = this.overloadT > 0 ? 0 : s.cooldown * (1 - Math.min(40, this.mods.cdr) / 100)
+      if (this.mods.cores.has('echo') && Math.random() < 0.2) { this.skillCd[i] = 0; this.host.fx.number(this.pos.clone().setY(this.pos.y + 2.4), '메아리!', 'info') }
     } else {
       if (this.ult < 100) return
       this.ult = 0
+      if (this.mods.cores.has('overload')) this.overloadT = 5
     }
     this.host.hint('skill', '궁극기는 공격으로 게이지를 채우면 쓸 수 있어요 (키보드 4 또는 Z)')
+    this.skillWin = 1.8
     const fx = this.host.fx
     const fwd = () => this.forward()
     switch (s.id) {
@@ -687,7 +720,7 @@ export class Player {
         if (z.tick <= 0) {
           z.tick = 1
           if (this.pos.distanceTo(z.pos) < z.r && !this.dead) {
-            const h = Math.round(this.maxHp * 0.05)
+            const h = Math.round(this.maxHp * 0.05 * (1 + this.mods.heal / 100))
             this.hp = Math.min(this.maxHp, this.hp + h)
             this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '+' + h, 'heal')
           }
@@ -710,12 +743,16 @@ export class Player {
     }
   }
 
+  // 무기 칸 1 ↔ 2 (교체 대기시간 3초)
+  static SWAP_CD = 3
   private swapWeapon() {
-    if (this.swapCd > 0) return
-    this.save.weapon = this.save.weapon === 0 ? 1 : 0
+    const other = this.save.weapon === 0 ? 1 : 0
+    if (!ITEMS[this.save.equip[other]]) { this.host.toast('두 번째 무기 칸이 비어 있어요. 가방에서 무기를 칸 2에 넣어 보세요'); return }
+    if (this.swapCd > 0) { this.host.toast(`무기 교체는 ${this.swapCd.toFixed(1)}초 뒤에 할 수 있어요`); return }
+    this.save.weapon = other
     this.refreshWeapon()
-    this.swapCd = 0.8
-    this.host.toast(`무기 교체: ${this.weapon.name}`)
+    this.swapCd = Player.SWAP_CD
+    this.host.toast(`무기 교체: ${this.item!.name} (${this.weapon.name})`)
   }
 
   usePotion() {
@@ -723,7 +760,7 @@ export class Player {
     if (this.save.potions <= 0) { this.host.toast('회복약이 없어요. 광장의 상인에게 받아 오세요'); return }
     if (this.hp >= this.maxHp) return
     this.save.potions--
-    const heal = Math.round(this.maxHp * 0.4)
+    const heal = Math.round(this.maxHp * 0.4 * (1 + this.mods.heal / 100))
     this.hp = Math.min(this.maxHp, this.hp + heal)
     this.potionCd = 4
     if (this.onGround && !this.dash) this.act('drink', 0.9)
@@ -739,9 +776,11 @@ export class Player {
     for (const k of [0, 1, 2]) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt)
     this.attackCd -= dt; this.comboT -= dt; this.lockT -= dt; this.dodgeCd -= dt; this.iframe -= dt
     this.potionCd = Math.max(0, this.potionCd - dt); this.swapCd -= dt
-    this.guardT -= dt; this.buffT -= dt; this.inCombatT -= dt; this.counterT -= dt
-    this.mp = Math.min(this.maxMp, this.mp + dt * (this.job.resource === '기' ? 3 : 6))
-    if (this.inCombatT <= 0 && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.02 * dt)
+    this.guardT -= dt; this.buffT -= dt; this.inCombatT -= dt; this.counterT -= dt; this.skillWin -= dt; this.overloadT -= dt; this.counterCd -= dt
+    if (this.overloadT > 0) this.skillCd = [0, 0, 0]
+    const rg = 1 + this.mods.regen / 100
+    this.mp = Math.min(this.maxMp, this.mp + dt * (this.job.resource === '기' ? 3 : 6) * rg)
+    if (this.inCombatT <= 0 && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.02 * dt * rg)
 
     // 지연 효과
     for (let i = this.delayed.length - 1; i >= 0; i--) {
@@ -780,7 +819,7 @@ export class Player {
         this.dodgeDir.copy(mv.lengthSq() > 0.01 ? mv.normalize() : this.forward())
         this.yaw = Math.atan2(this.dodgeDir.x, this.dodgeDir.z)
         this.dodgeT = 0.35
-        this.dodgeCd = 0.65
+        this.dodgeCd = 0.65 * (1 - Math.min(50, this.mods.dodgeCd) / 100)
         this.iframe = 0.32
         this.act('roll', 0.5)
         if (this.race.id === 'yokai') this.host.fx.burst(this.chest(), 0xff9ad0, 1, 0.5)
@@ -805,6 +844,7 @@ export class Player {
     if (this.guardT > 0) speed *= 0.6
     this.gliding = !this.onGround && this.doubleUsed && this.vy < 0 && control && input.isHeld('jump')
     if (this.gliding) speed *= 1.25
+    if (this.ride) speed *= this.ride.speed
     if (this.dash) {
       this.dash.t -= dt
       this.pos.addScaledVector(this.dash.dir, this.dash.speed * dt)
@@ -853,7 +893,8 @@ export class Player {
     // 애니메이션
     this.animLock -= dt
     const moving = this.moveSpeed > 0.5
-    if (this.dodgeT > 0 || this.dash) { /* 구르기, 돌진 동작 유지 */ }
+    if (this.ride) this.avatar.play('sit')
+    else if (this.dodgeT > 0 || this.dash) { /* 구르기, 돌진 동작 유지 */ }
     else if (this.animLock > 0 && !(moving && this.lockT <= 0 && this.avatar.anim !== 'hit')) { /* 동작 끝날 때까지 유지 */ }
     else if (this.gliding) this.avatar.play('glide')
     else if (!this.onGround) { if (this.animLock <= 0) this.avatar.play('fall') }
@@ -864,6 +905,7 @@ export class Player {
       this.animLock = 0
     } else this.avatar.play(this.inCombatT > 0 ? 'combat' : 'idle')
     this.avatar.root.position.copy(this.pos)
+    if (this.ride) this.avatar.root.position.y += this.ride.height
     this.avatar.root.rotation.y = this.yaw
     this.avatar.update(dt)
 

@@ -1,3 +1,4 @@
+import './content'
 import './styles.css'
 import * as THREE from 'three'
 import { Renderer } from './engine/renderer'
@@ -7,7 +8,7 @@ import { preload, clips, CORE_ASSETS } from './engine/assets'
 import { setCaptureRenderer } from './world/kit'
 import { JOBS, type JobId } from './data'
 import { loadSave, writeSave, loadSettings, writeSettings, storeVrm, loadVrm, type SaveData, type Look } from './save'
-import { titleScreen, createScreen, gachaScreen, settingsOnly, type WeaponPick } from './ui/screens'
+import { titleScreen, inkTransition, createScreen, gachaScreen, settingsOnly, type WeaponPick } from './ui/screens'
 import { Game } from './game/game'
 
 const app = document.getElementById('app')!
@@ -43,12 +44,22 @@ function titleCamera(dt: number) {
 
 let previewYaw = 0.3
 const PREVIEW_POS = new THREE.Vector3(8, 0, 8)
-function createCamera() {
+// 얼굴을 꾸밀 때는 카메라가 얼굴 가까이 다가가요 (0 = 몸 전체, 1 = 얼굴)
+let zoomGoal = 0, zoom = 0
+document.addEventListener('create-zoom', (e) => { zoomGoal = (e as CustomEvent<number>).detail })
+function createCamera(dt = 0.016) {
   const cam = renderer.camera
   const h = preview?.height ?? 1.8
   const narrow = innerHeight < 520
-  cam.position.set(PREVIEW_POS.x + 0.5, h * 0.62, PREVIEW_POS.z + (narrow ? 3.4 : 4.2))
-  cam.lookAt(PREVIEW_POS.x, h * (narrow ? 0.52 : 0.55), PREVIEW_POS.z)
+  zoom += (zoomGoal - zoom) * Math.min(1, dt * 6)
+  const dist = THREE.MathUtils.lerp(narrow ? 3.4 : 4.2, narrow ? 0.7 : 0.78, zoom)
+  const head = preview ? preview.headWorld(new THREE.Vector3()) : new THREE.Vector3(PREVIEW_POS.x, h * 0.9, PREVIEW_POS.z)
+  const fy = head.y + 0.09
+  const ty = THREE.MathUtils.lerp(h * (narrow ? 0.52 : 0.55), fy, zoom)
+  const tx = THREE.MathUtils.lerp(PREVIEW_POS.x, head.x, zoom)
+  cam.position.set(tx + 0.5 * (1 - zoom) + 0.05 * zoom, THREE.MathUtils.lerp(h * 0.62, fy + 0.02, zoom), PREVIEW_POS.z + dist)
+  cam.lookAt(tx, ty, PREVIEW_POS.z)
+  if (preview && zoomGoal > 0.5 && preview.anim !== 'idle') preview.play('idle')
   // 왼쪽 패널에 가리지 않게, 남은 오른쪽 공간 한가운데에 캐릭터가 오도록 화면을 밀어요
   const side = document.querySelector('.create .side')
   const right = side ? side.getBoundingClientRect().right : 0
@@ -80,7 +91,7 @@ function showTitle() {
   mode = 'title'
   const save = loadSave()
   const el = titleScreen(!!save, {
-    start: () => { el.remove(); startCreate() },
+    start: () => inkTransition(() => { el.remove(); startCreate() }),
     cont: () => { el.remove(); void startGame(save!) },
     settings: () => {
       const before = JSON.stringify([settings.quality, settings.online])
@@ -118,8 +129,8 @@ function startCreate() {
           questCount: 0,
           potions: 3,
           weapon: 0,
-          inv: { [`${r.job}.0.0`]: 1, [`${r.job}.1.0`]: 1 },
-          equip: [`${r.job}.0.0`, `${r.job}.1.0`],
+          inv: { [`${r.job}.0.0`]: 1 },
+          equip: [`${r.job}.0.0`, ''],
           gold: 30,
           pos: [CITY_SPAWN.x, 0, CITY_SPAWN.z],
           settings,
@@ -136,11 +147,7 @@ function startCreate() {
 }
 
 function intro(next: () => void) {
-  const f = document.createElement('div')
-  f.className = 'fade on'
-  f.innerHTML = '덜컹이던 마차가 멈춰 섰다.<br><br>대륙 한가운데, 서쪽 왕국과 동쪽 제국 사이의 교역 도시.<br>새로운 모험가의 첫날이 시작된다.'
-  document.body.appendChild(f)
-  setTimeout(() => { next(); f.classList.remove('on'); setTimeout(() => f.remove(), 900) }, 4200)
+  inkTransition(next, { msg: '덜컹이던 마차가 멈춰 섰다.<br><br>대륙 한가운데, 서쪽 왕국과 동쪽 제국 사이의 교역 도시.<br>새로운 모험가의 첫날이 시작된다.', hold: 3600 })
 }
 
 async function startGame(save: SaveData) {
@@ -160,7 +167,7 @@ function frame(now: number) {
   last = now
   if (mode !== 'create' && renderer.camera.view?.enabled) renderer.camera.clearViewOffset()
   if (mode === 'game' && game) game.update(dt)
-  else if (mode === 'create') { if (preview) { preview.root.rotation.y += (previewYaw - preview.root.rotation.y) * Math.min(1, dt * 8); preview.update(dt) } createCamera() }
+  else if (mode === 'create') { if (preview) { preview.root.rotation.y += (previewYaw - preview.root.rotation.y) * Math.min(1, dt * 8); preview.update(dt) } createCamera(dt) }
   else titleCamera(dt)
   renderer.render()
   requestAnimationFrame(frame)

@@ -1,6 +1,8 @@
 import { JOBS, JOB_ORDER, RACES, RARITY_COLOR, rollRace, type JobId, type RaceDef } from '../data'
 import { WEAPON_LOOKS } from '../char/weapons'
 import { MODEL_PRESETS, HAIR_COLORS, OUTFIT_COLORS, HAIR_STYLES, SKIN_TONES } from '../char/avatar'
+import { FACE_SLIDERS, EYE_COLORS, LIP_COLORS, SHADOW_COLORS, MARK_COLORS, MARKS } from '../char/face'
+import { HATS, EARRINGS, DECOS, TIES } from '../char/accessories'
 import type { Look, Settings } from '../save'
 
 export const h = (html: string) => {
@@ -11,13 +13,57 @@ export const h = (html: string) => {
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
 
 // ───── 타이틀 ─────
+/** 붓 질감·먹 번짐용 SVG 필터 (한 번만 넣어요) */
+export function inkFilters() {
+  if (document.getElementById('ink-defs')) return
+  const d = document.createElement('div')
+  d.id = 'ink-defs'
+  d.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden'
+  d.innerHTML = `<svg width="0" height="0"><defs>
+    <filter id="brush" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="4"/><feDisplacementMap in="SourceGraphic" scale="6"/></filter>
+    <filter id="rough"><feTurbulence type="fractalNoise" baseFrequency="0.5" numOctaves="2" seed="9"/><feDisplacementMap in="SourceGraphic" scale="3"/></filter>
+    <filter id="inkedge" x="-20%" y="-20%" width="140%" height="140%"><feTurbulence type="fractalNoise" baseFrequency="0.012" numOctaves="4" seed="2"/><feDisplacementMap in="SourceGraphic" scale="120"/></filter>
+  </defs></svg>`
+  document.body.appendChild(d)
+}
+
+/** 먹이 번져 화면을 덮었다가 걷히는 전환 */
+export function inkTransition(mid: () => void, opt: { msg?: string; hold?: number } = {}) {
+  inkFilters()
+  const f = document.createElement('div')
+  f.className = 'inkwipe'
+  f.innerHTML = '<div class="blot b2"></div><div class="blot"></div>'
+  const r = () => `${30 + Math.random() * 40}%`
+  f.style.setProperty('--x', r()); f.style.setProperty('--y', r())
+  f.style.setProperty('--x2', r()); f.style.setProperty('--y2', r())
+  document.body.appendChild(f)
+  let m: HTMLElement | null = null
+  if (opt.msg) { m = document.createElement('div'); m.className = 'inkmsg'; m.innerHTML = opt.msg; document.body.appendChild(m) }
+  requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('on')))
+  const hold = opt.hold ?? 0
+  setTimeout(() => {
+    if (m) m.style.opacity = '1'
+    setTimeout(() => {
+      if (m) m.style.opacity = '0'
+      setTimeout(() => {
+        mid()
+        f.classList.add('out')
+        setTimeout(() => { f.remove(); m?.remove() }, 1200)
+      }, m ? 600 : 0)
+    }, hold)
+  }, 780)
+}
+
 export function titleScreen(hasSave: boolean, cb: { start(): void; cont(): void; settings(): void }) {
+  inkFilters()
   const el = h(`<div class="screen title-screen">
-    <div class="logo">
-      <div class="crest"></div>
-      <h1>이계연</h1>
-      <div class="hanja">異 界 緣</div>
-      <div class="sub">두 세계를 잇는 인연의 이야기</div>
+    <div class="ink-logo">
+      <div class="han"><i>異</i><i>界</i><i>緣</i></div>
+      <div class="side">
+        <div class="ko">이계연</div>
+        <div class="sub">두 세계를 잇는 인연</div>
+        <div class="seal"><span>異</span><span>界</span><span>之</span><span>緣</span></div>
+      </div>
     </div>
     <nav class="menu-col">
       ${hasSave ? '<button class="tbtn primary" data-a="cont"><span>이어하기</span></button>' : ''}
@@ -25,16 +71,35 @@ export function titleScreen(hasSave: boolean, cb: { start(): void; cont(): void;
       <button class="tbtn" data-a="settings"><span>설정</span></button>
     </nav>
     <div class="press">시즌 1 · 서쪽 왕국과 동쪽 제국</div>
-    <div class="version">본편 0.2</div>
+    <div class="version">본편 0.3</div>
   </div>`)
   el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => cb[b.dataset.a as 'start']()))
   document.body.appendChild(el)
+  document.body.classList.add('title-mode')
+  new MutationObserver((_, o) => { if (!el.isConnected) { document.body.classList.remove('title-mode'); o.disconnect() } }).observe(document.body, { childList: true })
   return el
 }
 
 // ───── 캐릭터 만들기 ─────
 export interface CreateResult { name: string; job: JobId; look: Look; vrm: ArrayBuffer | null; weaponLook: [number, number] }
 export interface WeaponPick { show: 0 | 1; looks: [number, number] }
+
+function randomLook(l: Look) {
+  const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)]
+  const r = (a = 0.8) => +(((Math.random() * 2 - 1) * a).toFixed(2))
+  l.body = pick(['m', 'f'] as const)
+  l.style = pick(['ranger', 'peasant'] as const)
+  l.hairStyle = pick([0, 1, 2, 3, 4, 5].filter((i) => i !== 5 || l.body === 'm'))
+  l.hair = pick(HAIR_COLORS); l.skin = pick(SKIN_TONES); l.outfit = pick(OUTFIT_COLORS)
+  l.beard = l.body === 'm' && Math.random() < 0.3
+  l.face = Object.fromEntries(FACE_SLIDERS.map((f) => [f.key, r(0.7)]))
+  l.eye = { color: pick(EYE_COLORS), pupil: 1 }
+  l.bodyS = { build: r(0.6), shoulder: r(0.5), head: r(0.3), leg: r(0.4) }
+  l.colors = { top: pick(OUTFIT_COLORS), legs: pick(OUTFIT_COLORS), acc: pick(['#8a3a3a', '#3a3a8a', '#3a6a3a', '#d8c070']) }
+  l.acc = { hat: Math.random() < 0.4 ? pick([1, 2, 4, 5, 6, 7, 8]) : 0, ear: Math.random() < 0.4 ? pick([1, 2, 3, 4]) : 0, tie: Math.random() < 0.25 ? pick([1, 2, 3, 4]) : 0, deco: Math.random() < 0.3 ? pick([1, 2, 3]) : 0 }
+  l.acc.hood = l.acc.hat === 1
+  l.makeup = l.body === 'f' && Math.random() < 0.6 ? { lip: pick(LIP_COLORS), lipA: 0.5, blush: 0.3 } : {}
+}
 
 export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer | null, wp: WeaponPick) => void, onDone: (r: CreateResult) => void, onBack: () => void, onTurn?: (d: number) => void) {
   let job: JobId = 'swordsman'
@@ -56,6 +121,68 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
   const k = (n: string) => el.querySelector(`[data-k="${n}"]`) as HTMLElement
   const sw = (list: string[], cur: string, key: string) => `<div class="swatches">${list.map((c) => `<button class="swatch ${c === cur ? 'on' : ''}" style="--c:${c}" data-${key}="${c}"></button>`).join('')}</div>`
   const opt = (label: string, items: [string, string, boolean][]) => `<div class="grp"><h3>${label}</h3><div class="chips">${items.map(([v, t, on]) => `<button class="chip ${on ? 'on' : ''}" ${v}>${t}</button>`).join('')}</div></div>`
+  const LOOK_TABS: [string, string][] = [['base', '체형'], ['face', '얼굴'], ['eyes', '눈·화장'], ['hair', '머리'], ['outfit', '옷'], ['acc', '장신구']]
+  let sub = 'base'
+  const get = (path: string): unknown => path.split('.').reduce<any>((o, p) => (o == null ? undefined : o[p]), look)
+  const put = (path: string, v: unknown) => {
+    const ps = path.split('.')
+    let o: any = look
+    for (const p of ps.slice(0, -1)) o = o[p] ??= {}
+    o[ps[ps.length - 1]] = v
+  }
+  const slider = (path: string, label: string, lo: string, hi: string, min = -1, max = 1, step = 0.05, def = 0) =>
+    `<div class="sl"><div class="slh"><span>${label}</span><small>${lo} · ${hi}</small></div><input type="range" min="${min}" max="${max}" step="${step}" value="${(get(path) as number) ?? def}" data-set="${path}" /></div>`
+  const chips = (path: string, label: string, names: string[], cur: unknown, vals?: unknown[]) =>
+    `<div class="grp"><h3>${label}</h3><div class="chips">${names.map((n, i) => { const v = vals ? vals[i] : i; return `<button class="chip ${v === cur ? 'on' : ''}" data-put="${path}" data-v='${JSON.stringify(v)}'>${n}</button>` }).join('')}</div></div>`
+  const colors = (path: string, label: string, list: string[], def: string) => {
+    const cur = (get(path) as string) ?? def
+    return `<div class="grp"><h3>${label}</h3><div class="swatches">${list.map((c) => `<button class="swatch ${c === cur ? 'on' : ''}" style="--c:${c}" data-put="${path}" data-v='"${c}"'></button>`).join('')}<label class="swatch pick" title="직접 고르기" style="--c:${cur}"><input type="color" value="${cur}" data-set="${path}" data-color="1" /></label></div></div>`
+  }
+  const toggle = (path: string, label: string, def: boolean) => {
+    const on = (get(path) as boolean) ?? def
+    return `<button class="chip ${on ? 'on' : ''}" data-put="${path}" data-v='${!on}'>${label}</button>`
+  }
+  const lookBody = () => {
+    const f = look.body === 'f'
+    const ranger = look.style === 'ranger'
+    if (sub === 'base') return `<div class="grp"><h3>추천 모습</h3><div class="chips">${MODEL_PRESETS.map((m, i) => `<button class="chip ${i === look.model ? 'on' : ''}" data-model="${i}">${m.name}</button>`).join('')}</div></div>`
+      + opt('성별', [['data-body="m"', '남성', look.body === 'm'], ['data-body="f"', '여성', f]])
+      + `<div class="grp"><h3>피부</h3>${sw(SKIN_TONES, look.skin, 'skin')}</div>`
+      + `<div class="grp"><h3>몸</h3>` + slider('height', '키', '작게', '크게', 0.9, 1.1, 0.01, 1)
+      + slider('bodyS.build', '체격', '마른', '건장한') + slider('bodyS.shoulder', '어깨', '좁게', '넓게') + slider('bodyS.head', '머리 크기', '작게', '크게') + slider('bodyS.leg', '다리 길이', '짧게', '길게') + `</div>`
+      + `<button class="btn sm" data-k="rand">무작위로 만들기</button>`
+    if (sub === 'face') {
+      let html = ''
+      for (const g of ['눈', '눈썹', '코', '입', '얼굴형']) html += `<div class="grp"><h3>${g}</h3>${FACE_SLIDERS.filter((x) => x.group === g).map((x) => slider('face.' + x.key, x.label, x.lo, x.hi)).join('')}</div>`
+      return html + colors('brow', '눈썹 색', HAIR_COLORS, look.hair) + `<button class="btn sm" data-k="faceReset">얼굴 처음대로</button>`
+    }
+    if (sub === 'eyes') return colors('eye.color', '눈동자 색', EYE_COLORS, EYE_COLORS[0])
+      + `<div class="grp">` + slider('eye.pupil', '동공 크기', '작게', '크게', 0.6, 1.6, 0.05, 1) + `<div class="chips">${toggle('eye.slit', '세로 동공', false)}${toggle('eye.glow', '빛나는 눈', false)}</div></div>`
+      + colors('makeup.lip', '입술 색', LIP_COLORS, LIP_COLORS[0]) + `<div class="grp">` + slider('makeup.lipA', '입술 진하기', '없음', '진하게', 0, 1, 0.05, 0)
+      + slider('makeup.blush', '볼 홍조', '없음', '진하게', 0, 1, 0.05, 0) + `</div>`
+      + colors('makeup.shadow', '눈 화장 색', SHADOW_COLORS, SHADOW_COLORS[0]) + `<div class="grp">` + slider('makeup.shadowA', '눈 화장 진하기', '없음', '진하게', 0, 1, 0.05, 0)
+      + slider('makeup.freckles', '주근깨', '없음', '많이', 0, 1, 0.05, 0) + `</div>`
+      + chips('makeup.mark', '문양·흉터', MARKS, look.makeup?.mark ?? 0)
+      + colors('makeup.markColor', '문양 색', MARK_COLORS, MARK_COLORS[0])
+    if (sub === 'hair') return chips('hairStyle', '머리 모양', HAIR_STYLES, look.hairStyle)
+      + chips('acc.tie', '묶은 머리', TIES, look.acc?.tie ?? 0)
+      + (f ? '' : `<div class="grp"><h3>수염</h3><div class="chips">${toggle('beard', '수염', false)}</div></div>`)
+      + `<div class="grp"><h3>머리 색</h3>${sw(HAIR_COLORS, look.hair, 'hair')}<label class="swatch pick" style="--c:${look.hair}"><input type="color" value="${look.hair}" data-set="hair" data-color="1" /></label></div>`
+    if (sub === 'outfit') {
+      const src = (slot: string, label: string) => chips('parts.' + slot, label, ['여행자', '평상복'], (look.parts as any)?.[slot] ?? look.style, ['ranger', 'peasant'])
+      return opt('기본 옷차림', [['data-style="ranger"', '여행자 옷', ranger], ['data-style="peasant"', '평상복', !ranger]])
+        + src('top', '윗옷') + src('arms', '소매') + src('legs', '바지') + src('feet', '신발')
+        + `<div class="grp"><h3>덧대기</h3><div class="chips">${toggle('acc.pauldron', '어깨 보호대', ranger)}${toggle('acc.belt', '허리띠', ranger)}${toggle('acc.bracer', '팔 보호대', ranger)}</div></div>`
+        + colors('colors.top', '윗옷 색', OUTFIT_COLORS, look.outfit) + colors('colors.arms', '소매 색', OUTFIT_COLORS, look.colors?.top ?? look.outfit)
+        + colors('colors.legs', '바지 색', OUTFIT_COLORS, look.outfit) + colors('colors.feet', '신발 색', OUTFIT_COLORS, look.outfit)
+    }
+    return chips('acc.hat', '모자·머리 장식', HATS, look.acc?.hat ?? (look.acc?.hood ? 1 : 0))
+      + chips('acc.ear', '귀걸이', EARRINGS, look.acc?.ear ?? 0)
+      + chips('acc.deco', '목·어깨 장식', DECOS, look.acc?.deco ?? 0)
+      + colors('colors.acc', '장식 색', ['#8a3a3a', '#3a3a8a', '#3a6a3a', '#d8c070', '#2a2a2a', '#e8e2d6', '#6a3a8a', '#c06a2a'], '#8a3a3a')
+  }
+  let pending = false
+  const changed = () => { if (pending) return; pending = true; requestAnimationFrame(() => { pending = false; onChange(job, look, vrm, wp) }) }
   const render = () => {
     el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab))
     if (tab === 'job') {
@@ -67,16 +194,10 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
         <div class="kv"><span>무기</span><b>${j.weapons.map((w) => w.name).join(' · ')}</b></div>
         <p class="note">무기는 모험하면서 모양과 능력치가 다른 것을 얻어 바꿔 낄 수 있어요.</p>`
     } else if (tab === 'look') {
-      k('body').innerHTML = `<div class="grp"><h3>추천 모습</h3><div class="chips">${MODEL_PRESETS.map((m, i) => `<button class="chip ${i === look.model ? 'on' : ''}" data-model="${i}">${m.name}</button>`).join('')}</div></div>`
-        + opt('체형', [['data-body="m"', '남성', look.body === 'm'], ['data-body="f"', '여성', look.body === 'f']])
-        + opt('옷차림', [['data-style="ranger"', '여행자 망토', look.style === 'ranger'], ['data-style="peasant"', '평상복', look.style === 'peasant']])
-        + opt('머리 모양', HAIR_STYLES.map((n, i) => [`data-hs="${i}"`, n, i === look.hairStyle] as [string, string, boolean]).concat(look.body === 'm' ? [['data-beard="1"', look.beard ? '수염 있음' : '수염 없음', !!look.beard]] : []))
-        + `<div class="grp"><h3>머리 색</h3>${sw(HAIR_COLORS, look.hair, 'hair')}</div>`
-        + `<div class="grp"><h3>피부</h3>${sw(SKIN_TONES, look.skin, 'skin')}</div>`
-        + `<div class="grp"><h3>옷 색</h3>${sw(OUTFIT_COLORS, look.outfit, 'outfit')}</div>`
-        + `<div class="grp"><h3>키</h3><input type="range" min="0.92" max="1.08" step="0.01" value="${look.height}" data-k="height" /></div>`
+      k('body').innerHTML = `<div class="subtabs">${LOOK_TABS.map(([id, n]) => `<button class="${id === sub ? 'on' : ''}" data-sub="${id}">${n}</button>`).join('')}</div>` + lookBody()
+      document.dispatchEvent(new CustomEvent('create-zoom', { detail: sub === 'face' || sub === 'eyes' ? 1 : sub === 'hair' || sub === 'acc' ? 0.55 : 0 }))
     } else {
-      k('body').innerHTML = `<p class="note">VRoid Studio 등에서 만든 <b>.vrm</b> 파일로 내 캐릭터를 쓸 수 있어요. 걷기, 공격 같은 동작은 자동으로 입혀져요. 종족 특징(귀, 꼬리 등)은 기본 모델에만 보여요.</p>
+      k('body').innerHTML = `<p class="note">VRoid Studio 등에서 만든 <b>.vrm</b> 파일로 내 캐릭터를 쓸 수 있어요. 걷기, 공격 같은 동작은 자동으로 입혀져요. 종족 특징(귀, 뿔, 꼬리)도 VRM 모델에 붙어요. 얼굴·옷 꾸미기는 기본 모델에만 적용돼요.</p>
         <div class="row"><label class="btn" style="flex:1;text-align:center">VRM 파일 고르기<input type="file" accept=".vrm" data-k="vrm" hidden /></label><button class="btn" data-k="vrmclear">기본 모델로</button></div>
         <div class="note" data-k="vrmnote">${vrm ? 'VRM 모델을 쓰는 중이에요' : '지금은 기본 모델을 써요'}</div>`
       k('vrm').addEventListener('change', async (e) => {
@@ -89,15 +210,26 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
       })
       k('vrmclear').addEventListener('click', () => { vrm = null; k('vrmnote').textContent = '지금은 기본 모델을 써요'; onChange(job, look, vrm, wp) })
     }
-    const hr = el.querySelector('[data-k="height"]')
-    hr?.addEventListener('input', (e) => { look.height = Number((e.target as HTMLInputElement).value); onChange(job, look, vrm, wp) })
+    if (tab !== 'look') document.dispatchEvent(new CustomEvent('create-zoom', { detail: 0 }))
   }
+  el.addEventListener('input', (e) => {
+    const t = e.target as HTMLInputElement
+    if (!t.dataset.set) return
+    put(t.dataset.set, t.dataset.color ? t.value : Number(t.value))
+    if (t.dataset.color) { const lab = t.closest('.pick') as HTMLElement | null; lab?.style.setProperty('--c', t.value) }
+    changed()
+  })
+  el.addEventListener('change', (e) => { const t = e.target as HTMLInputElement; if (t.dataset.color) render() })
   el.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
     if (!t) return
     const d = t.dataset
     if (d.turn) { onTurn?.(Number(d.turn)); return }
     if (d.tab) { tab = d.tab as typeof tab; render(); return }
+    if (d.sub) { sub = d.sub; render(); return }
+    if (d.put) { put(d.put, JSON.parse(d.v!)); if (d.put === 'acc.hat') { look.acc!.hood = look.acc!.hat === 1 } render(); changed(); return }
+    if (d.k === 'faceReset') { look.face = {}; render(); changed(); return }
+    if (d.k === 'rand') { randomLook(look); render(); changed(); return }
     if (d.job) { job = d.job as JobId; wp.show = 0; wp.looks = [0, 0] }
     if (d.wshow) wp.show = Number(d.wshow) as 0 | 1
     if (d.wlook) { const [a, b] = d.wlook.split(':').map(Number); wp.looks[a] = b; wp.show = a as 0 | 1 }
@@ -107,7 +239,7 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
       look.body = p.body; look.style = p.outfit; look.hairStyle = p.hairStyle; look.hair = p.hair; look.outfit = p.outfitColor; look.beard = false
     }
     if (d.body) { look.body = d.body as 'm' | 'f'; if (look.body === 'f') look.beard = false }
-    if (d.style) look.style = d.style as 'peasant' | 'ranger'
+    if (d.style) { look.style = d.style as 'peasant' | 'ranger'; look.parts = undefined; if (look.acc) { delete look.acc.pauldron; delete look.acc.belt; delete look.acc.bracer } }
     if (d.hs) look.hairStyle = Number(d.hs)
     if (d.beard) look.beard = !look.beard
     if (d.hair) look.hair = d.hair
@@ -210,11 +342,14 @@ export interface MenuHooks {
   toTitle(): void
   wipe(): void
   close(): void
+  extra?: { id: string; label: string; html(): string }[]
+  act?(a: string, v: string): boolean
+  start?: string
 }
 
 export function menuScreen(hooks: MenuHooks) {
   const el = h(`<div class="menu"><div class="win panel">
-    <div class="tabs"><button data-t="char" class="on">캐릭터</button><button data-t="set">설정</button><button data-t="keys">조작법</button><button data-t="about">게임 정보</button></div>
+    <div class="tabs">${(hooks.extra ?? [{ id: 'char', label: '캐릭터' }]).map((x) => `<button data-t="${x.id}">${x.label}</button>`).join('')}<button data-t="set">설정</button><button data-t="keys">조작법</button><button data-t="about">게임 정보</button></div>
     <div class="body" data-k="body"></div>
     <div class="foot"><button class="btn" data-a="save">저장</button><button class="btn" data-a="title">저장하고 타이틀로</button><button class="btn" data-a="wipe">데이터 지우기</button><button class="btn primary" data-a="close">계속하기</button></div>
   </div></div>`)
@@ -254,7 +389,9 @@ export function menuScreen(hooks: MenuHooks) {
       <tr><td>회복약</td><td>H · 패드 십자키 아래</td></tr>
       <tr><td>채팅 · 파티</td><td>Enter · P</td></tr>
       <tr><td>음성 채팅 말하기</td><td>V (누르고 있는 동안) · 화면의 말하기 버튼</td></tr>
-      <tr><td>메뉴</td><td>Esc · 패드 Start</td></tr></table>`,
+      <tr><td>원형 메뉴</td><td>Esc · 패드 Start · 화면의 메뉴 버튼</td></tr>
+      <tr><td>가방 · 능력치 · 스킬 트리</td><td>I · C · K</td></tr>
+      <tr><td>큰 지도</td><td>M</td></tr></table>`,
     about: () => `<p><b>이계연(異界緣)</b> 본편 · 시즌 1 「서쪽 왕국과 동쪽 제국」</p>
       <p class="note">지금은 1장 「첫 번째 문」까지 할 수 있어요. 교역 도시, 서쪽 들판, 늑대 언덕, 고대 유적, 철갑 짐승의 굴이 열려 있고, 다음 장은 차례로 이어져요.</p>
       <p class="note">온라인은 서버 없이 기기끼리 직접 연결돼요. 근처 플레이어가 보이고 채팅, 파티, 근접 음성 채팅을 할 수 있어요. 몬스터와 퀘스트 진행은 각자 따로예요.</p>
@@ -262,7 +399,8 @@ export function menuScreen(hooks: MenuHooks) {
       <h3>만든 이와 에셋</h3>
       <p class="note">3D 모델과 동작: Quaternius, KayKit(Kay Lousberg) — CC0 무료 에셋. 글씨체: 송명, 나눔명조, 고운바탕 — SIL Open Font License.</p>`
   }
-  let tab = 'char'
+  for (const x of hooks.extra ?? []) tabs[x.id] = x.html
+  let tab = hooks.start ?? hooks.extra?.[0]?.id ?? 'char'
   const render = () => {
     body.innerHTML = tabs[tab]()
     el.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === tab))
@@ -272,6 +410,8 @@ export function menuScreen(hooks: MenuHooks) {
     const t = e.target as HTMLElement
     const tabBtn = t.closest<HTMLButtonElement>('[data-t]')
     if (tabBtn) { tab = tabBtn.dataset.t!; render() }
+    const ac = t.closest<HTMLElement>('[data-act]')
+    if (ac && hooks.act?.(ac.dataset.act!, ac.dataset.v ?? '')) render()
     const tg = t.closest<HTMLButtonElement>('[data-tog]')
     if (tg) {
       const key = tg.dataset.tog!
@@ -300,6 +440,40 @@ export function menuScreen(hooks: MenuHooks) {
   })
   document.body.appendChild(el)
   render()
+  return el
+}
+
+// ───── 원형 메뉴: 캐릭터 둘레에 동그랗게 펼쳐진다 ─────
+export interface RingItem { id: string; label: string; icon: string; badge?: string }
+export function radialMenu(items: RingItem[], onPick: (id: string) => void, onClose: () => void) {
+  // 9개가 넘으면 안쪽 고리 8개, 바깥 고리 나머지
+  const inner = items.length > 9 ? 8 : items.length
+  const el = h(`<div class="ring-wrap"><div class="ring ${items.length > 9 ? 'two' : ''}">
+    <svg class="ring-bg" viewBox="-280 -280 560 560"><circle r="${items.length > 9 ? 262 : 194}" /><circle r="${items.length > 9 ? 178 : 106}" class="in" /><circle r="58" class="hub" /></svg>
+    ${items.map((it, i) => {
+      const outer = i >= inner
+      const cnt = outer ? items.length - inner : inner
+      const k = outer ? i - inner : i
+      const R = items.length > 9 ? (outer ? 220 : 132) : 150
+      const a = -Math.PI / 2 + (k / cnt) * Math.PI * 2 + (outer ? Math.PI / cnt : 0)
+      return `<button class="ri" data-id="${it.id}" style="--x:${(Math.cos(a) * R).toFixed(1)}px;--y:${(Math.sin(a) * R).toFixed(1)}px;--d:${i * 22}ms"><span class="rico">${it.icon}</span><span class="rlb">${it.label}</span>${it.badge ? `<b class="rbd">${it.badge}</b>` : ''}</button>`
+    }).join('')}
+    <div class="ring-c" data-k="c">메뉴</div></div></div>`)
+  const c = el.querySelector('[data-k="c"]') as HTMLElement
+  const close = () => { removeEventListener('keydown', onKey, true); el.classList.add('out'); setTimeout(() => el.remove(), 160) }
+  const onKey = (e: KeyboardEvent) => {
+    if (e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); onClose() }
+    const n = Number(e.key)
+    if (n >= 1 && n <= items.length) { e.preventDefault(); e.stopPropagation(); close(); onPick(items[n - 1].id) }
+  }
+  el.addEventListener('pointerover', (e) => { const b = (e.target as HTMLElement).closest<HTMLElement>('.ri'); c.textContent = b ? items.find((x) => x.id === b.dataset.id)!.label : '메뉴' })
+  el.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('.ri')
+    close()
+    if (b) onPick(b.dataset.id!); else onClose()
+  })
+  addEventListener('keydown', onKey, true)
+  document.body.appendChild(el)
   return el
 }
 

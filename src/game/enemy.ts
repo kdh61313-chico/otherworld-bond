@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { getSync } from '../engine/assets'
-import { ENEMIES, type EnemyDef, type EnemyKind } from '../data'
+import { ENEMIES, BOSS_KINDS, type EnemyDef, type EnemyKind } from '../data'
+const isBoss = (k: EnemyKind) => BOSS_KINDS.includes(k)
 import type { World } from '../world/world'
 import type { Effects } from './fx'
 
@@ -26,7 +27,11 @@ interface Attack { name: string; windup: number; shapes: Shape[]; dmg: number; d
 const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; clips: Record<string, string> }> = {
   wolf: { file: 'enemies/Wolf.glb', height: 1.15, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', heavy: 'Attack', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
   mutant: { file: 'enemies/Orc.glb', height: 2.05, tint: 0xd2b4ff, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
-  boss: { file: 'enemies/Bull.glb', height: 3.4, tint: 0xb0b6c4, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack_Headbutt', heavy: 'Attack_Kick', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } }
+  boss: { file: 'enemies/Bull.glb', height: 3.4, tint: 0xb0b6c4, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack_Headbutt', heavy: 'Attack_Kick', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
+  skeleton: { file: 'enemies/Skeleton_Minion.glb', height: 1.85, tint: 0xe6dccb, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt' } },
+  skknight: { file: 'enemies/Skeleton_Warrior.glb', height: 2.1, tint: 0xd8d0c4, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt' } },
+  yeti: { file: 'enemies/Yeti.glb', height: 2.7, tint: 0xe4dcff, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  guardian: { file: 'enemies/Demon.glb', height: 4.6, tint: 0xd8bf86, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } }
 }
 type EAnim = 'idle' | 'walk' | 'run' | 'attack' | 'heavy' | 'hit' | 'dead' | 'roar'
 
@@ -45,7 +50,7 @@ function buildModel(kind: EnemyKind) {
       const c = (mt as THREE.MeshStandardMaterial).clone()
       if (spec.tint && !/Eye|Teeth|Tongue|Mouth/.test(c.name)) c.color.multiply(new THREE.Color(spec.tint))
       // 환경맵이 없어서 금속 재질은 까맣게 보여요: 금속감은 조금만
-      c.metalness = Math.min(c.metalness, kind === 'boss' && /Main/.test(c.name) ? 0.25 : 0.1)
+      c.metalness = Math.min(c.metalness, isBoss(kind) && /Main/.test(c.name) ? 0.25 : 0.1)
       c.roughness = Math.max(c.roughness, 0.5)
       mats.push(c)
       return c
@@ -70,9 +75,19 @@ function buildModel(kind: EnemyKind) {
   model.position.y = -box.min.y * k
   g.add(model)
   // 차원문 기운을 받은 적은 몸에 보랏빛 결정이 돋아요
-  if (kind !== 'wolf') {
+  if (kind === 'guardian') {
+    // 수호자: 몸에 금빛 룬이 떠 있어요
+    const rune = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb84a, emissiveIntensity: 2.2, roughness: 0.3 })
+    for (let i = 0; i < 6; i++) {
+      const c = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.035, 6, 20), rune)
+      const a = (i / 6) * Math.PI * 2
+      c.position.set(Math.cos(a) * 1.2, spec.height * 0.62 + Math.sin(a * 2) * 0.2, Math.sin(a) * 1.2)
+      c.userData.orbit = a
+      g.add(c)
+    }
+  } else if (kind !== 'wolf') {
     const crystal = new THREE.MeshStandardMaterial({ color: 0xc58cff, emissive: 0x7a2fd0, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 })
-    const n = kind === 'boss' ? 7 : 4
+    const n = kind === 'boss' ? 7 : kind === 'yeti' ? 6 : 4
     for (let i = 0; i < n; i++) {
       const c = new THREE.Mesh(new THREE.OctahedronGeometry(kind === 'boss' ? 0.22 : 0.1, 0), crystal)
       const a = (i / n) * Math.PI - Math.PI / 2
@@ -151,7 +166,7 @@ export class Enemy {
     this.bar.add(bg, this.barFill)
     this.bar.position.y = MODEL[kind].height + 0.35
     this.bar.visible = false
-    if (kind !== 'boss') this.root.add(this.bar)
+    if (!isBoss(kind)) this.root.add(this.bar)
     this.root.position.copy(this.pos)
     host.world.group.parent?.add(this.root)
     this.wanderTarget.copy(this.home)
@@ -181,13 +196,13 @@ export class Enemy {
     this.hp -= dmg
     this.flash = 0.12
     this.bar.visible = true
-    if (this.def.kind !== 'boss') {
+    if (!isBoss(this.def.kind)) {
       const d = this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(4 * knock)
       this.knock.add(d)
     }
     if (this.state === 'idle') this.state = 'chase'
     if (this.hp <= 0) this.die()
-    else if (this.def.kind === 'boss' && !this.phase2 && this.hp < this.maxHp / 2) {
+    else if (isBoss(this.def.kind) && !this.phase2 && this.hp < this.maxHp / 2) {
       this.phase2 = true
       this.clearAttack()
       this.state = 'roar'
@@ -259,6 +274,28 @@ export class Enemy {
     const atk = this.def.atk
     if (k === 'wolf') return this.startAttack('bite', 0.55, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3, yaw, arc: 1.4 }])
     if (k === 'mutant') return this.startAttack('smash', 0.8, atk, [{ kind: 'circle', x: this.pos.x + Math.sin(yaw) * 1.6, z: this.pos.z + Math.cos(yaw) * 1.6, r: 2.4 }])
+    const fx = (d: number) => this.pos.x + Math.sin(yaw) * d, fz = (d: number) => this.pos.z + Math.cos(yaw) * d
+    if (k === 'skeleton') return this.startAttack('chop', 0.6, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 2.9, yaw, arc: 1.3 }])
+    if (k === 'skknight') return Math.random() < 0.35
+      ? this.startAttack('spin', 0.95, atk * 1.25, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 3.6 }])
+      : this.startAttack('chop', 0.65, atk, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 4, w: 1.8 }])
+    if (k === 'yeti') return Math.random() < 0.4
+      ? this.startAttack('leap', 1.0, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3.4 }])
+      : this.startAttack('bite', 0.7, atk, [{ kind: 'circle', x: fx(1.8), z: fz(1.8), r: 2.6 }])
+    if (k === 'guardian') {
+      const sp = this.phase2 ? 0.8 : 1
+      const r = Math.random()
+      if (this.phase2 && r < 0.3) {
+        // 룬 기둥: 플레이어 주변에 빛기둥이 연달아 떨어져요
+        const shapes: Shape[] = []
+        for (let i = 0; i < 6; i++) { const a = Math.random() * Math.PI * 2, d = i === 0 ? 0 : 3 + Math.random() * 8; shapes.push({ kind: 'circle', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: 2.6 }) }
+        return this.startAttack('runes', 1.2 * sp, atk * 1.1, shapes)
+      }
+      if (dist > 10 || r < 0.22) return this.startAttack('breath', 1.1 * sp, atk * 1.2, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 16, yaw, arc: 0.75 }])
+      if (r < 0.55) return this.startAttack('wing', 0.85 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 8, yaw, arc: 2.6 }])
+      if (r < 0.75) return this.startAttack('charge', 1.0 * sp, atk * 1.3, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 26, w: 5 }])
+      return this.startAttack('slam', 1.2 * sp, atk * 1.4, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 9 }])
+    }
     // 보스
     const speedUp = this.phase2 ? 0.8 : 1
     const r = Math.random()
@@ -289,13 +326,14 @@ export class Enemy {
     let hit = false
     for (const s of a.shapes) if (this.inShape(s, p)) hit = true
     if (hit && this.host.playerAlive()) this.host.hurtPlayer(a.dmg, this.pos)
-    const big = this.def.kind === 'boss'
+    const big = isBoss(this.def.kind)
     for (const s of a.shapes) {
       const c = new THREE.Vector3(s.x, this.host.world.groundAt(s.x, s.z), s.z)
-      if (s.kind === 'circle') { this.host.fx.ring(c, big ? 0xffa060 : 0xd9a0ff, s.r * 1.1); if (big) this.host.fx.burst(c.setY(c.y + 0.5), 0xb09070, 1.5) }
-      else this.host.fx.slash(c.setY(c.y + 1), this.yaw, 0xff8a6a, s.kind === 'sector' ? s.r : 3)
+      const gold = this.def.kind === 'guardian'
+      if (s.kind === 'circle') { this.host.fx.ring(c, gold ? 0xffd27a : big ? 0xffa060 : 0xd9a0ff, s.r * 1.1); if (big) this.host.fx.burst(c.setY(c.y + 0.5), gold ? 0xffe0a0 : 0xb09070, 1.5) }
+      else this.host.fx.slash(c.setY(c.y + 1), this.yaw, gold ? (a.name === 'breath' ? 0xffb050 : 0xffe0a0) : 0xff8a6a, s.kind === 'sector' ? s.r : 3)
     }
-    if (big) this.host.shake(a.name === 'slam' || a.name === 'rocks' ? 0.5 : 0.25)
+    if (big) this.host.shake(a.name === 'slam' || a.name === 'rocks' || a.name === 'runes' ? 0.5 : 0.25)
     this.clearAttack()
     this.state = 'recover'
     this.timer = big ? (this.phase2 ? 0.7 : 1.1) : 0.8
@@ -309,6 +347,7 @@ export class Enemy {
       for (const m of this.mats) m.emissive.setRGB(on * 0.8, on * 0.7, on * 0.7)
     }
     this.mixer.update(dt)
+    for (const c of this.model.children) if (c.userData.orbit !== undefined) { c.userData.orbit += dt * 0.8; const a = c.userData.orbit as number; c.position.x = Math.cos(a) * 1.3; c.position.z = Math.sin(a) * 1.3; c.rotation.y = -a }
     if (this.dead) {
       this.removeT -= dt
       // 쓰러진 뒤 땅속으로 천천히 가라앉아요
@@ -320,7 +359,7 @@ export class Enemy {
     const toP = new THREE.Vector3(p.x - this.pos.x, 0, p.z - this.pos.z)
     const dist = toP.length()
     const sameZone = host.world.inDungeon(p.x) === host.world.inDungeon(this.pos.x)
-    const aggro = this.def.kind === 'boss' ? 40 : 15
+    const aggro = isBoss(this.def.kind) ? 40 : 15
     let moveSpeed = 0
     const slowMul = this.slow > 0 ? 0.5 : 1
     this.slow = Math.max(0, this.slow - dt)
@@ -342,7 +381,7 @@ export class Enemy {
       if (this.state === 'windup' && this.attack) { for (const d of this.attack.decals) d.removeFromParent(); this.attack = null; this.state = 'chase' }
       if (this.stun <= 0) { this.stunFx.removeFromParent(); this.stunFx = null }
     }
-    if (this.stun > 0 && this.def.kind !== 'boss') { /* 기절: 아무것도 못 해요 */ } else
+    if (this.stun > 0 && !isBoss(this.def.kind)) { /* 기절: 아무것도 못 해요 */ } else
     switch (this.state) {
       case 'idle': {
         this.timer -= dt
@@ -351,7 +390,7 @@ export class Enemy {
           this.wanderTarget.set(this.home.x + (Math.random() - 0.5) * 12, 0, this.home.z + (Math.random() - 0.5) * 12)
         }
         const d = this.wanderTarget.clone().sub(this.pos).setY(0)
-        if (d.length() > 0.5 && this.def.kind !== 'boss') {
+        if (d.length() > 0.5 && !isBoss(this.def.kind)) {
           d.normalize()
           this.pos.addScaledVector(d, this.def.speed * 0.3 * dt)
           this.yaw = Math.atan2(d.x, d.z)
@@ -362,13 +401,13 @@ export class Enemy {
       }
       case 'chase': {
         const fromHome = this.pos.distanceTo(this.home)
-        if (!host.playerAlive() || !sameZone || (fromHome > 40 && this.def.kind !== 'boss')) {
+        if (!host.playerAlive() || !sameZone || (fromHome > 40 && !isBoss(this.def.kind))) {
           this.state = 'idle'
           this.hp = this.maxHp
           this.wanderTarget.copy(this.home)
           break
         }
-        if (dist < this.def.range + (this.def.kind === 'boss' ? 2.5 : 0.5) || (this.def.kind === 'boss' && dist > 12 && Math.random() < dt * 0.8)) {
+        if (dist < this.def.range + (isBoss(this.def.kind) ? 2.5 : 0.5) || (isBoss(this.def.kind) && dist > 12 && Math.random() < dt * 0.8)) {
           this.chooseAttack(dist)
           break
         }
@@ -482,7 +521,7 @@ export class EnemyManager {
     for (const e of this.enemies) e.update(dt, t, camera)
   }
 
-  boss() { return this.enemies.find((e) => e.def.kind === 'boss' && !e.dead) ?? null }
+  boss() { return this.enemies.find((e) => isBoss(e.def.kind) && !e.dead) ?? null }
 
   nearest(p: THREE.Vector3, maxDist: number) {
     let best: Enemy | null = null, bd = maxDist

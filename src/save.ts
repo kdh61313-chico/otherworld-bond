@@ -10,7 +10,17 @@ export interface Look {
   style?: 'peasant' | 'ranger' // 옷 종류
   hairStyle?: number
   beard?: boolean
+  // ── 자세한 꾸미기 (없으면 기본값) ──
+  parts?: { top?: OutfitSrc; arms?: OutfitSrc; legs?: OutfitSrc; feet?: OutfitSrc }
+  acc?: { hood?: boolean; pauldron?: boolean; belt?: boolean; bracer?: boolean; hat?: number; ear?: number; deco?: number; tie?: number }
+  colors?: { top?: string; arms?: string; legs?: string; feet?: string; acc?: string }
+  face?: Partial<Record<import('./char/face').FaceKey, number>>
+  eye?: import('./char/face').EyeLook
+  makeup?: import('./char/face').Makeup
+  bodyS?: { build?: number; shoulder?: number; head?: number; leg?: number }
+  brow?: string // 눈썹 색 (없으면 머리 색)
 }
+export type OutfitSrc = 'peasant' | 'ranger'
 
 export interface SaveData {
   version: 1
@@ -29,6 +39,24 @@ export interface SaveData {
   inv: Record<string, number> // 가진 물건 (아이디 → 개수)
   equip: [string, string] // 낀 무기 (무기 1, 무기 2)
   gold: number
+  stats?: Record<'str' | 'vit' | 'agi' | 'spi', number> // 분배한 능력치
+  statPts?: number
+  skillPts?: number
+  learned?: string[] // 찍은 스킬 트리 노드
+  flags?: Record<string, boolean>
+  kills?: Record<string, number> // 도감: 종류별 처치 수
+  zones?: string[] // 가 본 지역
+  ach?: string[] // 이룬 업적
+  title?: string // 이름 위에 다는 칭호 (업적 id)
+  friends?: string[]
+  guild?: string
+  mail?: { from: string; text: string; t: number; read?: boolean; item?: string }[]
+  mounts?: string[]
+  mount?: string
+  house?: [string, number, number, number][] // 가구 id, x, z, 회전
+  life?: { gather: number; craft: number; cook: number; count: number; cooked: number }
+  gear?: Partial<Record<'head' | 'body' | 'trinket', string>>
+  food?: { id: string; until: number }
   pos: [number, number, number]
   settings: Settings
   hasVrm: boolean

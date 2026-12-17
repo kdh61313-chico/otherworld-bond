@@ -21,6 +21,8 @@ export interface PeerState {
   mhp: number
   lv: number
   v: boolean // VRM 사용 여부
+  t?: string // 칭호
+  g?: string // 길드
 }
 
 export interface Remote {
@@ -40,12 +42,17 @@ type Listener = {
   invite(peerId: string, name: string): void
   partyChanged(): void
   peersChanged(): void
+  mail?(from: string, text: string): void
+  guildInvite?(peerId: string, from: string, guild: string): void
 }
 
 const APP_ID = (import.meta.env.VITE_APP_ID as string | undefined) || 'otherworld-bond-trial'
 
+const esc = (t: string) => String(t).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' })[c]!)
+
 export class Net {
   remotes = new Map<string, Remote>()
+  private sendSocial: ((d: { k: 'mail' | 'ginv'; n: string; t?: string; g?: string }, target: string) => void) | null = null
   party = new Set<string>()
   connected = false
   private room: ReturnType<typeof joinRoom> | null = null
@@ -75,6 +82,12 @@ export class Net {
       const chat = room.makeAction<{ t: string; p: boolean }>('chat')
       const party = room.makeAction<{ k: 'inv' | 'acc' | 'leave'; n: string }>('party')
       const vrm = room.makeAction<ArrayBuffer>('vrm')
+      const social = room.makeAction<{ k: 'mail' | 'ginv'; n: string; t?: string; g?: string }>('soc')
+      this.sendSocial = (d, target) => void social.send(d, { target })
+      social.onMessage((d, { peerId }) => {
+        if (d.k === 'mail' && d.t) this.on.mail?.(String(d.n).slice(0, 24), String(d.t).slice(0, 300))
+        if (d.k === 'ginv' && d.g) this.on.guildInvite?.(peerId, String(d.n).slice(0, 24), String(d.g).slice(0, 16))
+      })
       this.sendState = (s) => void st.send(s)
       this.sendChat = (d, target) => void chat.send(d, target ? { target } : undefined)
       this.sendParty = (d, target) => void party.send(d, { target })
@@ -193,6 +206,9 @@ export class Net {
     this.sendChat({ t: text, p: partyOnly }, partyOnly ? [...this.party] : undefined)
   }
 
+  peerByName(name: string) { for (const r of this.remotes.values()) if (r.state?.n === name) return r.peerId; return null }
+  mail(to: string, text: string) { const id = this.peerByName(to); if (!id || !this.sendSocial) return false; this.sendSocial({ k: 'mail', n: this.myName, t: text }, id); return true }
+  guildInvite(peerId: string, guild: string) { this.sendSocial?.({ k: 'ginv', n: this.myName, g: guild }, peerId) }
   invite(peerId: string) { this.sendParty?.({ k: 'inv', n: this.myName }, peerId) }
   accept(peerId: string) { this.party.add(peerId); this.sendParty?.({ k: 'acc', n: this.myName }, peerId); this.on.partyChanged() }
   leaveParty() {
@@ -235,7 +251,7 @@ export class Net {
       if (v.z < 1 && near) {
         r.label.style.display = 'block'
         r.label.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`
-        r.label.textContent = `${this.party.has(r.peerId) ? '★ ' : ''}${r.state.n}  Lv.${r.state.lv}`
+        r.label.innerHTML = `${r.state.t ? `<small class="ttl">「${esc(r.state.t)}」</small><br>` : ''}${this.party.has(r.peerId) ? '★ ' : ''}${esc(r.state.n)}  Lv.${r.state.lv}${r.state.g ? ` <small class="gld">&lt;${esc(r.state.g)}&gt;</small>` : ''}`
         r.label.classList.toggle('party', this.party.has(r.peerId))
         r.label.classList.toggle('talk', this.voice.isTalking(r.peerId))
       } else r.label.style.display = 'none'

@@ -6,7 +6,9 @@ import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
 import { getSync, clipSync, CHAR_PARTS } from '../engine/assets'
 import type { RaceId, WeaponDef, WeaponKind } from '../data'
 import { WEAPON_LOOKS, buildHeld } from './weapons'
-import type { Look } from '../save'
+import type { Look, OutfitSrc } from '../save'
+import { deformFace, eyeTexture, skinTexture, hasMakeup } from './face'
+import { buildHat, buildEarrings, buildDeco, buildTie } from './accessories'
 
 export type Anim =
   | 'idle' | 'combat' | 'walk' | 'run' | 'sprint' | 'jump' | 'djump' | 'fall' | 'glide' | 'land'
@@ -158,6 +160,10 @@ export class Avatar {
   private tail: THREE.Object3D | null = null
   private flash = 0
   private flashMats: THREE.MeshStandardMaterial[] = []
+  private dress: { accent: THREE.Color; hairColor: THREE.Color; hairStyle: number; f: boolean } | null = null
+  private boneScale: [THREE.Bone, THREE.Vector3][] = []
+  private legLift = 0
+  private blinkT = 3
   vrm: VRM | null = null
   private vrmClips = new Map<string, THREE.AnimationClip>()
   anim: Anim = 'idle'
@@ -180,7 +186,9 @@ export class Avatar {
     })
     const skinTint = new THREE.Color(look.skin && look.skin.startsWith('#') ? look.skin : '#ffffff')
     const hairColor = new THREE.Color(look.hair || preset.hair)
+    const browColor = new THREE.Color(look.brow || look.hair || preset.hair)
     const outfitTint = new THREE.Color(look.outfit && look.outfit.startsWith('#') ? look.outfit : '#ffffff')
+    const face = look.face ?? {}
 
     // 몸통: 목 위(머리)만 남기고 나머지는 옷이 덮는다
     base.updateMatrixWorld(true)
@@ -192,19 +200,30 @@ export class Avatar {
       m.receiveShadow = true
       const mat = (m.material as THREE.MeshStandardMaterial).clone()
       m.material = mat
-      if (/Eyebrows/i.test(m.name)) mat.color.copy(hairColor)
-      else if (!/Eyes/i.test(m.name)) {
+      if (/Eyebrows/i.test(m.name) || /Hair/.test(mat.name)) {
+        deformFace(m, body, face, 'brows')
+        mat.color.copy(browColor)
+      } else if (/Eyes/i.test(m.name) || /Eyes/.test(mat.name)) {
+        deformFace(m, body, face, 'eyes')
+        if (look.eye && mat.map) mat.map = eyeTexture(mat.map, look.eye)
+        if (look.eye?.glow) { mat.emissive = new THREE.Color(look.eye.color ?? '#3fc0c8'); mat.emissiveIntensity = 0.6; mat.emissiveMap = mat.map }
+      } else {
+        deformFace(m, body, face, 'head')
+        if (hasMakeup(look.makeup) && mat.map) mat.map = skinTexture(m, mat.map, body, look.makeup!)
         mat.color.copy(skinTint)
         this.trimToHead(m)
         this.flashMats.push(mat)
       }
     })
-    // 옷과 머리카락은 같은 뼈 이름으로 다시 묶는다
-    const attach = (path: string, tint: THREE.Color | null, isHair = false) => {
+    // 옷과 머리카락은 같은 뼈 이름으로 다시 묶는다. keep으로 고른 부위만 남긴다
+    const attach = (path: string, tint: THREE.Color | ((name: string) => THREE.Color | null) | null, isHair = false, keep?: (name: string) => boolean) => {
       const part = SkeletonUtils.clone(getSync(path).scene)
+      const drop: THREE.Object3D[] = []
       part.traverse(n => {
         const m = n as THREE.SkinnedMesh
         if (!m.isSkinnedMesh) return
+        const nm = `${m.name} ${m.parent?.name ?? ''}`
+        if (keep && !keep(nm)) { drop.push(m); return }
         const bones = m.skeleton.bones.map(b => this.bones.get(b.name) ?? b)
         m.bind(new THREE.Skeleton(bones, m.skeleton.boneInverses), m.bindMatrix)
         m.frustumCulled = false
@@ -212,17 +231,41 @@ export class Avatar {
         m.receiveShadow = true
         const mat = (m.material as THREE.MeshStandardMaterial).clone()
         m.material = mat
+        const t = typeof tint === 'function' ? tint(nm) : tint
         if (isHair) mat.color.copy(hairColor)
         else if (/Regular_(Male|Female)/.test(mat.name)) mat.color.copy(skinTint)
-        else if (tint) mat.color.copy(tint)
+        else if (t) mat.color.copy(t)
         this.flashMats.push(mat)
       })
+      for (const d of drop) d.removeFromParent()
       base.add(part)
     }
-    attach(CHAR_PARTS.outfits[outfit][body], outfitTint)
-    const hoodHidesHair = outfit === 'ranger'
-    if (hairStyle < CHAR_PARTS.hair.length && !hoodHidesHair) attach(CHAR_PARTS.hair[hairStyle], null, true)
+    // 부위별 옷: 상의·팔·하의·신발을 따로 고르고, 두건·어깨·허리띠·팔찌는 켜고 끈다
+    const parts = { top: look.parts?.top ?? outfit, arms: look.parts?.arms ?? outfit, legs: look.parts?.legs ?? outfit, feet: look.parts?.feet ?? outfit }
+    const ranger = outfit === 'ranger'
+    const acc = { hood: !!look.acc?.hood || look.acc?.hat === 1, pauldron: look.acc?.pauldron ?? ranger, belt: look.acc?.belt ?? ranger, bracer: look.acc?.bracer ?? ranger }
+    const slotOf = (nm: string) =>
+      /Bracer/.test(nm) ? 'bracer' : /Belt/.test(nm) ? 'belt' : /Hood/.test(nm) ? 'hood' : /Pauldron/.test(nm) ? 'pauldron'
+        : /_Arms/.test(nm) ? 'arms' : /_Body/.test(nm) ? 'top' : /_Legs/.test(nm) ? 'legs' : /_Feet/.test(nm) ? 'feet' : 'top'
+    const C = look.colors ?? {}
+    const colorOf = (slot: string) => {
+      const c = slot === 'top' ? C.top : slot === 'arms' ? C.arms ?? C.top : slot === 'legs' ? C.legs : slot === 'feet' ? C.feet : C.acc
+      return c ? new THREE.Color(c) : outfitTint
+    }
+    const accent = new THREE.Color(C.acc ?? C.top ?? '#8a3a3a')
+    for (const src of ['peasant', 'ranger'] as OutfitSrc[]) {
+      const keep = (nm: string) => {
+        const sl = slotOf(nm)
+        if (sl === 'top' || sl === 'arms' || sl === 'legs' || sl === 'feet') return parts[sl] === src
+        return src === 'ranger' && acc[sl as 'hood']
+      }
+      const used = Object.values(parts).includes(src) || (src === 'ranger' && (acc.hood || acc.pauldron || acc.belt || acc.bracer))
+      if (used) attach(CHAR_PARTS.outfits[src][body], (nm) => colorOf(slotOf(nm)), false, keep)
+    }
+    // 두건을 써도 머리카락은 보이게 (예전에는 숨겨서 대머리처럼 보였다)
+    if (hairStyle < CHAR_PARTS.hair.length) attach(CHAR_PARTS.hair[hairStyle], null, true)
     if ((this.race === 'dwarf' || look.beard) && body === 'm') attach(CHAR_PARTS.beard, null, true)
+    this.dress = { accent, hairColor, hairStyle, f: body === 'f' }
 
     let scale = look.height || 1
     if (this.race === 'dwarf') scale *= 0.84
@@ -241,6 +284,8 @@ export class Avatar {
     this.handL = socket(this.bones.get('hand_l')!)
     this.chestS = socket(this.bones.get('spine_03')!)
     this.raceFeatures(hairColor, skinTint)
+    this.accessories()
+    this.bodySliders()
     this.play('idle', true)
   }
 
@@ -266,6 +311,44 @@ export class Avatar {
       if (ys[a] > cut && ys[b] > cut && ys[c] > cut) keep.push(a, b, c)
     }
     geo.setIndex(keep)
+  }
+
+  // 모자·귀걸이·목 장식·묶은 머리
+  private accessories() {
+    const d = this.dress, a = this.look.acc
+    if (!d || !a) return
+    const head = this.bones.get('Head'), chest = this.bones.get('spine_03')
+    if (!head) return
+    const hs = socket(head)
+    const top = 0.2 + (d.hairStyle === 1 ? 0.03 : d.hairStyle === 0 ? 0.012 : 0)
+    if (a.hat && a.hat !== 1) hs.add(buildHat(a.hat, d.accent, top))
+    if (a.ear) hs.add(buildEarrings(a.ear, d.accent))
+    if (a.tie) hs.add(buildTie(a.tie, d.hairColor, top))
+    if (a.deco && chest) { const cs = socket(chest); cs.add(buildDeco(a.deco, d.accent, d.f)) }
+  }
+
+  // 체형: 체격(너비), 어깨, 머리 크기, 다리 길이
+  private bodySliders() {
+    const b = this.look.bodyS
+    if (!b || !this.model) return
+    const build = 1 + (b.build ?? 0) * 0.12
+    this.model.scale.x *= build
+    this.model.scale.z *= build * 0.96 + 0.04
+    const set = (name: string, v: THREE.Vector3) => { const bn = this.bones.get(name); if (bn) this.boneScale.push([bn, v]) }
+    const head = 1 + (b.head ?? 0) * 0.1
+    if (head !== 1) set('Head', new THREE.Vector3(head, head, head))
+    const sh = 1 + (b.shoulder ?? 0) * 0.18
+    if (sh !== 1) for (const s of ['l', 'r']) { set('clavicle_' + s, new THREE.Vector3(sh, 1, 1)); set('upperarm_' + s, new THREE.Vector3(1 / sh, 1, 1)) }
+    const leg = 1 + (b.leg ?? 0) * 0.09
+    if (leg !== 1) {
+      for (const s of ['l', 'r']) { set('thigh_' + s, new THREE.Vector3(leg, 1, 1)); set('calf_' + s, new THREE.Vector3(leg, 1, 1)); set('foot_' + s, new THREE.Vector3(1 / leg / leg, 1, 1)) }
+      this.legLift = (leg - 1) * 0.86
+    }
+    this.applyBoneScale()
+  }
+  private applyBoneScale() {
+    for (const [bn, v] of this.boneScale) bn.scale.copy(v)
+    if (this.model && !this.vrm) this.model.position.y = this.legLift * this.scale
   }
 
   private raceFeatures(hair: THREE.Color, skin: THREE.Color) {
@@ -464,15 +547,34 @@ export class Avatar {
 
   hitFlash() { this.flash = 0.15 }
 
+  // 머리 위치 (세계 좌표): 꾸미기 화면 카메라용
+  headWorld(out: THREE.Vector3) {
+    const h = this.vrm?.humanoid.getNormalizedBoneNode('head') ?? this.bones.get('Head')
+    if (!h) return out.set(this.root.position.x, this.root.position.y + this.height * 0.92, this.root.position.z)
+    h.getWorldPosition(out)
+    return out
+  }
+
   update(dt: number) {
     this.mixer?.update(dt)
+    if (this.boneScale.length) this.applyBoneScale()
     if (this.flash > 0) {
       this.flash -= dt
       const on = this.flash > 0
       for (const m of this.flashMats) m.emissive.setRGB(on ? 0.6 : 0, on ? 0.1 : 0, on ? 0.1 : 0)
     }
     if (this.tail) this.tail.rotation.z = Math.sin(performance.now() / 400) * 0.18
-    this.vrm?.update(dt)
+    if (this.vrm) {
+      // 저절로 눈 깜빡이기
+      const em = this.vrm.expressionManager
+      if (em) {
+        this.blinkT -= dt
+        const v = this.blinkT < 0 ? Math.max(0, 1 - Math.abs(this.blinkT + 0.08) / 0.08) : 0
+        em.setValue('blink', v)
+        if (this.blinkT < -0.16) this.blinkT = 2 + Math.random() * 4
+      }
+      this.vrm.update(dt)
+    }
   }
 
   // ---------- VRM ----------
@@ -489,10 +591,33 @@ export class Avatar {
     if (this.model) this.root.remove(this.model)
     this.model = vrm.scene
     this.vrm = vrm
+    this.boneScale = []
+    this.legLift = 0
     this.root.add(vrm.scene)
-    const box = new THREE.Box3().setFromObject(vrm.scene)
+    // 너무 크거나 작은 모델은 사람 키(약 1.7m × 키 설정)에 맞춘다
+    let box = new THREE.Box3().setFromObject(vrm.scene)
+    const raw = box.max.y - box.min.y
+    const want = 1.7 * (this.look.height || 1)
+    if (raw > 0.1 && (raw < 1.2 || raw > 2.3 || Math.abs(this.look.height - 1) > 0.001)) {
+      const k = raw < 1.2 || raw > 2.3 ? want / raw : (this.look.height || 1)
+      vrm.scene.scale.multiplyScalar(k)
+      vrm.scene.updateMatrixWorld(true)
+      box = new THREE.Box3().setFromObject(vrm.scene)
+    }
     this.height = box.max.y - box.min.y
     this.tail = null
+    // 종족 특징(귀·뿔·꼬리)을 VRM 뼈에도 붙인다
+    const H = vrm.humanoid
+    const raw2 = (n: string) => H.getRawBoneNode(n as never) as THREE.Bone | null
+    const head = raw2('head'), hips = raw2('hips'), chest = raw2('upperChest') ?? raw2('chest')
+    if (head && hips) {
+      const saved = this.bones
+      this.bones = new Map([['Head', head], ['pelvis', hips], ...(chest ? [['spine_03', chest] as [string, THREE.Bone]] : [])])
+      const hc = new THREE.Color(this.look.hair || '#3b2a20'), sc = new THREE.Color(this.look.skin && this.look.skin.startsWith('#') ? this.look.skin : '#ffffff')
+      try { this.raceFeatures(hc, sc) } catch { /* 뼈가 이상하면 건너뜀 */ }
+      this.bones = saved
+    }
+    this.blinkT = 2 + Math.random() * 3
     this.mixer = new THREE.AnimationMixer(vrm.scene)
     this.actions.clear()
     this.current = null

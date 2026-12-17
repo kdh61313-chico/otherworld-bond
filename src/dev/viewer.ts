@@ -74,6 +74,60 @@ async function main() {
     r.render(scene, cam); (window as any).ready = true;
     return;
   }
+  if (mode === 'dress') {
+    const L = (o: any) => ({ model: 0, hair: '#3b2a20', skin: '#f2d2bc', outfit: '#ffffff', height: 1, body: 'm', style: 'ranger', hairStyle: 2, ...o });
+    const sets: Record<string, any[]> = {
+      base: [L({}), L({ acc: { hat: 1 } }), L({ body: 'f', hairStyle: 0, acc: { hat: 1 } }), L({ body: 'f', hairStyle: 1, style: 'peasant' })],
+      face: [L({}), L({ face: { eyeSize: 1, eyeTilt: 1, mouthW: -1, smile: 1, jaw: -1, chin: 1, noseSize: -1 } }), L({ face: { eyeSize: -1, eyeTilt: -1, mouthW: 1, smile: -1, jaw: 1, chin: -1, noseSize: 1, browTilt: 1, browThick: 1, lip: 1 } }),
+        L({ body: 'f', hairStyle: 0, eye: { color: '#3f6fb0' }, makeup: { lip: '#c2414e', lipA: 0.8, blush: 0.6, shadow: '#8a5a9a', shadowA: 0.6, mark: 4, markColor: '#b0201a' }, face: { eyeSize: 1, eyeTilt: 0.6 } }),
+        L({ body: 'f', hairStyle: 1, eye: { color: '#b0302a', slit: true, glow: true }, makeup: { freckles: 1, mark: 2, markColor: '#1a2a6a' } })],
+      acc: [L({ acc: { hat: 2, ear: 1, deco: 1 }, colors: { acc: '#5a2a2a' } }), L({ acc: { hat: 3, deco: 2 }, colors: { acc: '#3a3a8a' } }), L({ body: 'f', hairStyle: 4, acc: { hat: 5, ear: 2, deco: 3, tie: 1 } }), L({ body: 'f', hairStyle: 3, acc: { hat: 6, tie: 3, ear: 3 } }), L({ hairStyle: 3, acc: { tie: 2, hat: 4, deco: 4 }, colors: { acc: '#b0302a' } }), L({ body: 'f', hairStyle: 2, acc: { tie: 4, hat: 8, hat2: 0 } })],
+      parts: [L({ parts: { top: 'peasant', arms: 'ranger', legs: 'ranger', feet: 'peasant' }, colors: { top: '#c8d8ff', legs: '#9aa0aa' } }), L({ style: 'peasant', acc: { pauldron: true, belt: true }, colors: { top: '#ffd0c8' } }), L({ body: 'f', parts: { top: 'ranger', legs: 'peasant' }, acc: { bracer: false, pauldron: false } })],
+      body: [L({ bodyS: { build: -1 } }), L({ bodyS: { build: 1 } }), L({ bodyS: { shoulder: 1 } }), L({ bodyS: { head: 1 } }), L({ bodyS: { leg: 1 } }), L({ bodyS: { leg: -1, head: -1 } })],
+    };
+    const looks = sets[q.get('set') || 'base'];
+    looks.forEach((lk, i) => {
+      const av = new Avatar(lk, 'human' as any);
+      av.root.position.x = (i - (looks.length - 1) / 2) * Number(q.get('sp') || 1.1);
+      av.root.rotation.y = Number(q.get('yaw') || 0);
+      av.play((q.get('a') || 'idle') as Anim, true);
+      scene.add(av.root); avatars.push(av);
+    });
+    cam.position.set(Number(q.get('cx') || 0), Number(q.get('cy') || 1.4), Number(q.get('cz') || 6)); cam.lookAt(Number(q.get('cx') || 0), Number(q.get('ly') || 1), 0);
+    for (const a of avatars) a.update(Number(q.get('t') || 0.5));
+    r.render(scene, cam); (window as any).ready = true;
+    r.setAnimationLoop(() => { for (const a of avatars) a.update(1 / 60); r.render(scene, cam); });
+    return;
+  }
+  if (mode === 'facemap') {
+    const out: any = {};
+    for (const b of ['m', 'f'] as const) {
+      const g = (await load(b === 'm' ? 'chars/Superhero_Male.glb' : 'chars/Superhero_Female.glb')).scene;
+      g.updateMatrixWorld(true);
+      g.traverse((n: any) => {
+        if (!n.isSkinnedMesh) return;
+        const pos = n.geometry.attributes.position; const v = new THREE.Vector3();
+        n.skeleton.update();
+        const pts: number[][] = [];
+        for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i); n.applyBoneTransform(i, v); pts.push([v.x, v.y, v.z]); }
+        const bb = (arr: number[][]) => { const mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9]; for (const p of arr) for (let k = 0; k < 3; k++) { mn[k] = Math.min(mn[k], p[k]); mx[k] = Math.max(mx[k], p[k]); } return [mn.map(x => +x.toFixed(4)), mx.map(x => +x.toFixed(4))]; };
+        const info: any = { name: n.name, mat: n.material.name, count: pos.count, bb: bb(pts) };
+        if (/Eyes/.test(n.material.name)) { info.L = bb(pts.filter(p => p[0] > 0)); info.R = bb(pts.filter(p => p[0] < 0)); info.mw = n.matrixWorld.elements.map((x: number) => +x.toFixed(4)); info.bm = n.bindMatrix.elements.map((x: number) => +x.toFixed(4)); }
+        if (/Superhero/.test(n.material.name)) {
+          const head = pts.filter(p => p[1] > 1.45);
+          info.head = bb(head);
+          const front = head.filter(p => Math.abs(p[0]) < 0.006).sort((a, b) => b[1] - a[1]);
+          // 얼굴 가운데 줄 옆모습: 높이별 가장 앞쪽 z
+          const prof: any[] = []; for (let y = 1.45; y < 1.8; y += 0.005) { const row = front.filter(p => p[1] >= y && p[1] < y + 0.005); if (row.length) prof.push([+y.toFixed(3), +Math.max(...row.map(p => p[2])).toFixed(4)]); }
+          info.profile = prof;
+          const eyeRow = head.filter(p => p[1] > 1.6 && p[1] < 1.66 && p[0] > 0.02 && p[0] < 0.06);
+          info.eyeRowZ = bb(eyeRow);
+        }
+        (out[b] ||= []).push(info);
+      });
+    }
+    (window as any).out = out; (window as any).ready = true; return;
+  }
   if (mode === 'avatar') {
     const races = (q.get('one') ? ['human'] : ['human', 'elf', 'beast', 'yokai', 'dragon', 'dwarf', 'machina']) as readonly string[];
     const J = JOBS as any; const kinds = [J.warrior.weapons[0], J.warrior.weapons[1], J.swordsman.weapons[0], J.mage.weapons[0], J.mage.weapons[1], J.swordsman.weapons[1], J.warrior.weapons[1]];

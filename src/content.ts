@@ -1,0 +1,144 @@
+// 메뉴 콘텐츠 데이터: 방어구, 업적과 칭호, 도감, 생활(채집·제작·요리), 탈것, 가구
+import { ITEMS, type ItemDef } from './items'
+import type { SaveData } from './save'
+import { QUESTS, type Rarity } from './data'
+
+// ───── 방어구와 장신구 ─────
+export type GearSlot = 'head' | 'body' | 'trinket'
+export const GEAR_SLOT_NAME: Record<GearSlot, string> = { head: '투구', body: '갑옷', trinket: '장신구' }
+const GEAR: [string, GearSlot, string, Rarity, Partial<ItemDef>][] = [
+  ['g_leather_cap', 'head', '가죽 모자', '일반', { hp: 3, def: 3 }],
+  ['g_iron_helm', 'head', '쇠 투구', '고급', { hp: 5, def: 8 }],
+  ['g_knight_helm', 'head', '기사단 투구', '희귀', { hp: 8, def: 12 }],
+  ['g_wolf_hood', 'head', '늑대 가죽 두건', '희귀', { crit: 4, spd: 4, def: 5 }],
+  ['g_padded', 'body', '누빈 옷', '일반', { hp: 4, def: 4 }],
+  ['g_chain', 'body', '사슬 갑옷', '고급', { hp: 8, def: 10 }],
+  ['g_plate', 'body', '철갑 비늘 갑옷', '영웅', { hp: 14, def: 18 }],
+  ['g_robe', 'body', '술사의 도포', '희귀', { hp: 6, def: 6, atk: 6 }],
+  ['g_fang_neck', 'trinket', '송곳니 목걸이', '일반', { atk: 3 }],
+  ['g_shard_ring', 'trinket', '변이 조각 반지', '희귀', { atk: 6, crit: 3 }],
+  ['g_jade', 'trinket', '옥 노리개', '고급', { hp: 5, spd: 3 }],
+]
+const GEAR_PRICE: Record<Rarity, number> = { 일반: 30, 고급: 140, 희귀: 360, 영웅: 800, 전설: 1600 }
+for (const [id, slot, name, rarity, st] of GEAR) {
+  ITEMS[id] = { id, name, type: 'armor', gear: slot, rarity, desc: `${GEAR_SLOT_NAME[slot]}`, price: GEAR_PRICE[rarity], ...st }
+}
+
+// ───── 생활 재료, 음식, 물약 ─────
+const ADD = (it: ItemDef) => { ITEMS[it.id] = it }
+ADD({ id: 'herb', name: '들풀', type: 'material', rarity: '일반', desc: '길가에서 캔 약초. 물약의 재료예요', price: 3 })
+ADD({ id: 'moonleaf', name: '달빛잎', type: 'material', rarity: '고급', desc: '숲 그늘에서만 자라는 약초', price: 12 })
+ADD({ id: 'ore', name: '철광석', type: 'material', rarity: '일반', desc: '바위에서 캔 쇳돌', price: 5 })
+ADD({ id: 'crystal', name: '보랏빛 수정', type: 'material', rarity: '희귀', desc: '유적 근처 바위에서 드물게 나와요', price: 40 })
+ADD({ id: 'meat', name: '짐승 고기', type: 'material', rarity: '일반', desc: '늑대에게서 얻은 고기', price: 4 })
+ADD({ id: 'fish', name: '은빛 붕어', type: 'material', rarity: '일반', desc: '물가에서 낚은 물고기', price: 6 })
+ADD({ id: 'f_stew', name: '들판 고기 스튜', type: 'food', rarity: '일반', desc: '10분 동안 최대 체력 +8%', price: 20, buff: { hp: 8 } })
+ADD({ id: 'f_grill', name: '붕어 구이', type: 'food', rarity: '고급', desc: '10분 동안 공격력 +6%', price: 30, buff: { atk: 6 } })
+ADD({ id: 'f_tea', name: '달빛잎 차', type: 'food', rarity: '고급', desc: '10분 동안 회복 속도 +30%, 마력·기 +10%', price: 30, buff: { regen: 30, mp: 10 } })
+ADD({ id: 'whetstone', name: '숫돌', type: 'material', rarity: '고급', desc: '무기를 갈아 강화할 때 써요', price: 30 })
+
+export interface Recipe { id: string; out: string; n?: number; need: [string, number][]; kind: 'craft' | 'cook'; lv: number }
+export const RECIPES: Recipe[] = [
+  { id: 'r_potion', out: 'potion', n: 2, need: [['herb', 3]], kind: 'craft', lv: 1 },
+  { id: 'r_whet', out: 'whetstone', need: [['ore', 3]], kind: 'craft', lv: 1 },
+  { id: 'r_fangneck', out: 'g_fang_neck', need: [['wolf_fang', 5], ['herb', 2]], kind: 'craft', lv: 1 },
+  { id: 'r_cap', out: 'g_leather_cap', need: [['wolf_fang', 3], ['meat', 2]], kind: 'craft', lv: 1 },
+  { id: 'r_chain', out: 'g_chain', need: [['ore', 10], ['whetstone', 1]], kind: 'craft', lv: 3 },
+  { id: 'r_shardring', out: 'g_shard_ring', need: [['mutant_shard', 4], ['crystal', 1], ['ore', 3]], kind: 'craft', lv: 4 },
+  { id: 'r_plate', out: 'g_plate', need: [['iron_plate', 2], ['ore', 12], ['whetstone', 2]], kind: 'craft', lv: 6 },
+  { id: 'r_stew', out: 'f_stew', need: [['meat', 2], ['herb', 1]], kind: 'cook', lv: 1 },
+  { id: 'r_grill', out: 'f_grill', need: [['fish', 2]], kind: 'cook', lv: 2 },
+  { id: 'r_tea', out: 'f_tea', need: [['moonleaf', 2]], kind: 'cook', lv: 3 },
+]
+
+// 채집 지점 (월드에 반짝이는 표시로 놓여요)
+export type NodeKind = 'herb' | 'ore' | 'fish'
+export const NODE_DROPS: Record<NodeKind, { item: string; rare?: string; rareP: number; label: string }> = {
+  herb: { item: 'herb', rare: 'moonleaf', rareP: 0.2, label: '약초 캐기' },
+  ore: { item: 'ore', rare: 'crystal', rareP: 0.08, label: '광석 캐기' },
+  fish: { item: 'fish', rareP: 0, label: '낚시하기' },
+}
+
+// 생활 숙련도: 경험치 → 단계
+export const LIFE_NAMES = { gather: '채집', craft: '제작', cook: '요리' } as const
+export type LifeKey = keyof typeof LIFE_NAMES
+export const lifeLevel = (xp: number) => 1 + Math.floor(Math.sqrt(xp / 20))
+
+// ───── 탈것 ─────
+export interface MountDef { id: string; name: string; desc: string; speed: number; file: string; how: string }
+export const MOUNTS: MountDef[] = [
+  { id: 'horse', name: '갈색 말', desc: '교역 도시 마구간의 튼튼한 말', speed: 1.75, file: 'horse.fbx', how: '1장을 마치면 오르반이 줘요' },
+  { id: 'stag', name: '들판 사슴', desc: '서쪽 들판의 날랜 사슴. 길들이면 따라와요', speed: 1.9, file: 'deer.glb', how: '들판에서 사슴 길들이기 (업적 「들판의 친구」)' },
+]
+
+// ───── 하우징 가구 ─────
+export interface Furniture { id: string; name: string; asset: string; price: number; scale?: number }
+export const FURNITURE: Furniture[] = [
+  { id: 'crate', name: '나무 상자', asset: 'Prop_Crate', price: 10 },
+  { id: 'wagon', name: '손수레', asset: 'Prop_Wagon', price: 60, scale: 0.7 },
+  { id: 'bush', name: '꽃 화분', asset: 'Bush_Common_Flowers', price: 15 },
+  { id: 'tree', name: '작은 나무', asset: 'CommonTree_1', price: 40, scale: 0.5 },
+  { id: 'rock', name: '정원석', asset: 'Rock_Medium_1', price: 25, scale: 0.6 },
+  { id: 'mush', name: '버섯 장식', asset: 'Mushroom_RedCap', price: 12 },
+  { id: 'fern', name: '고사리', asset: 'Fern_1', price: 8 },
+  { id: 'pine', name: '소나무', asset: 'Pine_1', price: 50, scale: 0.5 },
+]
+
+// ───── 업적과 칭호 ─────
+export interface Achievement { id: string; name: string; desc: string; title?: string; titleBonus?: Partial<Record<'atk' | 'hp' | 'def' | 'crit', number>>; check(s: SaveData): boolean; progress?(s: SaveData): [number, number] }
+const kills = (s: SaveData, k?: string) => (k ? s.kills?.[k] ?? 0 : Object.values(s.kills ?? {}).reduce((a, b) => a + b, 0))
+const qDone = (s: SaveData, id: string) => s.quest > QUESTS.findIndex((q) => q.id === id)
+export const ACHIEVEMENTS: Achievement[] = [
+  { id: 'a_first', name: '첫걸음', desc: '첫 몬스터를 쓰러뜨려요', title: '풋내기 모험가', check: (s) => kills(s) >= 1, progress: (s) => [kills(s), 1] },
+  { id: 'a_wolf50', name: '늑대 사냥꾼', desc: '늑대 50마리 처치', title: '늑대 사냥꾼', titleBonus: { atk: 2 }, check: (s) => kills(s, 'wolf') >= 50, progress: (s) => [kills(s, 'wolf'), 50] },
+  { id: 'a_mutant30', name: '문지기', desc: '변이체 30마리 처치', title: '문지기', titleBonus: { def: 3 }, check: (s) => kills(s, 'mutant') >= 30, progress: (s) => [kills(s, 'mutant'), 30] },
+  { id: 'a_guard', name: '봉인을 연 자', desc: '고대 용 유적의 수호자 처치', title: '용의 무덤을 연 자', titleBonus: { atk: 4, def: 3 }, check: (s) => kills(s, 'guardian') >= 1 },
+  { id: 'a_skel40', name: '묘지기', desc: '해골 40마리 처치', title: '묘지기', titleBonus: { def: 4 }, check: (s) => kills(s, 'skeleton') + kills(s, 'skknight') >= 40, progress: (s) => [kills(s, 'skeleton') + kills(s, 'skknight'), 40] },
+  { id: 'a_boss', name: '철갑을 부순 자', desc: '철갑 짐승 처치', title: '철갑 파괴자', titleBonus: { atk: 3, crit: 1 }, check: (s) => kills(s, 'boss') >= 1 },
+  { id: 'a_ch1', name: '첫 번째 문', desc: '1장을 마쳐요', title: '문을 본 자', titleBonus: { hp: 3 }, check: (s) => qDone(s, 'end') },
+  { id: 'a_lv10', name: '성장', desc: '레벨 10 달성', title: '숙련된 모험가', titleBonus: { hp: 2, atk: 2 }, check: (s) => s.level >= 10, progress: (s) => [s.level, 10] },
+  { id: 'a_rich', name: '부자', desc: '금화 1,000개 모으기', title: '거상', check: (s) => s.gold >= 1000, progress: (s) => [s.gold, 1000] },
+  { id: 'a_gather', name: '들판의 손', desc: '채집 50번', title: '약초꾼', check: (s) => (s.life?.count ?? 0) >= 50, progress: (s) => [s.life?.count ?? 0, 50] },
+  { id: 'a_cook', name: '요리사', desc: '요리 10번', title: '들판의 요리사', titleBonus: { hp: 2 }, check: (s) => (s.life?.cooked ?? 0) >= 10, progress: (s) => [s.life?.cooked ?? 0, 10] },
+  { id: 'a_explore', name: '발길 닿는 곳', desc: '지역 7곳 가 보기', title: '방랑자', check: (s) => (s.zones?.length ?? 0) >= 7, progress: (s) => [s.zones?.length ?? 0, 7] },
+  { id: 'a_tame', name: '들판의 친구', desc: '사슴 길들이기', title: '사슴 친구', check: (s) => !!s.mounts?.includes('stag') },
+  { id: 'a_home', name: '내 집 마련', desc: '집에 가구 5개 놓기', title: '집주인', check: (s) => (s.house?.length ?? 0) >= 5, progress: (s) => [s.house?.length ?? 0, 5] },
+  { id: 'a_friend', name: '동료', desc: '친구 1명 추가', title: '좋은 이웃', check: (s) => (s.friends?.length ?? 0) >= 1 },
+]
+
+// ───── 도감 ─────
+export const CODEX_ENEMIES: { kind: string; name: string; desc: string; where: string }[] = [
+  { kind: 'wolf', name: '사나운 늑대', desc: '서쪽 들판의 늑대. 요즘 눈에 보랏빛이 어려 있어요.', where: '늑대 언덕, 서쪽 들판' },
+  { kind: 'mutant', name: '변이체', desc: '차원문에서 기어 나온 존재. 몸 곳곳에 수정이 돋아 있어요.', where: '고대 유적' },
+  { kind: 'boss', name: '철갑 짐승', desc: '바위 굴에 자리 잡은 거대한 짐승. 문이 열린 뒤로 더 난폭해졌어요.', where: '바위 굴' },
+  { kind: 'skeleton', name: '무덤 해골', desc: '20년 전 전쟁에서 쓰러진 병사들. 무덤의 봉인이 약해지며 일어났어요.', where: '옛 전장 묘지' },
+  { kind: 'skknight', name: '해골 기사', desc: '갑옷을 입은 채 일어난 옛 기사. 칼을 휘둘러 주변을 쓸어요.', where: '옛 전장 묘지' },
+  { kind: 'yeti', name: '변이 설인', desc: '국경 너머 설산에서 내려온 설인. 문의 기운에 물들었어요.', where: '설산 기슭' },
+  { kind: 'guardian', name: '고대 용 유적의 수호자', desc: '돌과 금빛 룬으로 이루어진 날개 달린 거인. 용의 무덤 봉인을 지켜요.', where: '용의 무덤' },
+]
+export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
+  { id: 'orban', name: '오르반', desc: '교역 도시의 길잡이. 은퇴한 모험가로, 20년 전의 일을 무언가 알고 있어요.' },
+  { id: 'leona', name: '레오나 발크레스트', desc: '서쪽 왕국 기사단의 기사. 고지식하지만 맹세를 저버리지 않아요.' },
+  { id: 'merchant', name: '광장 상인', desc: '처음 온 모험가에게 회복약을 나눠 주는 넉살 좋은 상인.' },
+  { id: 'felix', name: '펠릭스 아더윈', desc: '마법 학원의 교수. 차원문과 옛 봉인을 연구해요. 학자는 원래 불친절하다고 우겨요.' },
+  { id: 'sylvia', name: '실비아 녹턴', desc: '왕국 정보부의 첩보원. 레오나를 감시하라는 명령을 받았지만, 지금은 일행의 편이에요.' },
+]
+export const ZONES = ['교역 도시', '서쪽 들판', '서쪽 초소', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '동쪽 문 밖']
+
+// 방어구, 음식, 칭호에서 오는 능력치 (모두 +%)
+export function extraMods(s: SaveData) {
+  const m = { atk: 0, hp: 0, def: 0, crit: 0, spd: 0, regen: 0, mp: 0 }
+  for (const id of Object.values(s.gear ?? {})) {
+    const it = id ? ITEMS[id] : undefined
+    if (!it) continue
+    m.atk += it.atk ?? 0; m.hp += it.hp ?? 0; m.def += it.def ?? 0; m.crit += it.crit ?? 0; m.spd += it.spd ?? 0
+  }
+  if (s.food && s.food.until > Date.now()) {
+    const b = ITEMS[s.food.id]?.buff
+    if (b) { m.hp += b.hp ?? 0; m.atk += b.atk ?? 0; m.regen += b.regen ?? 0; m.mp += b.mp ?? 0 }
+  }
+  const t = ACHIEVEMENTS.find((a) => a.id === s.title)?.titleBonus
+  if (t) { m.atk += t.atk ?? 0; m.hp += t.hp ?? 0; m.def += t.def ?? 0; m.crit += t.crit ?? 0 }
+  return m
+}
+export const titleName = (s: SaveData) => ACHIEVEMENTS.find((a) => a.id === s.title)?.title ?? ''

@@ -23,17 +23,32 @@ export function fbm(x: number, y: number) {
 // 지도 위의 주요 장소
 export const PLACES = {
   city: new THREE.Vector2(0, 0),
-  portal: new THREE.Vector2(-150, 40),
-  den: new THREE.Vector2(-170, -95),
-  dungeon: new THREE.Vector2(600, 0)
+  watch: new THREE.Vector2(-112, -6), // 서쪽 초소 (레오나)
+  wolves: new THREE.Vector2(-175, 30), // 늑대 언덕
+  portal: new THREE.Vector2(-315, -75), // 고대 유적
+  den: new THREE.Vector2(-345, 175), // 바위 굴
+  border: new THREE.Vector2(-150, -215), // 국경 마을 (2장)
+  dragon: new THREE.Vector2(-360, -225), // 용 유적 (2장)
+  grave: new THREE.Vector2(-268, -212), // 옛 전장 묘지 (2장)
+  yeti: new THREE.Vector2(-262, -268), // 북쪽 구릉 (2장)
+  dungeon: new THREE.Vector2(900, 0)
 }
-export const CITY_R = 34
-export const BOUNDS = { minX: -232, maxX: 58, minZ: -150, maxZ: 150 }
+export const CITY_R = 60
+// 2장: 들판의 선돌 세 개
+export const RUNE_STONES = [new THREE.Vector2(-205, -250), new THREE.Vector2(-232, -176), new THREE.Vector2(-318, -264)]
+export const BOUNDS = { minX: -420, maxX: 110, minZ: -290, maxZ: 270 }
 
 // 길(흙길) 경로
+const V = (x: number, z: number) => new THREE.Vector2(x, z)
 export const PATHS: THREE.Vector2[][] = [
-  [new THREE.Vector2(-30, 0), new THREE.Vector2(-70, 6), new THREE.Vector2(-110, 22), new THREE.Vector2(-150, 40)],
-  [new THREE.Vector2(-70, 6), new THREE.Vector2(-120, -40), new THREE.Vector2(-165, -88)]
+  // 서쪽 큰길: 도시 → 초소 → 갈림길 → 유적
+  [V(-55, 0), V(-112, -6), V(-160, -20), V(-215, -30), V(-265, -55), V(-315, -75)],
+  // 갈림길에서 남서쪽 늑대 언덕을 지나 바위 굴로
+  [V(-160, -20), V(-180, 25), V(-230, 80), V(-290, 130), V(-345, 175)],
+  // 초소에서 북쪽 국경 마을로, 다시 서쪽 용 유적으로
+  [V(-112, -6), V(-120, -80), V(-140, -150), V(-150, -215), V(-230, -230), V(-300, -222), V(-360, -225)],
+  // 동쪽 문 밖 (동쪽 제국으로 가는 길, 아직 막혀 있어요)
+  [V(55, 0), V(100, -4)]
 ]
 
 function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
@@ -56,7 +71,7 @@ function flatten(h: number, x: number, z: number, cx: number, cz: number, r: num
 }
 
 export function heightAt(x: number, z: number): number {
-  if (x > 400) return 0 // 던전 안
+  if (x > 600) return 0 // 던전 안
   let h = (fbm(x * 0.012, z * 0.012) - 0.45) * 26 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 3
   // 바깥쪽 경계로 갈수록 언덕이 높아져요
   const edge = Math.max(
@@ -67,6 +82,10 @@ export function heightAt(x: number, z: number): number {
   h = flatten(h, x, z, 0, 0, CITY_R + 4, 0)
   h = flatten(h, x, z, PLACES.portal.x, PLACES.portal.y, 14, 1.5)
   h = flatten(h, x, z, PLACES.den.x, PLACES.den.y, 10, 2)
+  h = flatten(h, x, z, PLACES.watch.x, PLACES.watch.y, 9, 0.5)
+  h = flatten(h, x, z, PLACES.border.x, PLACES.border.y, 30, 1)
+  h = flatten(h, x, z, PLACES.dragon.x, PLACES.dragon.y, 28, 3)
+  h = flatten(h, x, z, PLACES.grave.x, PLACES.grave.y, 16, 1.2)
   const pd = pathDist(x, z)
   if (pd < 6) h = h * (0.55 + 0.45 * smooth(pd / 6))
   return h
@@ -100,12 +119,11 @@ function groundDetail() {
 }
 
 export function buildTerrain(quality: 'low' | 'high') {
-  const w = 300, d = 320
-  const seg = quality === 'high' ? 220 : 140
+  const w = BOUNDS.maxX - BOUNDS.minX + 20, d = BOUNDS.maxZ - BOUNDS.minZ + 20
+  const seg = quality === 'high' ? 380 : 220
   const geo = new THREE.PlaneGeometry(w, d, seg, Math.round(seg * d / w))
   geo.rotateX(-Math.PI / 2)
-  const cx = (BOUNDS.minX + BOUNDS.maxX) / 2
-  geo.translate(cx, 0, 0)
+  geo.translate((BOUNDS.minX + BOUNDS.maxX) / 2, 0, (BOUNDS.minZ + BOUNDS.maxZ) / 2)
   const pos = geo.attributes.position as THREE.BufferAttribute
   const colors = new Float32Array(pos.count * 3)
   const grassA = new THREE.Color(0x6fae4c), grassB = new THREE.Color(0x9cc25a)

@@ -8,6 +8,8 @@
   - Universal Animation Library 1 · 2
   - Medieval Village MegaKit, Stylized Nature MegaKit
   - 늑대, 오크, 황소 몬스터 모델
+  - 말 (Farm Animals)
+- **Moorfall 에셋 모음** (CC0, Quaternius·KayKit 모델을 모은 저장소) — 사슴, 무덤 해골, 해골 기사, 설인, 수호자 모델
 - **KayKit — Kay Lousberg** (https://kaylousberg.com)
   - Adventurers 무기 모델
 
@@ -15,5 +17,6 @@
 - 송명 (Song Myung)
 - 나눔명조 (Nanum Myeongjo)
 - 고운바탕 (Gowun Batang)
+- 나눔손글씨 붓 (Nanum Brush Script)
 
 에셋은 `scripts/pack-assets.mjs`로 압축해서 `public/assets/`에 넣어요.

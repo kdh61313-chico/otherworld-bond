@@ -198,46 +198,143 @@ export interface QuestDef {
   target?: string
   count?: number
   marker?: [number, number]
+  chapter?: number
 }
 
 export const QUESTS: QuestDef[] = [
-  { id: 'arrive', title: '교역 도시에 온 것을 환영해', goal: '광장의 오르반과 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] },
-  { id: 'wolves', title: '서쪽 들판의 이상한 기운', goal: '서쪽 들판의 사나운 늑대 처치', kind: 'kill', target: 'wolf', count: 4, marker: [-95, 10] },
-  { id: 'portal', title: '첫 번째 문', goal: '들판 끝의 고대 유적 조사하기', kind: 'reach', target: 'portal', marker: [-150, 40] },
-  { id: 'mutants', title: '문에서 나온 것들', goal: '차원문에서 나온 변이체 처치', kind: 'kill', target: 'mutant', count: 3, marker: [-150, 40] },
-  { id: 'report', title: '오르반에게 보고', goal: '교역 도시의 오르반에게 돌아가기', kind: 'talk', target: 'orban', marker: [4, 6] },
-  { id: 'den', title: '철갑 짐승의 굴', goal: '북서쪽 동굴로 들어가기', kind: 'reach', target: 'den', marker: [-170, -95] },
-  { id: 'boss', title: '철갑 짐승', goal: '굴 깊은 곳의 철갑 짐승 처치', kind: 'kill', target: 'boss', count: 1 },
-  { id: 'end', title: '1장 끝', goal: '오르반에게 돌아가 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] }
+  // ── 1장 「첫 번째 문」 ──
+  { id: 'arrive', chapter: 1, title: '교역 도시에 온 것을 환영해', goal: '광장의 오르반과 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'wolves', chapter: 1, title: '서쪽 들판의 이상한 기운', goal: '남서쪽 늑대 언덕의 사나운 늑대 처치', kind: 'kill', target: 'wolf', count: 6, marker: [-175, 30] },
+  { id: 'wolves_report', chapter: 1, title: '낯선 눈빛', goal: '오르반에게 늑대 이야기 전하기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'watch', chapter: 1, title: '서쪽 초소의 기사', goal: '서쪽 큰길 초소의 기사 레오나 만나기', kind: 'talk', target: 'leona', marker: [-112, -6] },
+  { id: 'portal', chapter: 1, title: '첫 번째 문', goal: '서쪽 끝 고대 유적 조사하기', kind: 'reach', target: 'portal', marker: [-315, -75] },
+  { id: 'mutants', chapter: 1, title: '문에서 나온 것들', goal: '차원문에서 나온 변이체 처치', kind: 'kill', target: 'mutant', count: 4, marker: [-315, -75] },
+  { id: 'report', chapter: 1, title: '오르반에게 보고', goal: '교역 도시의 오르반에게 돌아가기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'den', chapter: 1, title: '철갑 짐승의 굴', goal: '남서쪽 끝 바위 굴로 들어가기', kind: 'reach', target: 'den', marker: [-345, 175] },
+  { id: 'boss', chapter: 1, title: '철갑 짐승', goal: '굴 깊은 곳의 철갑 짐승 처치', kind: 'kill', target: 'boss', count: 1 },
+  { id: 'end', chapter: 1, title: '1장 끝', goal: '오르반에게 돌아가 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  // ── 2장 「기사의 맹세」 ──
+  { id: 'c2_letter', chapter: 2, title: '국경에서 온 편지', goal: '오르반에게 레오나의 소식 듣기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'c2_hazel', chapter: 2, title: '국경 마을 하젤', goal: '북쪽 국경 마을 하젤에서 레오나 만나기', kind: 'talk', target: 'leona', marker: [-146, -208] },
+  { id: 'c2_skel', chapter: 2, title: '잠들지 못한 병사들', goal: '서쪽 옛 전장 묘지의 해골 처치', kind: 'kill', target: 'skel', count: 8, marker: [-268, -216] },
+  { id: 'c2_back', chapter: 2, title: '부서진 문장', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-146, -208] },
+  { id: 'c2_felix', chapter: 2, title: '학원의 교수', goal: '하젤 우물가의 펠릭스와 이야기하기', kind: 'talk', target: 'felix', marker: [-157, -204] },
+  { id: 'c2_runes', chapter: 2, title: '세 개의 선돌', goal: '들판에 흩어진 선돌 세 개 깨우기', kind: 'event', target: 'rune', count: 3 },
+  { id: 'c2_spy', chapter: 2, title: '따라오는 그림자', goal: '설산 기슭의 수상한 그림자 쫓기', kind: 'reach', target: 'spy', marker: [-232, -258] },
+  { id: 'c2_yeti', chapter: 2, title: '설산에서 내려온 것', goal: '설산 기슭의 변이 설인 처치', kind: 'kill', target: 'yeti', count: 3, marker: [-262, -270] },
+  { id: 'c2_tomb', chapter: 2, title: '용의 무덤', goal: '서쪽 끝 용의 무덤으로 가기', kind: 'reach', target: 'tomb', marker: [-352, -225] },
+  { id: 'c2_guard', chapter: 2, title: '무덤의 수호자', goal: '고대 용 유적의 수호자 쓰러뜨리기', kind: 'kill', target: 'guardian', count: 1, marker: [-360, -225] },
+  { id: 'c2_oath', chapter: 2, title: '기사의 맹세', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-146, -208] },
 ]
+
+export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」' }
 
 export const DIALOG: Record<string, string[]> = {
   arrive: [
     '오르반: 자네가 이번에 새로 온 모험가로군. 마차 여행은 견딜 만했나?',
     '오르반: 나는 오르반. 이 교역 도시에서 모험가들 길잡이 노릇을 하고 있지.',
-    '오르반: 요즘 서쪽 들판 짐승들이 이상하게 사나워졌어. 우선 거기부터 살펴봐 주겠나?'
+    '오르반: 요즘 남서쪽 늑대 언덕 짐승들이 이상하게 사나워졌어. 서쪽 문으로 나가 큰길을 따라가다 갈림길에서 남쪽으로 꺾으면 돼.',
+    '오르반: 몇 마리 잡아 보고, 뭐가 이상한지 돌아와서 얘기해 주게. (늑대 6마리 처치)'
   ],
-  wolves_done: ['(늑대들의 눈에 낯선 빛이 어려 있었다. 들판 끝 유적 쪽에서 이상한 바람이 분다.)'],
+  wolves_done: ['(쓰러진 늑대의 눈동자에 보랏빛이 어려 있다. 그냥 굶주린 짐승이 아니다.)', '(오르반에게 돌아가 알려야겠다.)'],
+  wolves_report: [
+    '오르반: 보랏빛 눈이라... 흠.',
+    '오르반: 서쪽 왕국 기사단이 큰길 초소에 와 있다더군. 유적 쪽을 살핀다고 하던데.',
+    '오르반: 기사 레오나를 찾아가 보게. 고지식하긴 해도 믿을 만한 사람이야.'
+  ],
+  watch: [
+    '레오나: 서쪽 왕국 기사단의 레오나다. 교역 도시의 모험가라고?',
+    '레오나: ...보랏빛 눈의 늑대. 우리도 같은 걸 봤다. 전부 서쪽 끝 고대 유적 쪽에서 왔어.',
+    '레오나: 기사단은 명령 없이 유적에 들어갈 수 없다. 하지만 모험가는 다르지.',
+    '레오나: 큰길을 따라 서쪽 끝까지 가면 유적이 있다. 무슨 일이 생기면 꼭 알려 줘.'
+  ],
   portal: [
     '(오래된 유적 한가운데 공기가 일그러진다.)',
     '(빛이 갈라지며 문이 열리고, 그 너머에서 무언가가 기어 나온다!)'
   ],
+  mutants_done: ['(변이체들이 쓰러지자 문은 숨을 고르듯 잠잠해졌다. 하지만 닫히지는 않았다.)'],
   report: [
     '오르반: 유적에서 문이 열렸다고? ...그리고 그 안에서 괴물이 나왔단 말이지.',
     '오르반: ...20년 전에도 비슷한 걸 본 적이 있네. 아니, 지금은 그 얘기보다 급한 게 있어.',
-    '오르반: 북서쪽 동굴에 철갑을 두른 짐승이 자리를 잡았다는군. 문이 열린 뒤로 더 난폭해졌다던데, 처리해 줄 수 있겠나?'
+    '오르반: 남서쪽 끝 바위 굴에 철갑을 두른 짐승이 자리를 잡았다는군. 문이 열린 뒤로 더 난폭해졌다던데, 처리해 줄 수 있겠나?'
   ],
   end: [
     '오르반: 철갑 짐승을 쓰러뜨렸다고? 하하, 역시 내 눈이 틀리지 않았군.',
     '오르반: 하지만 문은 이것 하나로 끝이 아닐 거야. 대륙 곳곳에서 비슷한 소문이 들려오고 있어.',
-    '— 1장 「첫 번째 문」 끝. 다음 장으로 이어져요. —'
+    '— 1장 「첫 번째 문」 끝 —'
   ],
+  // ── 2장 ──
+  c2_letter: [
+    '오르반: 아, 마침 잘 왔네. 국경 마을 하젤에서 편지가 왔어. 레오나가 보낸 거야.',
+    '오르반: "북쪽 국경 너머 옛 전장 묘지에서 죽은 자들이 일어나고 있다. 기사단 대부분은 유적 쪽에 묶여 있으니 손이 모자란다."',
+    '오르반: ...편지 끝에 자네 이름이 적혀 있더군. 그 고지식한 기사가 사람을 부르다니, 꽤 믿는 모양이야.',
+    '오르반: 서쪽 초소에서 북쪽으로 난 길을 따라가면 하젤이 나와. 말을 타면 금방이지.'
+  ],
+  c2_hazel: [
+    '레오나: 와 줬구나. ...고맙다는 말은 일이 끝나고 하지.',
+    '레오나: 열흘 전부터 서쪽 옛 전장 묘지에서 해골들이 일어나 돌아다니고 있다. 마을 사람 둘이 다쳤어.',
+    '레오나: 그 묘지는 20년 전 전쟁 때 쓰러진 병사들이 묻힌 곳이다. 그리고... 그 너머가 용의 무덤이지.',
+    '레오나: 묘지를 정리해 줘. 나는 마을을 지켜야 한다. (해골 8마리 처치)'
+  ],
+  c2_skel_done: [
+    '(마지막 해골이 무너지며 녹슨 방패를 떨어뜨렸다.)',
+    '(방패에는 반쯤 지워진 문장이 새겨져 있다. 은빛 매 한 마리... 레오나에게 보여 줘야겠다.)'
+  ],
+  c2_back: [
+    '레오나: 묘지는 조용해졌나? ...그 방패는?',
+    '레오나: ......',
+    '레오나: 은빛 매. 발크레스트 가문의 문장이다. 우리 아버지가 이끌던 기사단의 것이야.',
+    '레오나: 아버지의 기사단은 20년 전 이 근처에서 사라졌다. 시신도 찾지 못했지. 그런데 그 문장이 해골의 손에 있다니.',
+    '레오나: ...학원에서 온 교수가 우물가에 있다. 펠릭스라고, 이 일대의 옛 유적을 조사하러 왔다더군. 그에게 물어보자.'
+  ],
+  c2_felix: [
+    '펠릭스: 오, 오! 손님이군요. 펠릭스 아더윈입니다. 마법 학원에서 차원문을 연구하고 있지요.',
+    '펠릭스: 해골이 일어난 이유요? 간단합니다. 용의 무덤의 봉인이 약해졌어요. 첫 번째 문이 열린 날부터 말이죠.',
+    '펠릭스: 무덤의 봉인은 들판에 선 세 개의 선돌과 이어져 있어요. 선돌이 잠들어 있으면 봉인 안쪽을 볼 수 없죠.',
+    '펠릭스: 선돌 세 개를 깨워 주세요. 손을 대면 반응할 겁니다. 아, 위치요? 그건 직접 찾아보셔야죠. 학자는 원래 불친절하답니다.'
+  ],
+  c2_rune: ['(선돌에 손을 대자 새겨진 룬이 금빛으로 깨어난다.)'],
+  c2_runes_done: [
+    '(세 번째 선돌이 깨어나자, 세 줄기 빛이 서쪽 끝 용의 무덤을 향해 뻗어 나간다.)',
+    '(...그때, 북쪽 설산 기슭에서 누군가 이쪽을 지켜보다 사라졌다.)'
+  ],
+  c2_spy: [
+    '???: 눈치가 빠르네. 하젤에서부터 계속 따라왔는데.',
+    '실비아: 실비아 녹턴. 왕국 정보부 소속이야. 레오나 발크레스트를 감시하라는 명령을 받았지.',
+    '실비아: 발크레스트 가문은 20년 전 사라진 기사단 때문에 왕궁에서 늘 의심받아 왔거든. ...나도 그 이유까지는 몰라.',
+    '실비아: 그건 그렇고, 이야기는 나중에. 설산에서 내려온 놈들이 이쪽으로 오고 있어.'
+  ],
+  c2_yeti_done: [
+    '실비아: 설인까지 변이됐다니. 문의 기운이 국경 너머까지 번진 거야.',
+    '실비아: 선돌이 길을 열었으니 이제 무덤으로 가 봐. 나는 레오나한테 가서... 솔직하게 말할 생각이야. 감시 명령 같은 건 이제 지겨워.'
+  ],
+  c2_tomb: [
+    '(거대한 용의 뼈 사이로 바람이 운다. 세 줄기 빛이 제단 위에서 하나로 모인다.)',
+    '(봉인이 풀리자 제단 아래에서 돌과 금빛 룬으로 이루어진 거인이 날개를 펼친다!)'
+  ],
+  c2_guard_done: [
+    '(수호자가 무너지며 제단 아래 숨겨진 방이 드러난다.)',
+    '(벽에는 은빛 매 문장과 함께 한 줄이 새겨져 있다. "문은 닫혔다. 우리는 문 너머에서 맹세를 지킨다.")',
+    '(레오나에게 이것을 전해야 한다.)'
+  ],
+  c2_oath: [
+    '레오나: ...문 너머에서 맹세를 지킨다. 아버지의 글씨다. 틀림없어.',
+    '레오나: 20년 전, 기사단은 사라진 게 아니었어. 문을 닫으려고 스스로 건너간 거야.',
+    '실비아: 왕궁이 그걸 몰랐을 리 없지. 알면서 숨긴 거야. 그러니 발크레스트를 감시했던 거고.',
+    '펠릭스: 흥미롭군요. 정말 흥미로워요. 그렇다면 문 너머에 아직 누군가 살아 있을지도 모릅니다.',
+    '레오나: 나는 맹세한다. 기사 레오나 발크레스트는, 문 너머로 간 이들을 반드시 찾아낸다.',
+    '레오나: ...그리고 너. 함께 가 줄 거지? 아니, 대답은 됐다. 표정에 다 쓰여 있어.',
+    '— 2장 「기사의 맹세」 끝 —'
+  ],
+  felix_idle: ['펠릭스: 선돌, 봉인, 차원문... 전부 하나로 이어져 있어요. 연구할 게 산더미군요!'],
+  sylvia_idle: ['실비아: 정보부엔 보고하지 않을 거야. 이번만큼은 네 편이 되어 줄게.'],
   orban_idle: ['오르반: 무리하지 말게. 다치면 광장의 샘에서 쉬어 가도 돼.'],
-  leona: ['레오나: 서쪽 왕국 기사단의 레오나다. 유적 근처는 위험하니 조심해.', '레오나: ...교역 도시의 모험가라. 무슨 일이 생기면 우리에게도 알려 줘.'],
+  leona_idle: ['레오나: 기사는 맹세를 저버리지 않는다. ...너도 몸조심해.'],
   merchant: ['상인: 어서 오세요! 처음 오신 모험가께는 회복약을 공짜로 드려요. (회복약 3개를 받았다)']
 }
 
-export type EnemyKind = 'wolf' | 'mutant' | 'boss'
+export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian'
+export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian']
 export interface EnemyDef {
   kind: EnemyKind
   name: string
@@ -252,9 +349,15 @@ export interface EnemyDef {
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wolf: { kind: 'wolf', name: '사나운 늑대', hp: 120, atk: 14, speed: 6.5, range: 2.2, xp: 30, scale: 1 },
   mutant: { kind: 'mutant', name: '변이체', hp: 220, atk: 20, speed: 4.5, range: 2.6, xp: 60, scale: 1.2 },
-  boss: { kind: 'boss', name: '철갑 짐승', hp: 3200, atk: 38, speed: 5, range: 4.5, xp: 500, scale: 3.2 }
+  boss: { kind: 'boss', name: '철갑 짐승', hp: 3200, atk: 38, speed: 5, range: 4.5, xp: 500, scale: 3.2 },
+  // ── 2장 ──
+  skeleton: { kind: 'skeleton', name: '무덤 해골', hp: 460, atk: 40, speed: 4.2, range: 2.4, xp: 120, scale: 1 },
+  skknight: { kind: 'skknight', name: '해골 기사', hp: 800, atk: 52, speed: 4.4, range: 2.9, xp: 210, scale: 1.15 },
+  yeti: { kind: 'yeti', name: '변이 설인', hp: 1100, atk: 60, speed: 5.2, range: 3.2, xp: 280, scale: 1.5 },
+  guardian: { kind: 'guardian', name: '고대 용 유적의 수호자', hp: 6500, atk: 72, speed: 5.5, range: 5, xp: 1600, scale: 3 }
 }
 
-export const XP_TABLE = [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200]
-export const MAX_LEVEL = 10
+// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14 정도에서 끝나요)
+export const XP_TABLE = [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200, 2800, 3500, 4300, 5200, 6200, 7400, 8800, 10400, 12200, 14200, 16500, 19000, 21800, 24900, 28300, 32000, 36000, 40500, 45500, 51000]
+export const MAX_LEVEL = 30
 export const JOB_ORDER: JobId[] = ['warrior', 'mage', 'archer', 'swordsman', 'taoist', 'monk']

@@ -1,7 +1,7 @@
 // 키보드·마우스, 터치, 게임패드를 하나로 묶은 입력
 export type Action =
   | 'attack' | 'dodge' | 'jump' | 'skill1' | 'skill2' | 'skill3' | 'ult'
-  | 'swap' | 'interact' | 'potion' | 'chat' | 'menu' | 'party'
+  | 'swap' | 'interact' | 'potion' | 'chat' | 'menu' | 'party' | 'bag' | 'charsheet' | 'tree' | 'map' | 'mount' | 'build'
 
 const KEYMAP: Record<string, Action> = {
   Space: 'jump',
@@ -16,7 +16,13 @@ const KEYMAP: Record<string, Action> = {
   KeyH: 'potion',
   Enter: 'chat',
   Escape: 'menu',
-  KeyP: 'party'
+  KeyP: 'party',
+  KeyI: 'bag',
+  KeyC: 'charsheet',
+  KeyK: 'tree',
+  KeyM: 'map',
+  KeyG: 'mount',
+  KeyB: 'build'
 }
 
 export class Input {
@@ -128,7 +134,7 @@ export class Input {
       const map: [number, Action][] = [
         [0, 'jump'], [1, 'dodge'], [2, 'attack'], [3, 'swap'],
         [4, 'skill1'], [5, 'skill2'], [7, 'skill3'], [6, 'ult'],
-        [9, 'menu'], [12, 'interact'], [13, 'potion']
+        [9, 'menu'], [12, 'interact'], [13, 'potion'], [14, 'mount']
       ]
       for (const [i, a] of map) {
         const down = !!pad.buttons[i]?.pressed

@@ -6,7 +6,10 @@ import type { SaveData } from './save'
 export interface ItemDef {
   id: string
   name: string
-  type: 'weapon' | 'potion' | 'material'
+  type: 'weapon' | 'potion' | 'material' | 'armor' | 'food'
+  gear?: 'head' | 'body' | 'trinket'
+  def?: number // 방어력 +%
+  buff?: { hp?: number; atk?: number; regen?: number; mp?: number }
   rarity: Rarity
   desc: string
   job?: JobId
@@ -59,8 +62,17 @@ export function ensureInventory(s: SaveData) {
     const wl = s.weaponLook ?? [0, 0]
     s.equip = [`${s.job}.0.${wl[0]}`, `${s.job}.1.${wl[1]}`]
   }
-  for (const id of s.equip) if (!s.inv[id]) s.inv[id] = 1
+  for (const id of s.equip) if (id && !s.inv[id]) s.inv[id] = 1
+  if (!ITEMS[s.equip[s.weapon]]) s.weapon = 0
   if (s.gold === undefined) s.gold = 0
+  if (!s.stats) s.stats = { str: 0, vit: 0, agi: 0, spi: 0 }
+  if (!s.learned) s.learned = []
+  s.kills ??= {}; s.zones ??= []; s.ach ??= []; s.friends ??= []; s.mail ??= []; s.mounts ??= []; s.house ??= []
+  s.life ??= { gather: 0, craft: 0, cook: 0, count: 0, cooked: 0 }
+  s.gear ??= {}
+  // 옛 저장: 지금까지 오른 레벨만큼 점수를 준다
+  if (s.statPts === undefined) s.statPts = (s.level - 1) * 3
+  if (s.skillPts === undefined) s.skillPts = s.level - 1
 }
 
 // 회복약은 save.potions 에 따로 센다

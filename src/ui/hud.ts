@@ -1,5 +1,7 @@
-import { QUESTS } from '../data'
-import { PLACES, BOUNDS, CITY_R, PATHS } from '../world/terrain'
+import { QUESTS, CHAPTERS } from '../data'
+import { BOUNDS } from '../world/terrain'
+import { paintMap, MAP_W, MAP_H } from './mapart'
+import { titleName } from '../content'
 import type { Game } from '../game/game'
 
 const h = (html: string) => {
@@ -140,30 +142,15 @@ export class Hud {
     this.el.cdist = dist
   }
 
-  // 지형 미니맵 배경을 한 번만 그려요
-  private drawMapBg() {
-    const c = document.createElement('canvas')
-    c.width = c.height = 600
-    const x = c.getContext('2d')!
-    const W = BOUNDS.maxX - BOUNDS.minX, H = BOUNDS.maxZ - BOUNDS.minZ
-    const sx = (v: number) => ((v - BOUNDS.minX) / W) * 600
-    const sz = (v: number) => ((v - BOUNDS.minZ) / H) * 600
-    x.fillStyle = '#4f7a3c'
-    x.fillRect(0, 0, 600, 600)
-    x.strokeStyle = '#c8a874'
-    x.lineWidth = 8
-    for (const p of PATHS) {
-      x.beginPath()
-      p.forEach((v, i) => (i ? x.lineTo(sx(v.x), sz(v.y)) : x.moveTo(sx(v.x), sz(v.y))))
-      x.stroke()
-    }
-    x.fillStyle = '#b9b3a6'
-    x.beginPath(); x.arc(sx(0), sz(0), (CITY_R / W) * 600, 0, Math.PI * 2); x.fill()
-    x.fillStyle = '#8c84a0'
-    x.beginPath(); x.arc(sx(PLACES.portal.x), sz(PLACES.portal.y), 18, 0, Math.PI * 2); x.fill()
-    x.fillStyle = '#3c3832'
-    x.beginPath(); x.arc(sx(PLACES.den.x), sz(PLACES.den.y), 12, 0, Math.PI * 2); x.fill()
-    return c
+  private drawMapBg() { return paintMap() }
+
+  // 화면 위쪽 큰 글씨 (지역 이름, 업적)
+  banner(title: string, sub: string) {
+    this.el.zbn.textContent = title
+    this.el.zbs.textContent = sub
+    const b = this.el.zbanner
+    b.classList.remove('on'); void b.offsetWidth; b.classList.add('on')
+    this.bannerT = 3.6
   }
 
   // 오른쪽에 쌓이는 획득 알림
@@ -275,10 +262,11 @@ export class Hud {
     const q = QUESTS[g.save.quest]
     if (q) {
       this.el.qt.textContent = q.title
-      this.el.qg.textContent = q.goal + (q.kind === 'kill' && q.count ? ` (${g.save.questCount}/${q.count})` : '')
+      this.el.qg.textContent = q.goal + (((q.kind === 'kill' || q.kind === 'event') && q.count) ? ` (${g.save.questCount}/${q.count})` : '')
     } else {
-      this.el.qt.textContent = '1장 완료'
-      this.el.qg.textContent = '자유롭게 돌아다녀 보세요'
+      const last = QUESTS[QUESTS.length - 1].chapter ?? 1
+      this.el.qt.textContent = `${CHAPTERS[last] ?? last + '장'} 완료`
+      this.el.qg.textContent = '다음 장은 업데이트로 이어져요. 자유롭게 돌아다녀 보세요'
     }
 
     // 나침반 (카메라가 보는 방향 기준)
@@ -316,17 +304,16 @@ export class Hud {
     const buffs: string[] = []
     if (p.guardT > 0) buffs.push(p.job.id === 'taoist' ? '보호 결계' : '방패 막기')
     if (p.buffT > 0) buffs.push('불굴')
+    if (g.save.food && g.save.food.until > Date.now()) buffs.push('음식')
+    if (g.save.title) buffs.push(`「${titleName(g.save)}」`)
     this.el.buffs.innerHTML = buffs.map((b) => `<span>${b}</span>`).join('')
 
     const zi = g.zoneInfo()
     this.el.zone.textContent = zi.name
     if (zi.name !== this.lastZone) {
       this.lastZone = zi.name
-      this.el.zbn.textContent = zi.name
-      this.el.zbs.textContent = zi.sub
-      const b = this.el.zbanner
-      b.classList.remove('on'); void b.offsetWidth; b.classList.add('on')
-      this.bannerT = 3.6
+      g.onZone(zi.name)
+      this.banner(zi.name, zi.sub)
     }
     if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.el.zbanner.classList.remove('on') }
     this.drawMinimap()
@@ -348,10 +335,9 @@ export class Hud {
     x.translate(S / 2, S / 2)
     if (g.world.inDungeon(p.pos.x)) {
       x.fillStyle = '#4a443e'
-      x.beginPath(); x.arc((600 - p.pos.x) * scale, (0 - p.pos.z) * scale, 30 * scale, 0, Math.PI * 2); x.fill()
+      x.beginPath(); x.arc((g.world.dungeonCenter.x - p.pos.x) * scale, (g.world.dungeonCenter.z - p.pos.z) * scale, 30 * scale, 0, Math.PI * 2); x.fill()
     } else {
-      const W = BOUNDS.maxX - BOUNDS.minX, H = BOUNDS.maxZ - BOUNDS.minZ
-      x.drawImage(this.mapBg, (BOUNDS.minX - p.pos.x) * scale, (BOUNDS.minZ - p.pos.z) * scale, W * scale, H * scale)
+      x.drawImage(this.mapBg, (BOUNDS.minX - p.pos.x) * scale, (BOUNDS.minZ - p.pos.z) * scale, MAP_W * scale, MAP_H * scale)
     }
     const dot = (wx: number, wz: number, color: string, r = 4) => {
       x.fillStyle = color
@@ -374,6 +360,83 @@ export class Hud {
     x.fillStyle = '#7aff9a'
     x.beginPath(); x.moveTo(0, -10); x.lineTo(7, 8); x.lineTo(-7, 8); x.closePath(); x.fill()
     x.restore()
+  }
+
+  // ───── 큰 지도 (M) ─────
+  openMap(onClose: () => void) {
+    const g = this.game
+    const bg = this.mapBg
+    const wrap = document.createElement('div')
+    wrap.className = 'bigmap'
+    wrap.innerHTML = `<div class="bm-frame"><canvas></canvas><div class="bm-title">서쪽 왕국 · 교역 도시 일대</div>
+      <div class="bm-legend"><span><i style="background:#3fd46a"></i>나</span><span><i style="background:#ffd23a"></i>목표</span><span><i style="background:#e8c77a"></i>사람</span><span><i style="background:#7fd7ff"></i>파티</span></div>
+      <div class="bm-help">휠·두 손가락으로 확대 · 끌어서 움직이기 · M / Esc로 닫기</div><button class="btn bm-x">닫기</button></div>`
+    const cv = wrap.querySelector('canvas')!
+    const x = cv.getContext('2d')!
+    const p = g.player
+    let zoom = 1, cx = g.world.inDungeon(p.pos.x) ? 0 : p.pos.x, cz = g.world.inDungeon(p.pos.x) ? 0 : p.pos.z
+    const fit = () => {
+      const r = cv.getBoundingClientRect()
+      cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio
+    }
+    let raf = 0
+    const draw = () => {
+      raf = requestAnimationFrame(draw)
+      const W = cv.width, H = cv.height
+      const base = Math.min(W / MAP_W, H / MAP_H) * 0.98
+      const sc = base * zoom
+      cx = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, cx)); cz = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, cz))
+      if (zoom <= 1.01) { cx = (BOUNDS.minX + BOUNDS.maxX) / 2; cz = (BOUNDS.minZ + BOUNDS.maxZ) / 2 }
+      const X = (wx: number) => W / 2 + (wx - cx) * sc, Z = (wz: number) => H / 2 + (wz - cz) * sc
+      x.fillStyle = '#2a2018'; x.fillRect(0, 0, W, H)
+      x.drawImage(bg, X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
+      const dot = (wx: number, wz: number, c: string, r: number) => { x.fillStyle = c; x.strokeStyle = '#1a1008'; x.lineWidth = 2 * devicePixelRatio; x.beginPath(); x.arc(X(wx), Z(wz), r * devicePixelRatio, 0, 7); x.fill(); x.stroke() }
+      for (const n of g.npcs) dot(n.pos.x, n.pos.z, '#e8c77a', 5)
+      if (g.net) for (const r of g.net.remotes.values()) if (r.avatar && g.net.party.has(r.peerId)) dot(r.avatar.root.position.x, r.avatar.root.position.z, '#7fd7ff', 5)
+      const m = g.questMarker() ?? (g.world.inDungeon(p.pos.x) ? null : null)
+      if (m) {
+        const t = performance.now() / 300
+        x.strokeStyle = '#ffd23a'; x.lineWidth = 3 * devicePixelRatio
+        x.beginPath(); x.arc(X(m.x), Z(m.y), (12 + Math.sin(t) * 3) * devicePixelRatio, 0, 7); x.stroke()
+        x.fillStyle = '#ffd23a'; x.font = `bold ${22 * devicePixelRatio}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('◆', X(m.x), Z(m.y))
+      }
+      if (!g.world.inDungeon(p.pos.x)) {
+        x.save(); x.translate(X(p.pos.x), Z(p.pos.z)); x.rotate(-p.yaw + Math.PI)
+        const k = devicePixelRatio
+        x.fillStyle = '#3fd46a'; x.strokeStyle = '#0b2a14'; x.lineWidth = 2 * k
+        x.beginPath(); x.moveTo(0, -13 * k); x.lineTo(9 * k, 10 * k); x.lineTo(0, 5 * k); x.lineTo(-9 * k, 10 * k); x.closePath(); x.fill(); x.stroke()
+        x.restore()
+      }
+    }
+    let drag: { x: number; y: number } | null = null
+    const pts = new Map<number, { x: number; y: number }>()
+    let pinch = 0
+    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = { x: e.clientX, y: e.clientY } })
+    cv.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()]
+        const d = Math.hypot(a.x - b.x, a.y - b.y)
+        if (pinch) zoom = Math.max(1, Math.min(6, zoom * d / pinch))
+        pinch = d
+        return
+      }
+      if (!drag) return
+      const sc = Math.min(cv.width / MAP_W, cv.height / MAP_H) * zoom / devicePixelRatio
+      cx -= (e.clientX - drag.x) / sc; cz -= (e.clientY - drag.y) / sc
+      drag = { x: e.clientX, y: e.clientY }
+    })
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; drag = null }
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); if (zoom <= 1.01 && e.deltaY < 0) { cx = p.pos.x; cz = p.pos.z } zoom = Math.max(1, Math.min(6, zoom * (e.deltaY < 0 ? 1.15 : 0.87))) }, { passive: false })
+    const close = () => { cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); removeEventListener('resize', fit); wrap.remove(); onClose() }
+    const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyM' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
+    wrap.querySelector('.bm-x')!.addEventListener('click', close)
+    addEventListener('keydown', onKey, true)
+    addEventListener('resize', fit)
+    document.body.appendChild(wrap)
+    fit(); draw()
   }
 
   destroy() { this.root.remove() }

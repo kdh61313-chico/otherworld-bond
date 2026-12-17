@@ -4,7 +4,7 @@ import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '
 import type { Renderer } from '../engine/renderer'
 import { Input } from '../engine/input'
 import { World, DUNGEON, CITY_SPAWN, DUNGEON_EXIT } from '../world/world'
-import { PLACES, CITY_R } from '../world/terrain'
+import { PLACES, CITY_R, RUNE_STONES } from '../world/terrain'
 import { Avatar, type Anim } from '../char/avatar'
 import { Effects } from './fx'
 import { EnemyManager, type Enemy, type EnemyHost } from './enemy'
@@ -14,7 +14,12 @@ import { ITEMS, addItem, weaponsFor } from '../items'
 import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
 import { TouchControls } from '../ui/touch'
-import { dialogBox, menuScreen, esc } from '../ui/screens'
+import { dialogBox, inkTransition, menuScreen, radialMenu } from '../ui/screens'
+import { bagHtml, statsHtml, treeHtml, questHtml, shopHtml, panelAct, type PanelCtx } from '../ui/panels'
+import { gearHtml, achHtml, codexHtml, journalHtml, socialHtml, lifeHtml, mountHtml, extraAct, type ExtraCtx } from '../ui/panels2'
+import { Systems, HOME_DOOR } from './systems'
+import { Townsfolk } from './townsfolk'
+import { titleName } from '../content'
 
 interface Npc { id: string; name: string; avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement; yaw: number }
 
@@ -32,6 +37,7 @@ export class Game implements EnemyHost, PlayerHost {
   net: Net | null = null
   touch: TouchControls | null = null
   npcs: Npc[] = []
+  folk!: Townsfolk
   xpTable = XP_TABLE
   private npcLayer: HTMLDivElement
   private dialogOpen = false
@@ -41,6 +47,8 @@ export class Game implements EnemyHost, PlayerHost {
   private t = 0
   private zone = ''
   private ended = false
+  sys!: Systems
+  get time() { return this.t }
 
   constructor(public renderer: Renderer, public world: World, public save: SaveData, vrm: ArrayBuffer | null, private exit: () => void) {
     this.scene = renderer.scene
@@ -60,8 +68,18 @@ export class Game implements EnemyHost, PlayerHost {
       document.body.classList.add('is-touch')
       this.touch = new TouchControls(this.input, this.player.job, () => this.openMenu(), () => this.hud.focusChat())
     }
+    // 옛 저장: 퀘스트 순서가 바뀌었으니 같은 퀘스트로 옮겨요
+    if (!save.flags?.qv2) {
+      const old = ['arrive', 'wolves', 'portal', 'mutants', 'report', 'den', 'boss', 'end']
+      const id = old[save.quest]
+      if (save.quest >= old.length) save.quest = QI('end') + 1
+      else if (id && save.quest > 0) { save.quest = Math.max(0, QI(id)); save.questCount = 0 }
+      ;(save.flags ??= {}).qv2 = true
+    }
     this.buildNpcs()
+    this.folk = new Townsfolk(this.scene, this.world, this.npcLayer)
     this.setupSpawns()
+    this.sys = new Systems(this)
     if (vrm) this.player.avatar.loadVrm(vrm).catch(() => this.toast('VRM 모델을 불러오지 못했어요. 기본 모델로 할게요'))
 
     if (save.settings.online) {
@@ -70,7 +88,9 @@ export class Game implements EnemyHost, PlayerHost {
         system: (text) => this.hud.log(text, 'sys'),
         invite: (peerId, name) => this.hud.showInvite(name, () => this.net?.accept(peerId)),
         partyChanged: () => this.hud.renderParty(),
-        peersChanged: () => {}
+        peersChanged: () => {},
+        mail: (from, text) => { this.save.mail!.push({ from, text, t: Date.now() }); this.hud.log(`${from}님에게서 편지가 왔어요. 메뉴 → 친구·길드`, 'sys'); this.persist() },
+        guildInvite: (_id, from, guild) => this.hud.showInvite(`${from}님의 길드 「${guild}」`, () => { this.save.guild = guild; this.toast(`길드 「${guild}」에 들어갔어요`); this.persist() }),
       })
       this.net.myName = save.name
       this.net.myVrm = vrm
@@ -102,22 +122,64 @@ export class Game implements EnemyHost, PlayerHost {
       this.npcs.push({ id, name, avatar, pos, label, yaw })
     }
     mk('orban', '오르반', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#9a9590', skin: '#f2d2bc', outfit: '#b8a890', height: 1.02 }, 4, 6, 0.9, undefined, 'fold')
-    mk('leona', '레오나', { model: 1, body: 'f', style: 'peasant', hairStyle: 1, hair: '#d9b46a', skin: '#ffe9dc', outfit: '#c8d8ff', height: 1 }, -30, 9, -1.4, { name: '기사검', kind: 'shield', range: 2, speed: 1, power: 1 }, 'look')
+    mk('leona', '레오나', { model: 1, body: 'f', style: 'peasant', hairStyle: 1, hair: '#d9b46a', skin: '#ffe9dc', outfit: '#c8d8ff', height: 1 }, -106, 3, -2.4, { name: '기사검', kind: 'shield', range: 2, speed: 1, power: 1 }, 'look')
+    mk('felix', '펠릭스', { model: 0, body: 'm', style: 'peasant', hairStyle: 3, hair: '#3a2a20', skin: '#f2d2bc', outfit: '#6a4c8a', height: 1.0, acc: { hat: 3, deco: 2 } } as Look, -157, -204, 2.6, undefined, 'look')
+    mk('sylvia', '실비아', { model: 1, body: 'f', style: 'ranger', hairStyle: 2, hair: '#1c1820', skin: '#f6dccb', outfit: '#2a2a34', height: 0.98, acc: { hood: true } } as Look, -138, -214, -1.2, { name: '단검', kind: 'dual', range: 2, speed: 1, power: 1 }, 'idle')
+    this.placeNpcs()
     mk('merchant', '상인', { model: 2, body: 'm', style: 'peasant', hairStyle: 2, hair: '#5a3424', skin: '#f2d2bc', outfit: '#ffe7b0', height: 0.97 }, 9.5, -10, 2.4, undefined, 'counter')
   }
 
+  // 이야기 진행에 따라 NPC가 자리를 옮겨요
+  private placeNpcs() {
+    const qi = this.save.quest
+    const set = (id: string, x: number, z: number, yaw: number, show = true) => {
+      const n = this.npcs.find((n) => n.id === id)
+      if (!n) return
+      n.pos.set(x, this.world.groundAt(x, z), z)
+      n.avatar.root.position.copy(n.pos)
+      n.avatar.root.rotation.y = n.yaw = yaw
+      n.avatar.root.visible = show
+      n.label.style.display = show ? '' : 'none'
+      ;(n as Npc & { hidden?: boolean }).hidden = !show
+    }
+    // 레오나: 1장은 서쪽 초소, 2장부터는 하젤
+    if (qi >= QI('c2_hazel')) set('leona', -146, -208, 0.4)
+    else set('leona', -106, 3, -2.4)
+    // 실비아: 구릉에서 만난 뒤로 하젤에 머물러요
+    set('sylvia', -140, -213, -1.2, qi > QI('c2_yeti'))
+    set('felix', -157, -204, 2.6, qi >= QI('c2_hazel'))
+  }
+
   private setupSpawns() {
-    const wolves = [[-90, 4], [-98, 16], [-84, 22], [-105, -2], [-112, 18], [-95, 30], [-128, -28], [-120, -42], [-75, 30]]
+    // 늑대: 큰길 가에 몇 마리, 늑대 언덕에 무리
+    const wolves = [[-80, -18], [-140, 6], [-150, -34], [-165, 20], [-182, 38], [-170, 48], [-192, 22], [-158, 40], [-200, 45], [-185, 8], [-215, 70], [-240, 95]]
     for (const [x, z] of wolves) this.enemies.addSpawn('wolf', x, z, true, 1)
     if (this.save.quest > QI('portal')) this.openPortalArea(false)
+    // 2장: 묘지의 해골, 구릉의 설인
+    const { x: gx, y: gz } = PLACES.grave
+    for (const [dx, dz] of [[-8, -4], [6, -6], [-2, 5], [10, 4], [-12, 6], [2, -9], [-20, -10], [16, -12]]) this.enemies.addSpawn('skeleton', gx + dx, gz + dz, true, 1)
+    for (const [dx, dz] of [[0, 0], [-14, 8]]) this.enemies.addSpawn('skknight', gx + dx, gz + dz, true, 1)
+    const { x: yx, y: yz } = PLACES.yeti
+    for (const [dx, dz] of [[0, 0], [-16, 6], [14, -4], [26, 8]]) this.enemies.addSpawn('yeti', yx + dx, yz + dz, true, 1)
+    // 선돌, 봉인
+    RUNE_STONES.forEach((_, i) => this.world.setRune(i, this.save.quest > QI('c2_runes') || !!this.save.flags?.['rune' + i]))
+    if (this.save.quest === QI('c2_guard')) this.wakeGuardian(false)
   }
 
   private openPortalArea(fresh: boolean) {
     this.world.openPortal()
     const { x, y } = PLACES.portal
-    const pts = [[x + 6, y + 8], [x - 7, y + 6], [x + 2, y - 9]]
+    const pts = [[x + 6, y + 8], [x - 7, y + 6], [x + 2, y - 9], [x - 9, y - 5]]
     for (const [px, pz] of pts) this.enemies.addSpawn('mutant', px, pz, true, 2)
     if (fresh) this.shake(0.6)
+  }
+
+  private wakeGuardian(fresh: boolean) {
+    this.world.setSeal(true)
+    if (this.enemies.boss()) return
+    this.enemies.removeSpawnsOf('guardian')
+    this.enemies.addSpawn('guardian', PLACES.dragon.x + 2, PLACES.dragon.y, false, 1)
+    if (fresh) { this.shake(0.7); this.hint('guardian', '수호자의 숨결(부채꼴)과 룬 기둥(원)은 붉은 표시를 보고 피하세요. 체력이 절반 아래면 더 사나워져요') }
   }
 
   // ───── EnemyHost / PlayerHost ─────
@@ -128,7 +190,7 @@ export class Game implements EnemyHost, PlayerHost {
   hitStop(t: number) { if (this.save.settings.hitFx === 'full') this.stopT = Math.max(this.stopT, t) }
   toast(msg: string) { this.hud.toast(msg) }
   hint(id: string, msg: string) { this.hud.hint(id, msg) }
-  canControl() { return !this.dialogOpen && !this.menuOpen }
+  canControl() { return !this.dialogOpen && !this.menuOpen && !this.sys?.photo }
 
   onDeath() {
     this.hud.setDead(true)
@@ -169,28 +231,51 @@ export class Game implements EnemyHost, PlayerHost {
     if (k === 'wolf') {
       this.giveGold(3 + Math.floor(r() * 4))
       if (r() < 0.5) this.give('wolf_fang')
+      if (r() < 0.45) this.give('meat')
+      if (r() < 0.04) this.give('g_leather_cap'); else if (r() < 0.02) this.give('g_wolf_hood')
       if (r() < 0.05) this.giveWeapon('고급')
     } else if (k === 'mutant') {
       this.giveGold(8 + Math.floor(r() * 7))
       if (r() < 0.6) this.give('mutant_shard')
+      if (r() < 0.05) this.give('g_jade'); else if (r() < 0.04) this.give('g_iron_helm')
       if (r() < 0.08) this.giveWeapon('고급'); else if (r() < 0.04) this.giveWeapon('희귀')
+    } else if (k === 'skeleton' || k === 'skknight') {
+      this.giveGold(14 + Math.floor(r() * 10) + (k === 'skknight' ? 12 : 0))
+      if (r() < 0.04) this.give('g_iron_helm')
+      if (r() < 0.07) this.giveWeapon('희귀'); else if (r() < 0.1) this.giveWeapon('고급')
+    } else if (k === 'yeti') {
+      this.giveGold(30 + Math.floor(r() * 16))
+      if (r() < 0.5) this.give('meat', 2)
+      if (r() < 0.1) this.giveWeapon('희귀'); else if (r() < 0.03) this.giveWeapon('영웅')
+    } else if (k === 'guardian') {
+      this.giveGold(450)
+      this.give('iron_plate', 3)
+      this.giveWeapon('영웅'); this.giveWeapon('영웅')
+      if (r() < 0.35) this.giveWeapon('전설')
     } else {
       this.giveGold(150)
       this.give('iron_plate', 2)
+      if (r() < 0.5) this.give('g_chain')
       this.giveWeapon('영웅')
       this.giveWeapon('희귀')
     }
   }
 
   onKill(e: Enemy) {
+    const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
     this.player.gainXp(e.def.xp)
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
     const q = this.quest
-    if (q?.kind === 'kill' && q.target === e.def.kind) {
+    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')))
+    if (q && match) {
       this.save.questCount++
       if (this.save.questCount >= (q.count ?? 1)) {
         if (q.id === 'wolves') this.talk(DIALOG.wolves_done, () => this.advance())
+        else if (q.id === 'mutants') this.talk(DIALOG.mutants_done, () => this.advance())
+        else if (q.id === 'c2_skel') this.talk(DIALOG.c2_skel_done, () => this.advance())
+        else if (q.id === 'c2_yeti') this.talk(DIALOG.c2_yeti_done, () => { this.advance(); this.placeNpcs() })
+        else if (q.id === 'c2_guard') { this.world.setSeal(false); this.toast('고대 용 유적의 수호자를 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c2_guard_done, () => this.advance()), 1800) }
         else if (q.id === 'boss') {
           this.toast('철갑 짐승을 쓰러뜨렸어요!')
           this.world.setExit(true)
@@ -209,6 +294,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.save.questCount = 0
     const q = this.quest
     if (q) this.toast(`새 목표: ${q.goal}`)
+    this.placeNpcs()
     this.persist()
   }
 
@@ -216,6 +302,7 @@ export class Game implements EnemyHost, PlayerHost {
     const q = this.quest
     if (!q) return null
     if (q.id === 'boss') return this.world.inDungeon(this.player.pos.x) ? null : PLACES.den.clone()
+    if (q.id === 'c2_runes') return null // 선돌은 직접 찾아요 (큰 지도에 표시돼요)
     if (q.marker) {
       if (this.world.inDungeon(this.player.pos.x)) return null
       return new THREE.Vector2(q.marker[0], q.marker[1])
@@ -233,16 +320,47 @@ export class Game implements EnemyHost, PlayerHost {
   }
 
   private talkTo(npc: Npc) {
+    ;(this.save.flags ??= {})['met_' + npc.id] = true
     npc.avatar.root.rotation.y = Math.atan2(this.player.pos.x - npc.pos.x, this.player.pos.z - npc.pos.z)
     const q = this.quest
     if (npc.id === 'orban') {
       if (q?.id === 'arrive') return this.talk(DIALOG.arrive, () => { this.advance(); this.hint('compass', '목표 방향은 나침반과 미니맵의 ◆ 표시예요. 자동 이동은 없으니 직접 찾아가 보세요') })
+      if (q?.id === 'wolves_report') return this.talk(DIALOG.wolves_report, () => this.advance())
       if (q?.id === 'report') return this.talk(DIALOG.report, () => this.advance())
-      if (q?.id === 'end') return this.talk(DIALOG.end, () => { this.advance(); this.ended = true; this.toast('1장 「첫 번째 문」 완료!') })
+      if (q?.id === 'end') return this.talk(DIALOG.end, () => {
+        this.advance(); this.ended = true
+        this.hud.banner('1장 「첫 번째 문」', '완료')
+        if (!this.save.mounts!.includes('horse')) { this.save.mounts!.push('horse'); this.save.mount ??= 'horse'; this.hud.log('오르반에게 갈색 말을 받았어요. G 키로 타고 내려요.', 'sys') }
+        // 숨 돌릴 틈을 조금 두고 2장이 시작돼요
+        setTimeout(() => { if (this.quest?.id === 'c2_letter' && !this.dialogOpen) { this.hud.banner('2장 「기사의 맹세」', '국경에서 온 편지'); this.talkTo(npc) } }, 4200)
+      })
+      if (q?.id === 'c2_letter') return this.talk(DIALOG.c2_letter, () => this.advance())
       return this.talk(DIALOG.orban_idle)
     }
-    if (npc.id === 'leona') return this.talk(DIALOG.leona)
-    if (npc.id === 'merchant') return this.talk(DIALOG.merchant, () => { this.save.potions = Math.min(9, this.save.potions + 3) })
+    if (npc.id === 'leona') {
+      if (q?.id === 'watch') return this.talk(DIALOG.watch, () => this.advance())
+      if (q?.id === 'c2_hazel') return this.talk(DIALOG.c2_hazel, () => this.advance())
+      if (q?.id === 'c2_back') return this.talk(DIALOG.c2_back, () => this.advance())
+      if (q?.id === 'c2_oath') return this.talk(DIALOG.c2_oath, () => {
+        this.advance()
+        this.hud.banner('2장 「기사의 맹세」', '완료')
+        this.giveGold(500)
+        this.giveWeapon('영웅', undefined, '레오나의 선물:')
+        setTimeout(() => this.toast('3장은 다음 업데이트에서 이어져요. 그동안 자유롭게 모험해 보세요!'), 3800)
+      })
+      return this.talk(DIALOG.leona_idle)
+    }
+    if (npc.id === 'felix') {
+      if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(M)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
+      return this.talk(DIALOG.felix_idle)
+    }
+    if (npc.id === 'sylvia') return this.talk(DIALOG.sylvia_idle)
+    if (npc.id === 'merchant') {
+      if (!this.save.flags?.merchantGift) {
+        return this.talk(DIALOG.merchant, () => { this.save.potions = Math.min(20, this.save.potions + 3); (this.save.flags ??= {}).merchantGift = true; this.persist(); this.openPanel('shop', true) })
+      }
+      return this.openPanel('shop', true)
+    }
   }
 
   // ───── 던전 ─────
@@ -272,28 +390,31 @@ export class Game implements EnemyHost, PlayerHost {
     this.setZoneLook()
   }
 
-  private fade(fn: () => void) {
-    const f = document.createElement('div')
-    f.className = 'fade'
-    document.body.appendChild(f)
-    requestAnimationFrame(() => f.classList.add('on'))
-    setTimeout(() => {
-      fn()
-      f.classList.remove('on')
-      setTimeout(() => f.remove(), 900)
-    }, 700)
-  }
+  private fade(fn: () => void) { inkTransition(fn) }
 
   zoneInfo(): { name: string; sub: string } {
     const p = this.player.pos
+    if (this.sys?.inHome) return { name: '내 집', sub: `${this.save.name}의 보금자리` }
     if (this.world.inDungeon(p.x)) return { name: '철갑 짐승의 굴', sub: '변이의 숨결이 고인 곳' }
     if (Math.hypot(p.x, p.z) < CITY_R + 4) return { name: '교역 도시', sub: '두 나라의 길이 만나는 곳' }
     if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 26) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
-    if (Math.hypot(p.x - PLACES.den.x, p.z - PLACES.den.y) < 26) return { name: '바위 굴 입구', sub: '짐승의 발자국이 끊긴 곳' }
-    if (Math.hypot(p.x + 100, p.z - 12) < 32 || Math.hypot(p.x + 124, p.z + 35) < 18) return { name: '늑대 언덕', sub: '서쪽 들판' }
+    const near = (v: THREE.Vector2, r: number) => Math.hypot(p.x - v.x, p.z - v.y) < r
+    if (near(PLACES.den, 30)) return { name: '바위 굴 입구', sub: '짐승의 발자국이 끊긴 곳' }
+    if (near(PLACES.watch, 22)) return { name: '서쪽 초소', sub: '왕국 기사단이 지키는 길목' }
+    if (near(PLACES.wolves, 60)) return { name: '늑대 언덕', sub: '서쪽 들판 남쪽' }
+    if (near(PLACES.border, 45)) return { name: '국경 마을 하젤', sub: '서쪽 왕국의 끝자락' }
+    if (near(PLACES.dragon, 48)) return { name: '용의 무덤', sub: '봉인된 고대 용 유적' }
+    if (near(PLACES.grave, 26)) return { name: '옛 전장 묘지', sub: '20년 전 쓰러진 병사들이 잠든 곳' }
+    if (near(PLACES.yeti, 42)) return { name: '설산 기슭', sub: '설산의 찬 바람이 내려오는 곳' }
+    if (p.z < -110) return { name: '북쪽 구릉', sub: '국경으로 가는 길' }
+    if (p.x > CITY_R) return { name: '동쪽 문 밖', sub: '동쪽 제국으로 가는 길 (아직 막혀 있어요)' }
     return { name: '서쪽 들판', sub: '바람이 머무는 초원' }
   }
   zoneName() { return this.zoneInfo().name }
+  onZone(name: string) {
+    const z = this.save.zones!
+    if (!z.includes(name) && name !== '내 집') { z.push(name); if (z.length > 1) this.hud.log(`새 지역: ${name}`, 'sys') }
+  }
 
   private setZoneLook() {
     const z = this.world.inDungeon(this.player.pos.x) ? 'dungeon' : 'field'
@@ -323,7 +444,26 @@ export class Game implements EnemyHost, PlayerHost {
   // ───── 상호작용 ─────
   private interactTarget(): { text: string; run: () => void } | null {
     const p = this.player.pos
-    for (const n of this.npcs) if (n.pos.distanceTo(p) < 3.6) return { text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) }
+    if (this.sys.inHome) {
+      if (this.sys.editing) return null
+      if (p.z > -900 + 0 && Math.abs(p.x + 900) < 3 && p.z > 3) return { text: '집 밖으로 나가기', run: () => this.fade(() => this.sys.leaveHome()) }
+      return null
+    }
+    for (let i = 0; i < RUNE_STONES.length; i++) {
+      const r = RUNE_STONES[i]
+      if (Math.hypot(p.x - r.x, p.z - r.y) < 3.4 && !this.world.runes[i]?.on) {
+        if (this.quest?.id !== 'c2_runes') return { text: '낡은 선돌 (희미한 룬이 새겨져 있어요)', run: () => {} }
+        return { text: '선돌에 손 대기', run: () => this.wakeRune(i) }
+      }
+    }
+    for (const n of this.npcs) if (!(n as Npc & { hidden?: boolean }).hidden && n.pos.distanceTo(p) < 3.6) return { text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) }
+    const w = this.folk.near(p)
+    if (w) return { text: `${w.name}에게 말 걸기`, run: () => this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) }
+    if (Math.hypot(p.x - HOME_DOOR.x, p.z - HOME_DOOR.z) < 3) return { text: '내 집에 들어가기', run: () => this.fade(() => this.sys.enterHome()) }
+    const deer = this.sys.nearDeer()
+    if (deer) return { text: '사슴 길들이기 (들풀 3개)', run: () => this.sys.tameDeer(deer) }
+    const node = this.sys.nearNode()
+    if (node) return { text: node.kind === 'herb' ? '약초 캐기' : node.kind === 'ore' ? '광석 캐기' : '낚시하기', run: () => this.sys.gather(node) }
     if (!this.world.inDungeon(p.x)) {
       if (Math.hypot(p.x - PLACES.den.x, p.z - PLACES.den.y) < 8) {
         if (this.save.quest >= QI('den')) return { text: '굴로 들어가기', run: () => this.fade(() => this.enterDungeon(true)) }
@@ -335,6 +475,17 @@ export class Game implements EnemyHost, PlayerHost {
     return null
   }
 
+  private wakeRune(i: number) {
+    if (this.quest?.id !== 'c2_runes') return
+    this.world.setRune(i, true)
+    ;(this.save.flags ??= {})['rune' + i] = true
+    this.fx.ring(new THREE.Vector3(RUNE_STONES[i].x, this.world.groundAt(RUNE_STONES[i].x, RUNE_STONES[i].y), RUNE_STONES[i].y), 0xffd27a, 6, 0.8)
+    this.save.questCount = RUNE_STONES.filter((_, k) => this.save.flags?.['rune' + k]).length
+    if (this.save.questCount >= 3) this.talk(DIALOG.c2_runes_done, () => this.advance())
+    else this.talk(DIALOG.c2_rune, () => this.toast(`선돌 ${this.save.questCount} / 3`))
+    this.persist()
+  }
+
   private checkReach() {
     const q = this.quest
     if (!q || q.kind !== 'reach' || !q.marker || this.dialogOpen) return
@@ -344,6 +495,17 @@ export class Game implements EnemyHost, PlayerHost {
       this.openPortalArea(true)
       this.talk(DIALOG.portal, () => this.advance())
     }
+    if (q.id === 'c2_spy') {
+      // 실비아가 나무 그늘에서 걸어 나와요
+      const n = this.npcs.find((n) => n.id === 'sylvia')!
+      const x = q.marker[0] + 3, z = q.marker[1] - 2
+      n.pos.set(x, this.world.groundAt(x, z), z); n.avatar.root.position.copy(n.pos); n.avatar.root.visible = true
+      n.avatar.root.rotation.y = Math.atan2(p.x - x, p.z - z)
+      ;(n as Npc & { hidden?: boolean }).hidden = false; n.label.style.display = ''
+      ;(this.save.flags ??= {}).met_sylvia = true
+      this.talk(DIALOG.c2_spy, () => { this.advance(); n.avatar.root.visible = false; n.label.style.display = 'none'; (n as Npc & { hidden?: boolean }).hidden = true })
+    }
+    if (q.id === 'c2_tomb') this.talk(DIALOG.c2_tomb, () => { this.advance(); this.wakeGuardian(true) })
     // 'den' 은 굴에 들어가면 진행돼요
   }
 
@@ -367,30 +529,95 @@ export class Game implements EnemyHost, PlayerHost {
   }
 
   // ───── 메뉴, 설정, 저장 ─────
+  // 원형 메뉴 (Esc · Start · 메뉴 버튼)
   openMenu() {
     if (this.menuOpen || this.dialogOpen) return
     this.menuOpen = true
     if (document.pointerLockElement) document.exitPointerLock()
-    const p = this.player
-    const race = RACES.find((r) => r.id === this.save.race)!
+    const s = this.save
+    const unread = s.mail!.filter((m) => !m.read).length
+    radialMenu([
+      { id: 'bag', label: '가방', icon: '囊' },
+      { id: 'gear', label: '장비', icon: '甲' },
+      { id: 'char', label: '능력치', icon: '人', badge: s.statPts ? String(s.statPts) : undefined },
+      { id: 'tree', label: '스킬 트리', icon: '術', badge: s.skillPts ? String(s.skillPts) : undefined },
+      { id: 'map', label: '지도', icon: '圖' },
+      { id: 'quest', label: '퀘스트', icon: '卷' },
+      { id: 'life', label: '생활', icon: '工' },
+      { id: 'social', label: '친구·길드', icon: '友', badge: unread ? String(unread) : undefined },
+      { id: 'journal', label: '일지', icon: '誌' },
+      { id: 'ach', label: '업적·칭호', icon: '功' },
+      { id: 'codex', label: '도감', icon: '鑑' },
+      { id: 'mount', label: '탈것·집', icon: '馬' },
+      { id: 'photo', label: '사진', icon: '影' },
+      { id: 'set', label: '설정', icon: '設' },
+      { id: 'about', label: '정보', icon: '問' },
+      { id: 'title', label: '타이틀로', icon: '門' },
+    ], (id) => {
+      this.menuOpen = false
+      if (id === 'map') return this.openMap()
+      if (id === 'photo') return this.sys.openPhoto()
+      if (id === 'title') { this.persist(); return this.exit() }
+      this.openPanel(id)
+    }, () => { this.menuOpen = false })
+  }
+
+  openMap() {
+    if (this.menuOpen || this.dialogOpen) return
+    this.menuOpen = true
+    if (document.pointerLockElement) document.exitPointerLock()
+    this.hud.openMap(() => { this.menuOpen = false })
+  }
+
+  private closeMenus() {
+    document.querySelectorAll('.menu').forEach((e) => e.remove())
+    this.menuOpen = false
+  }
+
+  get inTown() { return Math.hypot(this.player.pos.x, this.player.pos.z) < CITY_R + 4 }
+
+  openPanel(start: string, shop = false) {
+    if (this.menuOpen || this.dialogOpen) return
+    this.menuOpen = true
+    if (document.pointerLockElement) document.exitPointerLock()
+    const net = this.net
+    const ctx: ExtraCtx & PanelCtx = {
+      save: this.save, player: this.player, toast: (t) => this.toast(t),
+      social: net ? {
+        nearby: () => [...net.remotes.values()].filter((r) => r.state && r.avatar && r.avatar.root.position.distanceTo(this.player.pos) < 40).map((r) => ({ id: r.peerId, name: r.state!.n })),
+        online: (n) => !!net.peerByName(n),
+        sendMail: (to, text) => net.mail(to, text),
+        guildInvite: (id) => this.save.guild && net.guildInvite(id, this.save.guild),
+        partyInvite: (id) => net.invite(id),
+      } : undefined,
+      goHome: () => { this.closeMenus(); this.fade(() => this.sys.enterHome()) },
+      summon: () => void this.sys.toggleMount(),
+      photo: () => { this.closeMenus(); this.sys.openPhoto() },
+      mounted: () => !!this.player.ride,
+    }
+    if (start === 'social') for (const m of this.save.mail!) m.read = true
+    const nearMerchant = () => shop || this.npcs.some((n) => n.id === 'merchant' && n.pos.distanceTo(this.player.pos) < 6)
+    const extra = [
+      ...(shop ? [{ id: 'shop', label: '상점', html: () => shopHtml(ctx) }] : []),
+      { id: 'bag', label: '가방', html: () => bagHtml(ctx) },
+      { id: 'gear', label: '장비', html: () => gearHtml(ctx) },
+      { id: 'char', label: '능력치', html: () => statsHtml(ctx) },
+      { id: 'tree', label: '스킬 트리', html: () => treeHtml(ctx) },
+      { id: 'quest', label: '퀘스트', html: () => questHtml(ctx) },
+      { id: 'journal', label: '일지', html: () => journalHtml(ctx) },
+      { id: 'life', label: '생활', html: () => lifeHtml(ctx) },
+      { id: 'social', label: '친구·길드', html: () => socialHtml(ctx) },
+      { id: 'ach', label: '업적·칭호', html: () => achHtml(ctx) },
+      { id: 'codex', label: '도감', html: () => codexHtml(ctx) },
+      { id: 'mount', label: '탈것·집', html: () => mountHtml(ctx) },
+    ]
     menuScreen({
       settings: this.save.settings,
-      statsHtml: () => `<table>
-        <tr><td>이름</td><td>${esc(this.save.name)}</td></tr>
-        <tr><td>직업</td><td>${p.job.name} (${p.job.line} · ${p.job.role})</td></tr>
-        <tr><td>종족</td><td>${race.name} <small style="opacity:.7">[${race.rarity}]</small><br><small class="note">${race.ability}</small></td></tr>
-        <tr><td>레벨</td><td>${this.save.level} (경험치 ${this.save.xp})</td></tr>
-        <tr><td>체력</td><td>${Math.ceil(p.hp)} / ${p.maxHp}</td></tr>
-        <tr><td>${p.job.resource}</td><td>${Math.floor(p.mp)} / ${p.maxMp}</td></tr>
-        <tr><td>공격력 · 방어력</td><td>${Math.round(p.atk)} · ${Math.round(p.def)}</td></tr>
-        <tr><td>이동 속도</td><td>${p.spd.toFixed(1)}</td></tr>
-        <tr><td>무기</td><td>${p.job.weapons.map((w, i) => (i === this.save.weapon ? `<b>${w.name}</b>` : w.name)).join(' / ')}</td></tr>
-        <tr><td>스킬</td><td>${p.job.skills.map((s) => `${s.name} <small class="note">— ${s.desc}</small>`).join('<br>')}</td></tr>
-        <tr><td>궁극기</td><td>${p.job.ultimate.name} <small class="note">— ${p.job.ultimate.desc}</small></td></tr>
-        <tr><td>회복약</td><td>${this.save.potions}개</td></tr></table>`,
-      applySettings: (reload) => {
-        this.applySettings(reload)
-      },
+      statsHtml: () => statsHtml(ctx),
+      extra,
+      start: shop ? 'shop' : start,
+      act: (a, v) => { const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
+      applySettings: (reload) => this.applySettings(reload),
       save: () => this.persist(),
       toTitle: () => { this.menuOpen = false; this.exit() },
       wipe: () => { deleteSave(); location.reload() },
@@ -428,6 +655,10 @@ export class Game implements EnemyHost, PlayerHost {
     this.t += rawDt
     this.input.update()
     if (this.input.consume('menu')) this.openMenu()
+    if (this.input.consume('bag')) this.openPanel('bag')
+    if (this.input.consume('charsheet')) this.openPanel('char')
+    if (this.input.consume('tree')) this.openPanel('tree')
+    if (this.input.consume('map')) this.openMap()
     if (this.input.consume('chat')) this.hud.focusChat()
     if (this.input.consume('party')) this.partyAction()
 
@@ -471,10 +702,15 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.input.consume('interact') && target) target.run()
     this.checkReach()
     this.setZoneLook()
+    this.sys.update(rawDt)
+    if (this.canControl() && this.input.consume('mount')) void this.sys.toggleMount()
+    if (this.canControl() && this.input.consume('build')) this.sys.toggleEdit()
 
     // NPC
     const v = new THREE.Vector3()
+    this.folk.update(rawDt, this.player.pos, this.camera)
     for (const n of this.npcs) {
+      if ((n as Npc & { hidden?: boolean }).hidden) { n.label.style.display = 'none'; continue }
       n.avatar.update(rawDt)
       v.copy(n.pos).setY(n.pos.y + n.avatar.height + 0.35).project(this.camera)
       const near = n.pos.distanceTo(this.player.pos) < 40
@@ -486,9 +722,9 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.net) {
       const p = this.player
       this.net.publish({
-        n: this.save.name, j: this.save.job, r: this.save.race, l: this.save.look, w: this.save.weapon, wl: p.item?.look ?? 0,
+        n: this.save.name, j: this.save.job, r: this.save.race, l: this.save.look, w: (p.item?.slot ?? 0) as 0 | 1, wl: p.item?.look ?? 0,
         p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(2), a: p.animName,
-        hp: Math.round(p.hp), mhp: p.maxHp, lv: this.save.level, v: this.save.hasVrm
+        hp: Math.round(p.hp), mhp: p.maxHp, lv: this.save.level, v: this.save.hasVrm, t: titleName(this.save) || undefined, g: this.save.guild
       }, performance.now())
       this.net.update(rawDt, this.player.pos)
       this.hud.setMic(this.net.voice.active, this.net.voice.talking)
@@ -509,6 +745,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.net?.disconnect()
     this.hud.destroy()
     this.touch?.destroy()
+    this.folk.dispose()
     this.npcLayer.remove()
     document.querySelectorAll('.dmg-layer, .name-layer').forEach((e) => e.remove())
     document.body.classList.remove('is-touch')
