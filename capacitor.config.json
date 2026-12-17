@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.otherworldbond.trial",
+  "appName": "이계연",
+  "webDir": "dist",
+  "android": { "allowMixedContent": false }
+}

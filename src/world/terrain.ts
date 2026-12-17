@@ -1,0 +1,104 @@
+import * as THREE from 'three'
+
+// 값 노이즈 (외부 라이브러리 없이)
+function hash(x: number, y: number) {
+  let h = x * 374761393 + y * 668265263
+  h = (h ^ (h >>> 13)) * 1274126177
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295
+}
+function smooth(t: number) { return t * t * (3 - 2 * t) }
+function noise(x: number, y: number) {
+  const xi = Math.floor(x), yi = Math.floor(y)
+  const xf = x - xi, yf = y - yi
+  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1)
+  const u = smooth(xf), v = smooth(yf)
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
+}
+export function fbm(x: number, y: number) {
+  let v = 0, amp = 0.5, f = 1
+  for (let i = 0; i < 4; i++) { v += amp * noise(x * f, y * f); f *= 2; amp *= 0.5 }
+  return v
+}
+
+// 지도 위의 주요 장소
+export const PLACES = {
+  city: new THREE.Vector2(0, 0),
+  portal: new THREE.Vector2(-150, 40),
+  den: new THREE.Vector2(-170, -95),
+  dungeon: new THREE.Vector2(600, 0)
+}
+export const CITY_R = 34
+export const BOUNDS = { minX: -232, maxX: 58, minZ: -150, maxZ: 150 }
+
+// 길(흙길) 경로
+export const PATHS: THREE.Vector2[][] = [
+  [new THREE.Vector2(-30, 0), new THREE.Vector2(-70, 6), new THREE.Vector2(-110, 22), new THREE.Vector2(-150, 40)],
+  [new THREE.Vector2(-70, 6), new THREE.Vector2(-120, -40), new THREE.Vector2(-165, -88)]
+]
+
+function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
+  const ab = b.clone().sub(a)
+  const t = Math.max(0, Math.min(1, p.clone().sub(a).dot(ab) / ab.lengthSq()))
+  return p.distanceTo(a.clone().add(ab.multiplyScalar(t)))
+}
+export function pathDist(x: number, z: number) {
+  const p = new THREE.Vector2(x, z)
+  let d = Infinity
+  for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) d = Math.min(d, distToSeg(p, path[i], path[i + 1]))
+  return d
+}
+
+function flatten(h: number, x: number, z: number, cx: number, cz: number, r: number, level: number) {
+  const d = Math.hypot(x - cx, z - cz)
+  if (d < r) return level
+  if (d < r + 18) return level + (h - level) * smooth((d - r) / 18)
+  return h
+}
+
+export function heightAt(x: number, z: number): number {
+  if (x > 400) return 0 // 던전 안
+  let h = (fbm(x * 0.012, z * 0.012) - 0.45) * 26 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 3
+  // 바깥쪽 경계로 갈수록 언덕이 높아져요
+  const edge = Math.max(
+    BOUNDS.minX + 25 - x, x - (BOUNDS.maxX - 10),
+    BOUNDS.minZ + 25 - z, z - (BOUNDS.maxZ - 25)
+  )
+  if (edge > 0) h += edge * 1.2
+  h = flatten(h, x, z, 0, 0, CITY_R + 4, 0)
+  h = flatten(h, x, z, PLACES.portal.x, PLACES.portal.y, 14, 1.5)
+  h = flatten(h, x, z, PLACES.den.x, PLACES.den.y, 10, 2)
+  const pd = pathDist(x, z)
+  if (pd < 6) h = h * (0.55 + 0.45 * smooth(pd / 6))
+  return h
+}
+
+export function buildTerrain(quality: 'low' | 'high') {
+  const w = 300, d = 320
+  const seg = quality === 'high' ? 220 : 140
+  const geo = new THREE.PlaneGeometry(w, d, seg, Math.round(seg * d / w))
+  geo.rotateX(-Math.PI / 2)
+  const cx = (BOUNDS.minX + BOUNDS.maxX) / 2
+  geo.translate(cx, 0, 0)
+  const pos = geo.attributes.position as THREE.BufferAttribute
+  const colors = new Float32Array(pos.count * 3)
+  const grassA = new THREE.Color(0x6fae4c), grassB = new THREE.Color(0x9cc25a)
+  const dirt = new THREE.Color(0xc8a874), stone = new THREE.Color(0xb9b3a6), rock = new THREE.Color(0x8a8578)
+  const c = new THREE.Color()
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i)
+    const h = heightAt(x, z)
+    pos.setY(i, h)
+    c.copy(grassA).lerp(grassB, fbm(x * 0.04, z * 0.04))
+    if (h > 16) c.lerp(rock, Math.min(1, (h - 16) / 10))
+    const pd = pathDist(x, z)
+    if (pd < 3.2) c.lerp(dirt, 1 - pd / 3.2 * 0.6)
+    if (Math.hypot(x, z) < CITY_R) c.copy(stone).lerp(dirt, fbm(x * 0.3, z * 0.3) * 0.3)
+    colors.set([c.r, c.g, c.b], i * 3)
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  geo.computeVertexNormals()
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true })
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.receiveShadow = true
+  return mesh
+}
