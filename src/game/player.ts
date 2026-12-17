@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { JOBS, RACES, XP_TABLE, MAX_LEVEL, type JobDef, type RaceDef, type SkillDef } from '../data'
+import { JOBS, RACES, XP_TABLE, MAX_LEVEL, RANGED_KINDS, type JobDef, type RaceDef, type SkillDef } from '../data'
 import type { SaveData } from '../save'
+import { ITEMS, ensureInventory, type ItemDef } from '../items'
 import { Avatar, type Anim } from '../char/avatar'
 import type { Input } from '../engine/input'
 import type { World } from '../world/world'
@@ -32,7 +33,9 @@ interface Projectile {
   pierce: boolean
   hit: Set<number>
   onHit?: (e: Enemy, p: THREE.Vector3) => void
+  color: number
 }
+type Shape = 'orb' | 'arrow' | 'bolt' | 'talisman' | 'wave' | 'fist'
 
 interface Delayed { t: number; fn: () => void }
 
@@ -59,6 +62,8 @@ export class Player {
   atk = 1
   def = 1
   spd = 7
+  critRate = 0.15
+  atkSpeed = 1
   dead = false
   private deadT = 0
   private dodgeT = 0
@@ -78,29 +83,43 @@ export class Player {
   private projectiles: Projectile[] = []
   private delayed: Delayed[] = []
   private shakeAmt = 0
+  private shakeT = 0
+  private camPos: THREE.Vector3 | null = null
+  private camLook = new THREE.Vector3()
+  private push = new THREE.Vector3() // 밀려나거나 앞으로 내딛는 속도 (순간이동 대신)
+  private counterT = 0
+  private zones: { pos: THREE.Vector3; t: number; r: number; kind: 'trap' | 'heal'; obj: THREE.Object3D; tick: number }[] = []
   moveSpeed = 0
   inCombatT = 0
 
   constructor(public save: SaveData, private host: PlayerHost) {
+    ensureInventory(save)
     this.job = JOBS[save.job]
     this.race = RACES.find((r) => r.id === save.race) ?? RACES[0]
     this.avatar = new Avatar(save.look, save.race)
-    this.avatar.setWeapon(this.weapon)
+    this.avatar.setWeapon(this.weapon, this.lookOf(save.weapon))
     host.scene.add(this.avatar.root)
     this.pos = new THREE.Vector3(...save.pos)
     this.recalc(true)
   }
 
   get weapon() { return this.job.weapons[this.save.weapon] }
+  private lookOf(i: number) { return ITEMS[this.save.equip[i]]?.look ?? 0 }
+  get item(): ItemDef | undefined { return ITEMS[this.save.equip[this.save.weapon]] }
+  // 무기를 바꿔 끼면 모양과 능력치를 다시 맞춘다
+  refreshWeapon() { this.avatar.setWeapon(this.weapon, this.lookOf(this.save.weapon)); this.recalc() }
   get level() { return this.save.level }
-  get ranged() { return this.weapon.kind === 'staff' || this.weapon.kind === 'book' }
+  get ranged() { return RANGED_KINDS.includes(this.weapon.kind) }
 
   recalc(fill = false) {
     const s = this.job.stats, b = this.race.bonus
     const lv = 1 + (this.save.level - 1) * 0.08
-    this.maxHp = Math.round(s.hp * (1 + (b.hp ?? 0)) * lv)
+    const it = this.item
+    this.maxHp = Math.round(s.hp * (1 + (b.hp ?? 0)) * lv * (1 + (it?.hp ?? 0) / 100))
     this.maxMp = Math.round(s.mp * (1 + (b.mp ?? 0)))
-    this.atk = s.atk * (1 + (b.atk ?? 0)) * lv
+    this.atk = s.atk * (1 + (b.atk ?? 0)) * lv * (1 + (it?.atk ?? 0) / 100)
+    this.critRate = 0.15 + (it?.crit ?? 0) / 100
+    this.atkSpeed = 1 + (it?.spd ?? 0) / 100
     this.def = s.def * (1 + (b.def ?? 0)) * lv
     this.spd = s.spd * (1 + (b.spd ?? 0))
     if (fill) { this.hp = this.maxHp; this.mp = this.maxMp }
@@ -120,14 +139,18 @@ export class Player {
   // ───── 피해 주고 받기 ─────
   private dealDamage(e: Enemy, mult: number, knock = 1) {
     let dmg = this.atk * this.weapon.power * mult * (0.9 + Math.random() * 0.2)
-    const crit = Math.random() < 0.15
+    const crit = Math.random() < this.critRate
     if (crit) dmg *= 1.6
     dmg = Math.round(dmg)
     e.takeDamage(dmg, this.pos, knock)
     const at = e.pos.clone().setY(e.pos.y + 1.6 * e.def.scale)
     this.host.fx.number(at, String(dmg), crit ? 'crit' : 'dmg')
-    this.host.hitStop(crit ? 0.07 : 0.035)
-    if (crit) this.host.shake(0.12)
+    // 맞은 자리: 적 몸에서 나를 향한 쪽에 불꽃
+    const hitAt = e.pos.clone().setY(e.pos.y + 0.9 * e.def.scale)
+    hitAt.add(tmp.copy(this.pos).sub(e.pos).setY(0).normalize().multiplyScalar(e.radius * 0.8))
+    this.host.fx.spark(hitAt, crit ? 0xffd27a : this.job.line === '무협' ? 0xd8f0ff : 0xfff0c8, crit ? 14 : 8, crit ? 1.3 : 1)
+    this.host.hitStop(crit ? 0.06 : 0.03)
+    this.host.shake(crit ? 0.1 : 0.04)
     this.ult = Math.min(100, this.ult + dmg * 0.03 * (this.race.id === 'machina' ? 2 : 1))
     if (this.job.resource === '기') this.mp = Math.min(this.maxMp, this.mp + 2)
     this.inCombatT = 5
@@ -135,6 +158,7 @@ export class Player {
 
   hurt(dmg: number, from: THREE.Vector3) {
     if (this.dead) return
+    if (this.counterT > 0) { this.counterStrike(from); return }
     if (this.iframe > 0) {
       this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '회피!', 'info')
       return
@@ -148,8 +172,7 @@ export class Player {
     this.avatar.hitFlash()
     this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), String(d), 'hurt')
     this.host.shake(0.2)
-    const push = this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(1.2)
-    this.pos.add(push)
+    this.push.add(this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(7))
     if (this.hp <= 0) {
       this.hp = 0
       this.dead = true
@@ -205,41 +228,124 @@ export class Player {
     this.animLock = hold ?? (d / speed) * 0.85
   }
 
-  private shoot(color: number, speed: number, mult: number, opts: Partial<Projectile> & { size?: number; range?: number } = {}) {
+  private projMesh(shape: Shape, color: number, size: number) {
+    const g = new THREE.Group()
+    const glowMat = (o = 0.35) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false })
+    if (shape === 'arrow' || shape === 'bolt') {
+      const L = shape === 'bolt' ? 0.55 : 0.8
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, L, 5), new THREE.MeshStandardMaterial({ color: 0x8a6a48 }))
+      shaft.rotation.x = Math.PI / 2
+      const head = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.13, 6), new THREE.MeshStandardMaterial({ color: 0xcfd6de, metalness: 0.5, roughness: 0.3 }))
+      head.rotation.x = Math.PI / 2; head.position.z = L / 2 + 0.05
+      const fl = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.004, 0.14), new THREE.MeshStandardMaterial({ color: size > 0.5 ? color : 0xe8e2d6 }))
+      fl.position.z = -L / 2 + 0.07
+      const fl2 = fl.clone(); fl2.rotation.z = Math.PI / 2
+      g.add(shaft, head, fl, fl2)
+      const streak = new THREE.Mesh(new THREE.CylinderGeometry(0.0, size * 0.18, 1.6, 6, 1, true), glowMat(0.45))
+      streak.rotation.x = -Math.PI / 2; streak.position.z = -0.8
+      g.add(streak)
+      if (size > 0.5) g.scale.setScalar(1.6)
+    } else if (shape === 'talisman') {
+      const c = document.createElement('canvas'); c.width = 32; c.height = 96
+      const x = c.getContext('2d')!
+      x.fillStyle = '#ecd060'; x.fillRect(0, 0, 32, 96); x.fillStyle = '#a3180f'; x.font = 'bold 22px serif'; x.textAlign = 'center'
+      x.fillText('勅', 16, 30); x.fillText('火', 16, 70)
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace
+      const paper = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.44), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }))
+      paper.name = 'spin'
+      g.add(paper, new THREE.Mesh(new THREE.SphereGeometry(size * 1.2, 10, 8), glowMat(0.3)))
+    } else if (shape === 'wave') {
+      const m = new THREE.Mesh(new THREE.TorusGeometry(size * 2.2, size * 0.25, 6, 20, Math.PI * 0.9), glowMat(0.7))
+      m.rotation.set(Math.PI / 2, 0, Math.PI * 0.05)
+      m.scale.z = 0.4
+      g.add(m)
+    } else if (shape === 'fist') {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(size, 16, 12), glowMat(0.55))
+      m.scale.set(1, 0.85, 1.3)
+      const core = new THREE.Mesh(new THREE.SphereGeometry(size * 0.6, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff2c8 }))
+      g.add(m, core)
+      for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(size * (0.9 + i * 0.25), 0.04, 6, 24), glowMat(0.4)); r.position.z = -size * (0.6 + i * 0.6); g.add(r) }
+    } else {
+      g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), new THREE.MeshBasicMaterial({ color })))
+      g.add(new THREE.Mesh(new THREE.IcosahedronGeometry(size * 1.8, 1), glowMat()))
+    }
+    return g
+  }
+
+  private shoot(color: number, speed: number, mult: number, opts: Partial<Projectile> & { size?: number; range?: number; shape?: Shape; yawOff?: number; from?: THREE.Vector3 } = {}) {
     const size = opts.size ?? 0.3
-    const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), new THREE.MeshBasicMaterial({ color }))
-    const glow = new THREE.Mesh(new THREE.IcosahedronGeometry(size * 1.8, 1), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }))
-    mesh.add(glow)
-    const start = this.chest().addScaledVector(this.forward(), 0.8)
+    const shape = opts.shape ?? 'orb'
+    const mesh = this.projMesh(shape, color, size)
+    const start = (opts.from ?? this.chest()).clone().addScaledVector(this.forward(), 0.8)
     mesh.position.copy(start)
     const target = this.host.enemies.nearest(this.pos, (opts.range ?? 20) + 2)
-    const dir = target ? target.pos.clone().setY(target.pos.y + 1 * target.def.scale).sub(start).normalize() : this.forward()
+    let dir = target ? target.pos.clone().setY(target.pos.y + 1 * target.def.scale).sub(start).normalize() : this.forward()
+    if (opts.yawOff) dir.applyAxisAngle(new THREE.Vector3(0, 1, 0), opts.yawOff)
+    mesh.lookAt(start.clone().add(dir))
     this.host.scene.add(mesh)
-    this.projectiles.push({ mesh, vel: dir.multiplyScalar(speed), life: (opts.range ?? 20) / speed, mult, radius: size + 0.4, pierce: !!opts.pierce, hit: new Set(), onHit: opts.onHit })
+    this.projectiles.push({ mesh, vel: dir.multiplyScalar(speed), life: (opts.range ?? 20) / speed, mult, radius: size + 0.4, pierce: !!opts.pierce, hit: new Set(), onHit: opts.onHit, color })
   }
+
+  private trail(side: 'R' | 'L' | 'both', color: number, dur: number) {
+    const m = this.avatar.marks
+    if (side !== 'L') this.host.fx.trail(m.R, color, dur)
+    if (side !== 'R') this.host.fx.trail(m.L, color, dur)
+  }
+
+  private get swingColor() { return this.job.line === '무협' ? 0xa8dcff : 0xfff0d0 }
 
   // ───── 기본 공격 ─────
   private basicAttack() {
     const w = this.weapon
     if (this.ranged) {
       this.faceTarget(w.range + 2)
-      this.act('cast', 0.55)
-      this.shoot(w.kind === 'staff' ? 0xc89bff : 0xffd27a, 30, 1, { range: w.range, size: w.kind === 'staff' ? 0.3 : 0.2 })
-      this.attackCd = w.speed
+      this.attackCd = w.speed / this.atkSpeed
       this.lockT = 0.2
+      switch (w.kind) {
+        case 'bow':
+          this.act('cast', 0.5)
+          this.later(0.22, () => this.shoot(0xfff2c8, 48, 1, { shape: 'arrow', range: w.range, size: 0.2 }))
+          break
+        case 'crossbow':
+          this.act('cast', 0.55)
+          this.later(0.12, () => { this.shoot(0xfff2c8, 58, 1, { shape: 'bolt', range: w.range, size: 0.2 }); this.push.addScaledVector(this.forward(), -2.5) })
+          break
+        case 'talisman':
+          this.act('cast', 0.45)
+          this.later(0.15, () => this.shoot(0xffa040, 30, 1, { shape: 'talisman', range: w.range, size: 0.22, onHit: (e, p) => { this.host.fx.burst(p, 0xff8a3a, 1, 0.3); this.dealDamage(e, 1, 0.4) } }))
+          break
+        case 'whisk':
+          this.act('cast', 0.4)
+          this.trail('R', 0xe8f4ff, 0.3)
+          this.later(0.12, () => this.shoot(0xd8eeff, 26, 1, { shape: 'wave', pierce: true, range: w.range, size: 0.35 }))
+          break
+        default:
+          this.act('cast', 0.55)
+          this.shoot(w.kind === 'staff' ? 0xc89bff : 0xffd27a, 30, 1, { range: w.range, size: w.kind === 'staff' ? 0.3 : 0.2 })
+      }
       return
     }
     this.faceTarget(6)
-    this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0
+    const hits = w.kind === 'dual' || w.kind === 'fist' ? 4 : 3
+    this.combo = this.comboT > 0 ? (this.combo + 1) % hits : 0
     this.comboT = 0.9
-    const last = this.combo === 2
-    this.act(this.combo === 0 ? 'attack1' : this.combo === 1 ? 'attack2' : 'attack3', w.speed * (last ? 2.2 : 1.8))
-    this.attackCd = w.speed * (last ? 1.3 : 1)
+    const last = this.combo === hits - 1
+    const anim = this.combo === 0 ? 'attack1' : this.combo === 1 ? 'attack2' : this.combo === 2 && hits === 4 ? 'attack1' : 'attack3'
+    const dur = w.speed * (last ? 2.2 : 1.8)
+    this.act(anim, dur)
+    this.attackCd = w.speed * (last ? 1.3 : 1) / this.atkSpeed
     this.lockT = 0.25
-    this.pos.addScaledVector(this.forward(), 0.5)
-    this.later(0.1, () => {
-      const color = this.job.line === '무협' ? 0x9fd8ff : 0xffffff
-      this.host.fx.slash(this.chest().addScaledVector(this.forward(), 0.5), this.yaw, color, w.range * (last ? 1.15 : 1), last ? Math.PI * 1.2 : Math.PI * 0.85, (this.combo - 1) * 0.35)
+    // 한 발 내딛기 (순간이동 대신 짧은 속도)
+    this.push.addScaledVector(this.forward(), last ? 6 : 4)
+    const side: 'R' | 'L' | 'both' = w.kind === 'dual' ? (last ? 'both' : this.combo % 2 ? 'L' : 'R') : w.kind === 'fist' ? (this.combo % 2 ? 'L' : 'R') : 'R'
+    this.trail(side, this.swingColor, dur * 0.75)
+    const hitAt = w.kind === 'heavy' || w.kind === 'pole' ? dur * 0.45 : dur * 0.35
+    this.later(hitAt, () => {
+      if (last && (w.kind === 'heavy' || w.kind === 'pole')) {
+        const c = this.pos.clone().addScaledVector(this.forward(), 2)
+        this.host.fx.ring(c, 0xffe2b0, 3.5, 0.35)
+        this.host.shake(0.15)
+      }
       for (const e of this.enemiesInArc(w.range, last ? 2.6 : 2)) this.dealDamage(e, last ? 1.5 : 1, last ? 1.5 : 0.6)
     })
   }
@@ -264,6 +370,7 @@ export class Player {
         this.faceTarget(9)
         this.act('dash', 0.55)
         this.dash = { dir: fwd(), t: 0.28, speed: 26, mult: 1.8, hit: new Set() }
+        this.trail('R', 0xffd08a, 0.5)
         this.iframe = 0.3
         break
       case 'guard':
@@ -275,6 +382,7 @@ export class Player {
       case 'cleave':
         this.faceTarget(7)
         this.act('uppercut', 0.7)
+        this.trail('R', 0xffd08a, 0.55)
         this.lockT = 0.5
         this.later(0.3, () => {
           const c = this.pos.clone().addScaledVector(fwd(), 3)
@@ -307,12 +415,14 @@ export class Player {
       case 'wave':
         this.faceTarget(20)
         this.act('attack3', 0.5)
-        this.later(0.08, () => this.shoot(0x9fe0ff, 32, 1.6, { pierce: true, size: 0.45, range: 22 }))
+        this.trail('R', 0x9fe0ff, 0.4)
+        this.later(0.15, () => this.shoot(0x9fe0ff, 32, 1.6, { shape: 'wave', pierce: true, size: 0.5, range: 22 }))
         break
       case 'afterimage':
         this.iframe = 1.1
         this.lockT = 1
         this.act('spin', 1.1)
+        this.trail('both', 0x9fd8ff, 1.05)
         for (let k = 0; k < 5; k++) this.later(k * 0.2, () => {
           this.yaw += 1.3
           fx.slash(this.chest(), this.yaw, 0x9fd8ff, 4.5, Math.PI * 1.6, (k % 2) * 0.6)
@@ -338,6 +448,150 @@ export class Player {
         })
         break
       }
+      // ── 궁수 ──
+      case 'rapid':
+        this.faceTarget(26)
+        for (let k = 0; k < 3; k++) this.later(k * 0.14, () => { this.act('cast', 0.3); this.shoot(0xfff2c8, 52, 1.1, { shape: this.weapon.kind === 'crossbow' ? 'bolt' : 'arrow', range: 26, size: 0.2, yawOff: (k - 1) * 0.06 }) })
+        this.lockT = 0.45
+        break
+      case 'trap': {
+        this.act('interact', 0.5)
+        const obj = new THREE.Group()
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.15, 32), new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }))
+        ring.rotation.x = -Math.PI / 2
+        obj.add(ring)
+        for (let i = 0; i < 8; i++) {
+          const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.32, 5), new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.5, roughness: 0.4 }))
+          const a = (i / 8) * Math.PI * 2
+          t.position.set(Math.cos(a) * 0.55, 0.12, Math.sin(a) * 0.55)
+          t.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5)
+          obj.add(t)
+        }
+        obj.position.copy(this.pos).setY(this.pos.y + 0.05)
+        this.host.scene.add(obj)
+        this.zones.push({ pos: this.pos.clone(), t: 15, r: 2.2, kind: 'trap', obj, tick: 0 })
+        this.host.toast('덫을 놓았어요')
+        break
+      }
+      case 'pierce':
+        this.faceTarget(30)
+        this.act('aim', 0.45)
+        this.lockT = 0.7
+        fx.ring(this.pos, 0xffe08a, 1.6, 0.45)
+        this.later(0.45, () => {
+          this.act('cast', 0.35)
+          this.shoot(0xffd27a, 64, 3.2, { shape: this.weapon.kind === 'crossbow' ? 'bolt' : 'arrow', pierce: true, range: 32, size: 0.6 })
+          this.push.addScaledVector(fwd(), -4)
+          this.host.shake(0.12)
+        })
+        break
+      case 'arrowrain': {
+        const target = (this.faceTarget(22)?.pos ?? this.pos.clone().addScaledVector(fwd(), 10)).clone()
+        target.y = this.host.world.groundAt(target.x, target.z)
+        this.act('cast', 0.6)
+        this.lockT = 0.5
+        fx.ring(target, 0xffe08a, 7, 1.8)
+        for (let k = 0; k < 36; k++) this.later(0.3 + k * 0.04, () => {
+          const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * 6.5
+          const p = target.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r))
+          p.y = this.host.world.groundAt(p.x, p.z)
+          const arrow = this.projMesh('arrow', 0xfff2c8, 0.2)
+          arrow.lookAt(arrow.position.clone().add(new THREE.Vector3(0.15, -1, 0)))
+          fx.temp(arrow, 0.22, (kk) => arrow.position.copy(p).add(new THREE.Vector3(-1.5 * (1 - kk), 10 * (1 - kk) + 0.3, 0)))
+          this.later(0.22, () => {
+            fx.spark(p.clone().setY(p.y + 0.2), 0xfff2c8, 3, 0.6)
+            for (const e of this.host.enemies.enemies) if (!e.dead && e.pos.distanceTo(p) < 1.6 + e.radius) this.dealDamage(e, 0.55, 0.1)
+          })
+        })
+        break
+      }
+      // ── 도사 ──
+      case 'firetalisman':
+        this.faceTarget(20)
+        this.act('throw', 0.55)
+        this.lockT = 0.35
+        this.later(0.25, () => {
+          for (const off of [-0.22, 0, 0.22]) this.shoot(0xff8a3a, 28, 1.4, {
+            shape: 'talisman', size: 0.25, range: 20, yawOff: off,
+            onHit: (_e, p) => {
+              fx.burst(p, 0xff7a2a, 2)
+              for (const e of this.host.enemies.enemies) if (!e.dead && e.pos.distanceTo(p) < 2.6 + e.radius) this.dealDamage(e, 1.4, 1)
+            }
+          })
+        })
+        break
+      case 'healcircle': {
+        this.act('cast2', 0.8)
+        this.lockT = 0.4
+        const obj = new THREE.Mesh(new THREE.CircleGeometry(4, 48), new THREE.MeshBasicMaterial({ map: sealTex(), color: 0x9affc0, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending }))
+        obj.rotation.x = -Math.PI / 2
+        obj.position.copy(this.pos).setY(this.pos.y + 0.06)
+        this.host.scene.add(obj)
+        this.zones.push({ pos: this.pos.clone(), t: 6, r: 4, kind: 'heal', obj, tick: 0 })
+        fx.pillar(this.pos, 0x9affc0, 5, 0.8)
+        break
+      }
+      case 'barrier': {
+        this.act('cast', 0.5)
+        this.guardT = 4
+        const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5, 2), new THREE.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.22, depthWrite: false, blending: THREE.AdditiveBlending, wireframe: true }))
+        fx.temp(shell, 4, (k) => { shell.position.copy(this.pos).setY(this.pos.y + 1); shell.rotation.y += 0.02; (shell.material as THREE.MeshBasicMaterial).opacity = 0.25 * (1 - k * k) })
+        fx.ring(this.pos, 0xffe2a0, 5, 0.5)
+        for (const e of this.enemiesInArc(5, Math.PI * 2)) this.dealDamage(e, 0.6, 3)
+        this.host.toast('보호 결계: 4초 동안 피해 감소')
+        break
+      }
+      case 'thunder': {
+        this.act('cast2', 1)
+        this.lockT = 0.6
+        const list = this.host.enemies.enemies.filter(e => !e.dead && e.pos.distanceTo(this.pos) < 18)
+        for (let k = 0; k < 8; k++) this.later(0.2 + k * 0.16, () => {
+          const e = list.length ? list[k % list.length] : null
+          const p = e && !e.dead ? e.pos.clone() : this.pos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 14, 0, (Math.random() - 0.5) * 14))
+          p.y = this.host.world.groundAt(p.x, p.z)
+          this.bolt(p)
+          this.host.shake(0.18)
+          for (const en of this.host.enemies.enemies) if (!en.dead && en.pos.distanceTo(p) < 2.4 + en.radius) this.dealDamage(en, 2.4, 0.5)
+        })
+        break
+      }
+      // ── 권사 ──
+      case 'combo':
+        this.faceTarget(6)
+        this.lockT = 0.9
+        for (let k = 0; k < 5; k++) this.later(k * 0.15, () => {
+          this.act(k === 4 ? 'attack3' : k % 2 ? 'attack2' : 'attack1', 0.22, 0.15)
+          this.trail(k % 2 ? 'L' : 'R', 0xffc080, 0.2)
+          this.push.addScaledVector(fwd(), 4)
+          this.later(0.08, () => { for (const e of this.enemiesInArc(2.9, 2.2)) this.dealDamage(e, k === 4 ? 1.4 : 0.7, k === 4 ? 2 : 0.2) })
+        })
+        break
+      case 'counter':
+        this.counterT = 1.3
+        this.act('counter', undefined, 1.3)
+        fx.ring(this.pos, 0xffc080, 1.8, 0.4)
+        this.host.toast('반격 자세')
+        break
+      case 'stomp':
+        this.act('slam', 0.6)
+        this.lockT = 0.5
+        this.later(0.32, () => {
+          fx.ring(this.pos, 0xffc080, 7, 0.5)
+          fx.burst(this.pos.clone().setY(this.pos.y + 0.3), 0xc8a070, 1.5)
+          this.host.shake(0.35)
+          for (const e of this.enemiesInArc(5.5, Math.PI * 2)) { this.dealDamage(e, 1.6, 0.5); e.stun = 1.8 }
+        })
+        break
+      case 'hundredfist':
+        this.faceTarget(25)
+        this.act('attack2', 0.5)
+        this.lockT = 0.6
+        this.later(0.2, () => {
+          this.shoot(0xffc06a, 24, 5, { shape: 'fist', pierce: true, size: 1.3, range: 26 })
+          this.push.addScaledVector(fwd(), -5)
+          this.host.shake(0.3)
+        })
+        break
       case 'fireball':
         this.act('cast', 0.6)
         this.lockT = 0.25
@@ -397,10 +651,69 @@ export class Player {
     }
   }
 
+  // 하늘에서 떨어지는 벼락 (지그재그 선)
+  private bolt(p: THREE.Vector3) {
+    const pts: THREE.Vector3[] = []
+    for (let i = 0; i <= 10; i++) pts.push(new THREE.Vector3(p.x + (i && i < 10 ? (Math.random() - 0.5) * 1.4 : 0), p.y + 18 - i * 1.8, p.z + (i && i < 10 ? (Math.random() - 0.5) * 1.4 : 0)))
+    const geo = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.1), 40, 0.09, 5)
+    const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xeaf4ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }))
+    this.host.fx.temp(m, 0.25, (k) => { (m.material as THREE.MeshBasicMaterial).opacity = k < 0.3 ? 1 : (1 - k) * (Math.random() > 0.3 ? 1 : 0.3) })
+    this.host.fx.spark(p.clone().setY(p.y + 0.3), 0xd8ecff, 12, 1.3)
+    this.host.fx.ring(p, 0xbfdcff, 3, 0.4)
+  }
+
+  // 반격 자세 중 맞으면: 막고 되받아친다
+  private counterStrike(from: THREE.Vector3) {
+    this.counterT = 0
+    this.iframe = 0.6
+    this.yaw = Math.atan2(from.x - this.pos.x, from.z - this.pos.z)
+    this.act('attack3', 0.45)
+    this.trail('R', 0xffc080, 0.4)
+    this.host.fx.number(this.pos.clone().setY(this.pos.y + 2.2), '반격!', 'info')
+    this.host.fx.spark(this.chest().addScaledVector(this.forward(), 0.6), 0xffe0a0, 16, 1.5)
+    this.host.hitStop(0.1)
+    this.host.shake(0.25)
+    this.later(0.12, () => { for (const e of this.enemiesInArc(3.5, 2.4)) this.dealDamage(e, 3.5, 2.5) })
+  }
+
+  private updateZones(dt: number) {
+    for (let i = this.zones.length - 1; i >= 0; i--) {
+      const z = this.zones[i]
+      z.t -= dt
+      z.tick -= dt
+      if (z.kind === 'heal') {
+        z.obj.rotation.z += dt * 0.6
+        ;((z.obj as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = Math.min(0.85, z.t)
+        if (z.tick <= 0) {
+          z.tick = 1
+          if (this.pos.distanceTo(z.pos) < z.r && !this.dead) {
+            const h = Math.round(this.maxHp * 0.05)
+            this.hp = Math.min(this.maxHp, this.hp + h)
+            this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '+' + h, 'heal')
+          }
+        }
+      } else {
+        for (const e of this.host.enemies.enemies) {
+          if (e.dead || e.pos.distanceTo(z.pos) > z.r) continue
+          this.host.fx.spark(z.pos.clone().setY(z.pos.y + 0.4), 0xffd27a, 10, 1)
+          this.dealDamage(e, 2, 0)
+          e.slow = 4; e.stun = 1.2
+          z.t = 0
+          break
+        }
+      }
+      if (z.t <= 0) {
+        z.obj.removeFromParent()
+        z.obj.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); (m.material as THREE.Material).dispose() } })
+        this.zones.splice(i, 1)
+      }
+    }
+  }
+
   private swapWeapon() {
     if (this.swapCd > 0) return
     this.save.weapon = this.save.weapon === 0 ? 1 : 0
-    this.avatar.setWeapon(this.weapon)
+    this.refreshWeapon()
     this.swapCd = 0.8
     this.host.toast(`무기 교체: ${this.weapon.name}`)
   }
@@ -419,14 +732,14 @@ export class Player {
   }
 
   // ───── 매 프레임 ─────
-  update(dt: number) {
+  update(dt: number, camDt = dt) {
     const input = this.host.input
     const world = this.host.world
     const control = this.host.canControl() && !this.dead
     for (const k of [0, 1, 2]) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt)
     this.attackCd -= dt; this.comboT -= dt; this.lockT -= dt; this.dodgeCd -= dt; this.iframe -= dt
     this.potionCd = Math.max(0, this.potionCd - dt); this.swapCd -= dt
-    this.guardT -= dt; this.buffT -= dt; this.inCombatT -= dt
+    this.guardT -= dt; this.buffT -= dt; this.inCombatT -= dt; this.counterT -= dt
     this.mp = Math.min(this.maxMp, this.mp + dt * (this.job.resource === '기' ? 3 : 6))
     if (this.inCombatT <= 0 && !this.dead) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.02 * dt)
 
@@ -436,6 +749,8 @@ export class Player {
       d.t -= dt
       if (d.t <= 0) { this.delayed.splice(i, 1); if (!this.dead) d.fn() }
     }
+
+    this.updateZones(dt)
 
     // 카메라 회전
     this.camYaw -= input.look.x
@@ -447,7 +762,7 @@ export class Player {
       this.avatar.update(dt)
       if (this.deadT <= 0) { this.deadT = Infinity; this.host.onRespawn() }
       this.updateProjectiles(dt)
-      this.placeCamera(dt)
+      this.placeCamera(camDt)
       return
     }
 
@@ -513,6 +828,11 @@ export class Player {
       }
     }
     this.moveSpeed = move.length() * speed
+    // 내딛기, 밀려남: 속도로 부드럽게
+    if (this.push.lengthSq() > 0.0004) {
+      this.pos.addScaledVector(this.push, dt)
+      this.push.multiplyScalar(Math.exp(-dt * 10))
+    }
 
     // 중력과 땅
     const gravity = this.gliding ? 10 : 26
@@ -548,7 +868,7 @@ export class Player {
     this.avatar.update(dt)
 
     this.updateProjectiles(dt)
-    this.placeCamera(dt)
+    this.placeCamera(camDt)
   }
 
   private moveDir(mx: number, my: number) {
@@ -562,6 +882,7 @@ export class Player {
       const p = this.projectiles[i]
       p.life -= dt
       p.mesh.position.addScaledVector(p.vel, dt)
+      const spin = p.mesh.getObjectByName('spin'); if (spin) spin.rotation.y += dt * 18
       let gone = p.life <= 0 || p.mesh.position.y < this.host.world.groundAt(p.mesh.position.x, p.mesh.position.z)
       if (!gone) {
         for (const e of this.host.enemies.enemies) {
@@ -571,7 +892,7 @@ export class Player {
             p.hit.add(e.id)
             if (p.onHit) p.onHit(e, p.mesh.position.clone())
             if (!p.onHit || p.pierce) this.dealDamage(e, p.mult, 0.5)
-            this.host.fx.burst(p.mesh.position, (p.mesh as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>).material.color.getHex(), 0.6, 0.25)
+            this.host.fx.spark(p.mesh.position, p.color, 6, 0.8)
             if (!p.pierce) { gone = true; break }
           }
         }
@@ -584,17 +905,24 @@ export class Player {
     }
   }
 
-  addShake(a: number) { this.shakeAmt = Math.max(this.shakeAmt, a) }
+  addShake(a: number) { this.shakeAmt = Math.min(0.6, Math.max(this.shakeAmt, a)) }
 
+  // 카메라: 따라가는 점을 부드럽게 옮기고, 흔들림은 그 위에 매끈한 파동으로만 더한다
+  // (타격 정지와 상관없이 실제 시간으로 움직여서 툭툭 끊기지 않아요)
   placeCamera(dt: number) {
     const cam = this.host.camera
     const target = this.pos.clone().setY(this.pos.y + this.avatar.height * 0.85)
+    if (!this.camPos) { this.camPos = cam.position.clone(); this.camLook.copy(target) }
+    const look = this.camLook
+    const kl = 1 - Math.exp(-dt * 16)
+    look.lerp(target, kl)
+    if (look.distanceTo(target) > 6) look.copy(target)
     const off = new THREE.Vector3(
       Math.sin(this.camYaw) * Math.cos(this.camPitch),
       Math.sin(this.camPitch),
       Math.cos(this.camYaw) * Math.cos(this.camPitch)
     ).multiplyScalar(this.camDist)
-    const desired = target.clone().add(off)
+    const desired = look.clone().add(off)
     const world = this.host.world
     if (world.inDungeon(this.pos.x)) {
       // 굴 벽 안으로 카메라가 들어가지 않게
@@ -605,16 +933,49 @@ export class Player {
     }
     const g = world.groundAt(desired.x, desired.z) + 0.6
     if (desired.y < g) desired.y = g
-    cam.position.lerp(desired, Math.min(1, dt * 14))
-    if (cam.position.distanceTo(desired) > 20) cam.position.copy(desired)
-    if (this.shakeAmt > 0) {
-      cam.position.x += (Math.random() - 0.5) * this.shakeAmt
-      cam.position.y += (Math.random() - 0.5) * this.shakeAmt
-      this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5)
+    // 회전은 즉시, 거리 변화만 부드럽게 (마우스 회전이 늦게 따라오면 어지러워요)
+    this.camPos.lerp(desired, 1 - Math.exp(-dt * 20))
+    if (this.camPos.distanceTo(desired) > 20) this.camPos.copy(desired)
+    cam.position.copy(this.camPos)
+    if (this.shakeAmt > 0.001) {
+      this.shakeT += dt
+      const a = this.shakeAmt * this.shakeAmt * 2.2
+      const t = this.shakeT
+      cam.position.x += Math.sin(t * 41) * a * 0.6 + Math.sin(t * 23 + 1) * a * 0.4
+      cam.position.y += Math.sin(t * 37 + 2) * a * 0.6 + Math.sin(t * 19 + 3) * a * 0.4
+      this.shakeAmt *= Math.exp(-dt * 9)
     }
-    cam.lookAt(target)
+    cam.lookAt(look)
   }
 
   // 네트워크로 보낼 애니메이션 이름
   get animName() { return this.avatar.anim }
+}
+
+// 도사의 진: 팔괘 무늬가 그려진 원
+let seal: THREE.Texture | null = null
+function sealTex() {
+  if (seal) return seal
+  const c = document.createElement('canvas'); c.width = c.height = 256
+  const x = c.getContext('2d')!
+  x.translate(128, 128)
+  x.strokeStyle = '#fff'; x.fillStyle = '#fff'
+  x.lineWidth = 4; x.beginPath(); x.arc(0, 0, 122, 0, Math.PI * 2); x.stroke()
+  x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 100, 0, Math.PI * 2); x.stroke()
+  x.beginPath(); x.arc(0, 0, 40, 0, Math.PI * 2); x.stroke()
+  // 괘 여덟 개
+  const gua = ['111', '011', '101', '001', '110', '010', '100', '000']
+  gua.forEach((g, i) => {
+    x.save(); x.rotate((i / 8) * Math.PI * 2)
+    for (let k = 0; k < 3; k++) {
+      const y = -88 + k * 12
+      if (g[k] === '1') x.fillRect(-18, y, 36, 6)
+      else { x.fillRect(-18, y, 15, 6); x.fillRect(3, y, 15, 6) }
+    }
+    x.restore()
+  })
+  // 태극
+  x.beginPath(); x.arc(0, 0, 34, -Math.PI / 2, Math.PI / 2); x.arc(0, 17, 17, Math.PI / 2, -Math.PI / 2, true); x.arc(0, -17, 17, Math.PI / 2, -Math.PI / 2); x.fill()
+  seal = new THREE.CanvasTexture(c)
+  return seal
 }

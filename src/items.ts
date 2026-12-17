@@ -1,0 +1,76 @@
+// 아이템: 직업마다 두 가지 무기 종류, 종류마다 모양과 능력치가 다른 무기들
+import { JOBS, JOB_ORDER, type JobId, type Rarity } from './data'
+import { WEAPON_LOOKS } from './char/weapons'
+import type { SaveData } from './save'
+
+export interface ItemDef {
+  id: string
+  name: string
+  type: 'weapon' | 'potion' | 'material'
+  rarity: Rarity
+  desc: string
+  job?: JobId
+  slot?: 0 | 1
+  look?: number
+  atk?: number // 공격력 +%
+  spd?: number // 공격 속도 +%
+  crit?: number // 치명타 확률 +%p
+  hp?: number // 체력 +%
+  price?: number
+}
+
+const TIERS: { rarity: Rarity; atk: number; spd: number; crit: number; hp: number; price: number }[] = [
+  { rarity: '일반', atk: 0, spd: 0, crit: 0, hp: 0, price: 20 },
+  { rarity: '고급', atk: 8, spd: 0, crit: 2, hp: 0, price: 120 },
+  { rarity: '희귀', atk: 14, spd: 4, crit: 4, hp: 4, price: 300 },
+  { rarity: '영웅', atk: 22, spd: 6, crit: 6, hp: 6, price: 700 },
+  { rarity: '전설', atk: 30, spd: 8, crit: 10, hp: 10, price: 1500 },
+  { rarity: '전설', atk: 34, spd: 4, crit: 14, hp: 8, price: 1800 },
+]
+
+export const ITEMS: Record<string, ItemDef> = {
+  potion: { id: 'potion', name: '회복약', type: 'potion', rarity: '일반', desc: '체력을 40% 회복해요', price: 15 },
+  wolf_fang: { id: 'wolf_fang', name: '늑대 송곳니', type: 'material', rarity: '일반', desc: '사나운 늑대의 이빨. 상인이 사 가요', price: 6 },
+  mutant_shard: { id: 'mutant_shard', name: '변이 조각', type: 'material', rarity: '고급', desc: '보랏빛으로 빛나는 이상한 조각', price: 25 },
+  iron_plate: { id: 'iron_plate', name: '철갑 비늘', type: 'material', rarity: '희귀', desc: '철갑 짐승의 단단한 비늘', price: 80 },
+}
+
+for (const job of JOB_ORDER) {
+  JOBS[job].weapons.forEach((w, slot) => {
+    WEAPON_LOOKS[w.kind].forEach((l, i) => {
+      const t = TIERS[Math.min(i, TIERS.length - 1)]
+      const id = `${job}.${slot}.${i}`
+      ITEMS[id] = {
+        id, name: l.name, type: 'weapon', rarity: t.rarity, job, slot: slot as 0 | 1, look: i,
+        atk: t.atk, spd: t.spd, crit: t.crit, hp: t.hp, price: t.price,
+        desc: `${JOBS[job].name}의 ${w.name}`,
+      }
+    })
+  })
+}
+
+export const weaponsFor = (job: JobId, slot: 0 | 1, rarity?: Rarity) =>
+  Object.values(ITEMS).filter(it => it.type === 'weapon' && it.job === job && it.slot === slot && (!rarity || it.rarity === rarity))
+
+// 옛 저장 파일도 쓸 수 있게 빈 칸을 채운다
+export function ensureInventory(s: SaveData) {
+  if (!s.inv) s.inv = {}
+  if (!s.equip) {
+    const wl = s.weaponLook ?? [0, 0]
+    s.equip = [`${s.job}.0.${wl[0]}`, `${s.job}.1.${wl[1]}`]
+  }
+  for (const id of s.equip) if (!s.inv[id]) s.inv[id] = 1
+  if (s.gold === undefined) s.gold = 0
+}
+
+// 회복약은 save.potions 에 따로 센다
+export function addItem(s: SaveData, id: string, n = 1) {
+  if (id === 'potion') { s.potions = Math.min(20, s.potions + n); return }
+  s.inv[id] = (s.inv[id] ?? 0) + n
+}
+export function removeItem(s: SaveData, id: string, n = 1) {
+  if (id === 'potion') { s.potions = Math.max(0, s.potions - n); return }
+  const left = (s.inv[id] ?? 0) - n
+  if (left <= 0) delete s.inv[id]; else s.inv[id] = left
+}
+export const itemCount = (s: SaveData, id: string) => id === 'potion' ? s.potions : (s.inv[id] ?? 0)

@@ -1,8 +1,9 @@
 // 개발용 에셋 미리보기 (배포에는 포함되지 않음)
 import * as THREE from 'three';
 import { load, skinned, piece, pieceNames, clips, preload, CORE_ASSETS } from '../engine/assets';
-import { Avatar, type Anim } from '../char/avatar';
+import { Avatar, GRIP, type Anim } from '../char/avatar';
 import { JOBS } from '../data';
+import { WEAPON_LOOKS } from '../char/weapons';
 import { Batcher, buildHouse } from '../world/kit';
 
 const r = new THREE.WebGLRenderer({ antialias: true });
@@ -27,6 +28,51 @@ async function main() {
     const g = await load('weapons.glb');
     for (const c of g.scene.children) { const b = new THREE.Box3().setFromObject(c); const sz = b.getSize(new THREE.Vector3()); console.log(c.name, 'size', sz.toArray().map(v => v.toFixed(2)).join(' '), 'min', b.min.toArray().map(v => v.toFixed(2)).join(' ')); }
     (window as any).ready = true; return;
+  }
+  if (mode === 'looks') {
+    // ?m=looks&w=job.idx&a=combat&t=0.3 : 그 무기의 모든 모양을 한 줄로
+    const J = JOBS as any;
+    const w = (q.get('w') || 'warrior.0').split('.');
+    const wd = J[w[0]].weapons[+w[1]];
+    const n = WEAPON_LOOKS[wd.kind as keyof typeof WEAPON_LOOKS].length;
+    const anims = (q.get('as') || q.get('a') || 'combat').split(',');
+    const cols = n * anims.length;
+    let i = 0;
+    for (const a of anims) for (let k = 0; k < n; k++, i++) {
+      const av = new Avatar({ model: 0, hair: '', skin: '', outfit: '', height: 1 } as any, 'human');
+      av.setWeapon(wd, k);
+      av.root.position.x = (i - (cols - 1) / 2) * 1.5;
+      av.root.rotation.y = Number(q.get('yaw') || 0.6);
+      av.play(a as Anim, true);
+      av.update(Number(q.get('t') || 0.3));
+      scene.add(av.root); avatars.push(av);
+    }
+    cam.position.set(0, 1.4, Number(q.get('cz') || cols * 1.6 + 2)); cam.lookAt(0, 1.0, 0);
+    r.render(scene, cam); (window as any).ready = true;
+    return;
+  }
+  if (mode === 'grip') {
+    for (const k of ['rx', 'ry', 'rz', 'x', 'y', 'z'] as const) if (q.get(k) !== null) (GRIP as any)[k] = Number(q.get(k)) * (k.startsWith('r') ? Math.PI : 1);
+    const J = JOBS as any;
+    const w = (q.get('w') || 'warrior.0').split('.');
+    const anims = (q.get('as') || 'combat,run,attack1,attack2,attack3,idle').split(',');
+    const ts = (q.get('ts') || '0.3,0.3,0.25,0.25,0.3,0.3').split(',').map(Number);
+    const variants = q.get('v') ? q.get('v')!.split(';').map(x => x.split(',').map(Number)) : null;
+    const list = variants ? variants.map(() => anims[0]) : anims;
+    list.forEach((a, i) => {
+      if (variants) { GRIP.rx = variants[i][0] * Math.PI; GRIP.ry = variants[i][1] * Math.PI; GRIP.rz = variants[i][2] * Math.PI }
+      const av = new Avatar({ model: 0, hair: '', skin: '', outfit: '', height: 1 } as any, 'human');
+      av.setWeapon(J[w[0]].weapons[+w[1]]);
+      av.root.position.x = (i - (list.length - 1) / 2) * 1.9;
+      av.root.rotation.y = Number(q.get('yaw') || 0.9);
+      av.play(a as Anim, true);
+      av.update(ts[i] ?? 0.3);
+      scene.add(av.root); avatars.push(av);
+    });
+    cam.position.set(0, 1.5, Number(q.get('cz') || 9.5)); cam.lookAt(0, 1.0, 0);
+    if (q.get('axes')) for (const a of avatars) a.handR?.add(new THREE.AxesHelper(0.3));
+    r.render(scene, cam); (window as any).ready = true;
+    return;
   }
   if (mode === 'avatar') {
     const races = (q.get('one') ? ['human'] : ['human', 'elf', 'beast', 'yokai', 'dragon', 'dwarf', 'machina']) as readonly string[];

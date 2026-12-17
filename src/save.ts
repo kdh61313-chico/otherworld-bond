@@ -25,6 +25,10 @@ export interface SaveData {
   questCount: number
   potions: number
   weapon: 0 | 1
+  weaponLook?: [number, number] // (옛 저장) 무기 모양 번호
+  inv: Record<string, number> // 가진 물건 (아이디 → 개수)
+  equip: [string, string] // 낀 무기 (무기 1, 무기 2)
+  gold: number
   pos: [number, number, number]
   settings: Settings
   hasVrm: boolean

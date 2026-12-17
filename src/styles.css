@@ -340,3 +340,9 @@ b, strong { font-weight: 700; }
 .turn span { text-shadow: 0 1px 4px #000; color: #e8dfc8; }
 .zone-banner { padding: 18px 0 20px; background: radial-gradient(ellipse 34% 50% at 50% 50%, rgba(10, 8, 12, 0.55), rgba(10, 8, 12, 0) 100%); z-index: 11; }
 @media (max-height: 520px) { .is-touch .zone-banner { top: 38vh; } }
+
+/* 획득 알림 */
+#hud .loot { position: absolute; right: 18px; bottom: 34vh; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; pointer-events: none; }
+#hud .loot .li { font-family: var(--f-body, serif); font-size: 14px; color: var(--c); padding: 3px 12px 3px 18px; background: linear-gradient(90deg, transparent, rgba(10,8,6,.75) 30%); border-right: 2px solid var(--c); text-shadow: 0 1px 2px #000; animation: lootIn .25s ease-out; transition: opacity .5s, transform .5s; }
+#hud .loot .li.out { opacity: 0; transform: translateX(20px); }
+@keyframes lootIn { from { opacity: 0; transform: translateX(24px); } }

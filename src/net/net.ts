@@ -13,6 +13,7 @@ export interface PeerState {
   r: RaceId
   l: Look
   w: 0 | 1
+  wl?: number // 무기 모양
   p: [number, number, number]
   y: number
   a: Anim
@@ -102,12 +103,12 @@ export class Net {
       st.onMessage((s, { peerId }) => {
         const r = this.ensure(peerId)
         const first = !r.state
-        const key = `${s.j}|${s.r}|${JSON.stringify(s.l)}|${s.w}`
+        const key = `${s.j}|${s.r}|${JSON.stringify(s.l)}|${s.w}|${s.wl ?? 0}`
         r.state = s
         r.target.set(...s.p)
         if (first) this.on.system(`${s.n} 님이 근처에 있어요`)
         if (!r.avatar || (r.key !== key && !r.vrmLoaded)) this.rebuild(r, key)
-        else if (r.key !== key) { r.key = key; r.avatar.setWeapon(JOBS[s.j].weapons[s.w]) }
+        else if (r.key !== key) { r.key = key; r.avatar.setWeapon(JOBS[s.j].weapons[s.w], s.wl ?? 0) }
         if (first) { r.avatar!.root.position.copy(r.target); void this.applyVrm(r) }
       })
       chat.onMessage((d, { peerId }) => {
@@ -138,7 +139,7 @@ export class Net {
         try {
           const old = r.avatar
           const av = new Avatar(r.state.l, r.state.r)
-          av.setWeapon(JOBS[r.state.j].weapons[r.state.w])
+          av.setWeapon(JOBS[r.state.j].weapons[r.state.w], r.state.wl ?? 0)
           await av.loadVrm(buf)
           av.root.position.copy(old?.root.position ?? r.target)
           old?.dispose()
@@ -175,7 +176,7 @@ export class Net {
     r.avatar?.dispose()
     const s = r.state!
     r.avatar = new Avatar(s.l, s.r)
-    r.avatar.setWeapon(JOBS[s.j].weapons[s.w])
+    r.avatar.setWeapon(JOBS[s.j].weapons[s.w], s.wl ?? 0)
     r.avatar.root.position.copy(pos)
     r.key = key
     this.scene.add(r.avatar.root)

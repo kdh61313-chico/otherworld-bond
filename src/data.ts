@@ -1,5 +1,5 @@
 // 게임 데이터: 직업, 종족, 퀘스트, 적
-export type JobId = 'warrior' | 'swordsman' | 'mage'
+export type JobId = 'warrior' | 'mage' | 'archer' | 'swordsman' | 'taoist' | 'monk'
 export type Resource = '마력' | '기'
 
 export interface SkillDef {
@@ -10,9 +10,12 @@ export interface SkillDef {
   desc: string
 }
 
+export type WeaponKind = 'heavy' | 'shield' | 'staff' | 'book' | 'bow' | 'crossbow' | 'light' | 'dual' | 'talisman' | 'whisk' | 'fist' | 'pole'
+export const RANGED_KINDS: WeaponKind[] = ['staff', 'book', 'bow', 'crossbow', 'talisman', 'whisk']
+
 export interface WeaponDef {
   name: string
-  kind: 'heavy' | 'light' | 'staff' | 'book' | 'shield'
+  kind: WeaponKind
   range: number
   speed: number // 기본 공격 간격(초)
   power: number
@@ -51,6 +54,25 @@ export const JOBS: Record<JobId, JobDef> = {
     ultimate: { id: 'roar', name: '불굴의 함성', cost: 0, cooldown: 0, desc: '주변 적에게 큰 피해, 8초간 피해 감소' },
     stats: { hp: 420, mp: 100, atk: 22, def: 12, spd: 7.2 }
   },
+  archer: {
+    id: 'archer',
+    name: '궁수',
+    line: '판타지',
+    role: '원거리 물리',
+    resource: '마력',
+    color: 0x6aa84f,
+    weapons: [
+      { name: '활', kind: 'bow', range: 24, speed: 0.55, power: 1.0 },
+      { name: '석궁', kind: 'crossbow', range: 19, speed: 0.85, power: 1.55 }
+    ],
+    skills: [
+      { id: 'rapid', name: '연속 사격', cost: 14, cooldown: 3, desc: '화살 세 발을 빠르게 쏜다' },
+      { id: 'trap', name: '덫 설치', cost: 16, cooldown: 9, desc: '발밑에 덫을 놓아 밟은 적을 묶고 다치게 한다' },
+      { id: 'pierce', name: '관통 화살', cost: 24, cooldown: 7, desc: '힘을 모아 일직선의 적을 모두 꿰뚫는다' }
+    ],
+    ultimate: { id: 'arrowrain', name: '화살비', cost: 0, cooldown: 0, desc: '넓은 범위에 화살을 비처럼 쏟는다' },
+    stats: { hp: 300, mp: 110, atk: 27, def: 7, spd: 7.8 }
+  },
   swordsman: {
     id: 'swordsman',
     name: '검객',
@@ -60,7 +82,7 @@ export const JOBS: Record<JobId, JobDef> = {
     color: 0x4a90d9,
     weapons: [
       { name: '장검', kind: 'light', range: 2.9, speed: 0.42, power: 1.05 },
-      { name: '쌍검', kind: 'light', range: 2.4, speed: 0.28, power: 0.72 }
+      { name: '쌍검', kind: 'dual', range: 2.4, speed: 0.26, power: 0.66 }
     ],
     skills: [
       { id: 'iaido', name: '발도술', cost: 15, cooldown: 4, desc: '순식간에 앞으로 베고 지나간다' },
@@ -88,6 +110,44 @@ export const JOBS: Record<JobId, JobDef> = {
     ],
     ultimate: { id: 'meteor', name: '운석 낙하', cost: 0, cooldown: 0, desc: '넓은 범위에 운석을 떨어뜨린다' },
     stats: { hp: 280, mp: 140, atk: 30, def: 6, spd: 7.6 }
+  },
+  taoist: {
+    id: 'taoist',
+    name: '도사',
+    line: '무협',
+    role: '원거리 지원',
+    resource: '기',
+    color: 0xe0b040,
+    weapons: [
+      { name: '부채와 부적', kind: 'talisman', range: 17, speed: 0.5, power: 0.95 },
+      { name: '불진', kind: 'whisk', range: 13, speed: 0.4, power: 0.75 }
+    ],
+    skills: [
+      { id: 'firetalisman', name: '화염 부적', cost: 15, cooldown: 3, desc: '부적 세 장을 던져 터뜨린다' },
+      { id: 'healcircle', name: '치유진', cost: 25, cooldown: 12, desc: '바닥에 진을 그려 그 안에서 체력을 회복한다' },
+      { id: 'barrier', name: '보호 결계', cost: 20, cooldown: 10, desc: '결계를 둘러 피해를 줄이고 적을 밀어낸다' }
+    ],
+    ultimate: { id: 'thunder', name: '천뢰', cost: 0, cooldown: 0, desc: '하늘의 벼락을 불러 주변 적을 친다' },
+    stats: { hp: 300, mp: 120, atk: 25, def: 8, spd: 7.6 }
+  },
+  monk: {
+    id: 'monk',
+    name: '권사',
+    line: '무협',
+    role: '근접 연타',
+    resource: '기',
+    color: 0xd9822b,
+    weapons: [
+      { name: '권갑', kind: 'fist', range: 2.3, speed: 0.3, power: 0.72 },
+      { name: '곤', kind: 'pole', range: 3.4, speed: 0.55, power: 1.12 }
+    ],
+    skills: [
+      { id: 'combo', name: '연환권', cost: 15, cooldown: 4, desc: '앞으로 나아가며 다섯 번 몰아친다' },
+      { id: 'counter', name: '반격 자세', cost: 12, cooldown: 7, desc: '잠시 자세를 잡고, 그 사이 맞으면 막고 크게 되받아친다' },
+      { id: 'stomp', name: '진각', cost: 22, cooldown: 9, desc: '땅을 굴러 주변 적을 기절시킨다' }
+    ],
+    ultimate: { id: 'hundredfist', name: '백보신권', cost: 0, cooldown: 0, desc: '거대한 권기를 앞으로 내지른다' },
+    stats: { hp: 380, mp: 100, atk: 24, def: 10, spd: 8.0 }
   }
 }
 
@@ -197,3 +257,4 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
 
 export const XP_TABLE = [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200]
 export const MAX_LEVEL = 10
+export const JOB_ORDER: JobId[] = ['warrior', 'mage', 'archer', 'swordsman', 'taoist', 'monk']

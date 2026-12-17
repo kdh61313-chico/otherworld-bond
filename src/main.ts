@@ -7,7 +7,7 @@ import { preload, clips, CORE_ASSETS } from './engine/assets'
 import { setCaptureRenderer } from './world/kit'
 import { JOBS, type JobId } from './data'
 import { loadSave, writeSave, loadSettings, writeSettings, storeVrm, loadVrm, type SaveData, type Look } from './save'
-import { titleScreen, createScreen, gachaScreen, settingsOnly } from './ui/screens'
+import { titleScreen, createScreen, gachaScreen, settingsOnly, type WeaponPick } from './ui/screens'
 import { Game } from './game/game'
 
 const app = document.getElementById('app')!
@@ -62,14 +62,14 @@ function createCamera() {
   world.cull(cam.position)
 }
 
-function setPreview(job: JobId, look: Look, vrm: ArrayBuffer | null) {
+function setPreview(job: JobId, look: Look, vrm: ArrayBuffer | null, wp: WeaponPick & { touched?: boolean } = { show: 0, looks: [0, 0] }) {
   preview?.dispose()
   preview = new Avatar(look, 'human')
-  preview.setWeapon(JOBS[job].weapons[0])
+  preview.setWeapon(JOBS[job].weapons[wp.show], wp.looks[wp.show])
   preview.root.position.copy(PREVIEW_POS)
   preview.root.rotation.y = previewYaw
   renderer.scene.add(preview.root)
-  preview.play('idle', true)
+  preview.play(wp.touched ? 'combat' : 'idle', true)
   if (vrm) {
     const p = preview
     p.loadVrm(vrm).catch(() => alert('VRM 파일을 읽지 못했어요. 다른 파일을 골라 주세요.'))
@@ -94,12 +94,12 @@ function showTitle() {
 
 function startCreate() {
   mode = 'create'
-  let chosen: { job: JobId; look: Look; vrm: ArrayBuffer | null } = { job: 'swordsman', look: { model: -1, hair: '', skin: '', outfit: '', height: 1 }, vrm: null }
+  let chosen: { job: JobId; look: Look; vrm: ArrayBuffer | null; wp: string } = { job: 'swordsman', look: { model: -1, hair: '', skin: '', outfit: '', height: 1 }, vrm: null, wp: '' }
   createScreen(
-    (job, look, vrm) => {
-      const changed = job !== chosen.job || vrm !== chosen.vrm || JSON.stringify(look) !== JSON.stringify(chosen.look) || !preview
-      chosen = { job, look: { ...look }, vrm }
-      if (changed) setPreview(job, look, vrm)
+    (job, look, vrm, wp) => {
+      const changed = job !== chosen.job || vrm !== chosen.vrm || JSON.stringify(look) !== JSON.stringify(chosen.look) || JSON.stringify(wp) !== chosen.wp || !preview
+      chosen = { job, look: { ...look }, vrm, wp: JSON.stringify(wp) }
+      if (changed) setPreview(job, look, vrm, { ...wp, touched: job === chosen.job })
     },
     (r) => {
       gachaScreen(3, async (race, left) => {
@@ -118,6 +118,9 @@ function startCreate() {
           questCount: 0,
           potions: 3,
           weapon: 0,
+          inv: { [`${r.job}.0.0`]: 1, [`${r.job}.1.0`]: 1 },
+          equip: [`${r.job}.0.0`, `${r.job}.1.0`],
+          gold: 30,
           pos: [CITY_SPAWN.x, 0, CITY_SPAWN.z],
           settings,
           hasVrm: !!r.vrm

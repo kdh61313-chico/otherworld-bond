@@ -143,8 +143,11 @@ if (run('chars')) {
 
 // ---------- 무기 ----------
 if (run('weapons')) {
-  const kk = ['sword_1handed', 'sword_2handed', 'staff', 'wand', 'dagger', 'shield_round', 'shield_badge', 'spellbook_open', 'axe_1handed'];
-  const mf = ['Claymore', 'Shield_Heater', 'Bow_Wooden', 'Axe_Double'];
+  const kk = ['sword_1handed', 'sword_2handed', 'sword_2handed_color', 'staff', 'wand', 'dagger', 'shield_round', 'shield_round_color',
+    'shield_badge', 'shield_badge_color', 'shield_spikes', 'shield_square', 'spellbook_open', 'spellbook_closed', 'axe_1handed', 'axe_2handed',
+    'crossbow_1handed', 'crossbow_2handed', 'quiver', 'arrow'];
+  const mf = ['Claymore', 'Shield_Heater', 'Shield_Heater_2', 'Shield_Celtic_Golden', 'Bow_Wooden', 'Bow_Wooden2', 'Bow_Golden', 'Bow_Evil',
+    'Axe_Double', 'Hammer_Double', 'Scythe', 'Dagger_2'];
   await bundle([
     ...kk.map(n => ({ file: path.join(KK, n + '.gltf'), name: n })),
     ...mf.map(n => ({ file: path.join(MF, 'weapons', n + '.glb'), name: n })),
@@ -175,8 +178,6 @@ if (run('nature')) {
     'RockPath_Round_Wide', 'RockPath_Round_Small_1', 'RockPath_Square_Wide', 'RockPath_Square_Small_1',
   ];
   await bundle(names.map(n => ({ file: path.join(NAT, n + '.gltf'), name: n })), 'nature.glb', { tex: 1024 });
-}
-;
 }
 
 // ---------- 마을 ----------

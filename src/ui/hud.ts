@@ -46,6 +46,7 @@ export class Hud {
       <div class="skills" data-k="skills"></div>
       <div class="prompt panel hidden" data-k="prompt"></div>
       <div class="toast" data-k="toast"></div>
+      <div class="loot" data-k="loot"></div>
       <div class="hint panel hidden" data-k="hint"></div>
       <div class="invite panel hidden" data-k="invite"></div>
       <div class="mic hidden" data-k="mic"><i></i><span data-k="mict">마이크</span></div>
@@ -163,6 +164,17 @@ export class Hud {
     x.fillStyle = '#3c3832'
     x.beginPath(); x.arc(sx(PLACES.den.x), sz(PLACES.den.y), 12, 0, Math.PI * 2); x.fill()
     return c
+  }
+
+  // 오른쪽에 쌓이는 획득 알림
+  loot(text: string, color: string) {
+    const d = document.createElement('div')
+    d.className = 'li'
+    d.style.setProperty('--c', color)
+    d.textContent = '+ ' + text
+    this.el.loot.appendChild(d)
+    while (this.el.loot.children.length > 6) this.el.loot.firstElementChild!.remove()
+    setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500) }, 3200)
   }
 
   toast(msg: string) {
@@ -302,7 +314,7 @@ export class Hud {
 
     // 버프
     const buffs: string[] = []
-    if (p.guardT > 0) buffs.push('방패 막기')
+    if (p.guardT > 0) buffs.push(p.job.id === 'taoist' ? '보호 결계' : '방패 막기')
     if (p.buffT > 0) buffs.push('불굴')
     this.el.buffs.innerHTML = buffs.map((b) => `<span>${b}</span>`).join('')
 

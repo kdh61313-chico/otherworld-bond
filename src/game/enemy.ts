@@ -116,6 +116,8 @@ export class Enemy {
   private bar: THREE.Group
   private barFill: THREE.Mesh
   slow = 0
+  stun = 0
+  private stunFx: THREE.Object3D | null = null
   dead = false
   removeT = 0
   phase2 = false
@@ -322,7 +324,25 @@ export class Enemy {
     let moveSpeed = 0
     const slowMul = this.slow > 0 ? 0.5 : 1
     this.slow = Math.max(0, this.slow - dt)
-
+    if (this.stun > 0) {
+      this.stun -= dt
+      if (!this.stunFx) {
+        // 머리 위에 도는 별
+        const g = new THREE.Group()
+        for (let i = 0; i < 3; i++) {
+          const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), new THREE.MeshBasicMaterial({ color: 0xffe08a }))
+          s.position.set(Math.cos(i * 2.1) * 0.35, 0, Math.sin(i * 2.1) * 0.35)
+          g.add(s)
+        }
+        g.position.y = MODEL[this.def.kind].height * this.def.scale + 0.3
+        this.root.add(g)
+        this.stunFx = g
+      }
+      this.stunFx.rotation.y += dt * 5
+      if (this.state === 'windup' && this.attack) { for (const d of this.attack.decals) d.removeFromParent(); this.attack = null; this.state = 'chase' }
+      if (this.stun <= 0) { this.stunFx.removeFromParent(); this.stunFx = null }
+    }
+    if (this.stun > 0 && this.def.kind !== 'boss') { /* 기절: 아무것도 못 해요 */ } else
     switch (this.state) {
       case 'idle': {
         this.timer -= dt

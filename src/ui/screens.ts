@@ -1,4 +1,5 @@
-import { JOBS, RACES, RARITY_COLOR, rollRace, type JobId, type RaceDef } from '../data'
+import { JOBS, JOB_ORDER, RACES, RARITY_COLOR, rollRace, type JobId, type RaceDef } from '../data'
+import { WEAPON_LOOKS } from '../char/weapons'
 import { MODEL_PRESETS, HAIR_COLORS, OUTFIT_COLORS, HAIR_STYLES, SKIN_TONES } from '../char/avatar'
 import type { Look, Settings } from '../save'
 
@@ -32,14 +33,16 @@ export function titleScreen(hasSave: boolean, cb: { start(): void; cont(): void;
 }
 
 // ───── 캐릭터 만들기 ─────
-export interface CreateResult { name: string; job: JobId; look: Look; vrm: ArrayBuffer | null }
+export interface CreateResult { name: string; job: JobId; look: Look; vrm: ArrayBuffer | null; weaponLook: [number, number] }
+export interface WeaponPick { show: 0 | 1; looks: [number, number] }
 
-export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer | null) => void, onDone: (r: CreateResult) => void, onBack: () => void, onTurn?: (d: number) => void) {
+export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer | null, wp: WeaponPick) => void, onDone: (r: CreateResult) => void, onBack: () => void, onTurn?: (d: number) => void) {
   let job: JobId = 'swordsman'
   const p0 = MODEL_PRESETS[0]
   const look: Look = { model: 0, body: p0.body, style: p0.outfit, hairStyle: p0.hairStyle, hair: p0.hair, skin: SKIN_TONES[1], outfit: p0.outfitColor, height: 1, beard: false }
   let vrm: ArrayBuffer | null = null
   let tab: 'job' | 'look' | 'vrm' = 'job'
+  const wp: WeaponPick = { show: 0, looks: [0, 0] }
   const el = h(`<div class="create">
     <div class="side panel ornate">
       <div class="ph"><h2>여정을 떠날 이</h2><small>캐릭터 만들기</small></div>
@@ -57,10 +60,12 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
     el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab))
     if (tab === 'job') {
       const j = JOBS[job]
-      k('body').innerHTML = `<div class="jobs">${(Object.keys(JOBS) as JobId[]).map((id) => `<button class="jcard ${id === job ? 'on' : ''}" data-job="${id}"><b>${JOBS[id].name}</b><small>${JOBS[id].line}</small><em>${JOBS[id].role}</em></button>`).join('')}</div>
-        <div class="jobinfo"><div class="kv"><span>무기</span><b>${j.weapons.map((w) => w.name).join(' · ')}</b></div>
+      k('body').innerHTML = `<div class="jobs">${JOB_ORDER.map((id) => `<button class="jcard ${id === job ? 'on' : ''}" data-job="${id}"><b>${JOBS[id].name}</b><small>${JOBS[id].line}</small><em>${JOBS[id].role}</em></button>`).join('')}</div>
+        <div class="jobinfo">
         <div class="kv"><span>스킬</span><b>${j.skills.map((s) => s.name).join(' · ')}</b></div>
-        <div class="kv"><span>궁극기</span><b class="gold">${j.ultimate.name}</b></div></div>`
+        <div class="kv"><span>궁극기</span><b class="gold">${j.ultimate.name}</b></div></div>
+        <div class="kv"><span>무기</span><b>${j.weapons.map((w) => w.name).join(' · ')}</b></div>
+        <p class="note">무기는 모험하면서 모양과 능력치가 다른 것을 얻어 바꿔 낄 수 있어요.</p>`
     } else if (tab === 'look') {
       k('body').innerHTML = `<div class="grp"><h3>추천 모습</h3><div class="chips">${MODEL_PRESETS.map((m, i) => `<button class="chip ${i === look.model ? 'on' : ''}" data-model="${i}">${m.name}</button>`).join('')}</div></div>`
         + opt('체형', [['data-body="m"', '남성', look.body === 'm'], ['data-body="f"', '여성', look.body === 'f']])
@@ -80,12 +85,12 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
         if (f.size > 40 * 1024 * 1024) { k('vrmnote').textContent = '파일이 너무 커요 (40MB까지)'; return }
         vrm = await f.arrayBuffer()
         k('vrmnote').textContent = `불러온 모델: ${f.name} (${(f.size / 1024 / 1024).toFixed(1)}MB)` + (f.size > 12 * 1024 * 1024 ? ' · 12MB가 넘어서 다른 플레이어에게는 기본 모델로 보여요' : '')
-        onChange(job, look, vrm)
+        onChange(job, look, vrm, wp)
       })
-      k('vrmclear').addEventListener('click', () => { vrm = null; k('vrmnote').textContent = '지금은 기본 모델을 써요'; onChange(job, look, vrm) })
+      k('vrmclear').addEventListener('click', () => { vrm = null; k('vrmnote').textContent = '지금은 기본 모델을 써요'; onChange(job, look, vrm, wp) })
     }
     const hr = el.querySelector('[data-k="height"]')
-    hr?.addEventListener('input', (e) => { look.height = Number((e.target as HTMLInputElement).value); onChange(job, look, vrm) })
+    hr?.addEventListener('input', (e) => { look.height = Number((e.target as HTMLInputElement).value); onChange(job, look, vrm, wp) })
   }
   el.addEventListener('click', (e) => {
     const t = (e.target as HTMLElement).closest('button') as HTMLButtonElement | null
@@ -93,7 +98,9 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
     const d = t.dataset
     if (d.turn) { onTurn?.(Number(d.turn)); return }
     if (d.tab) { tab = d.tab as typeof tab; render(); return }
-    if (d.job) job = d.job as JobId
+    if (d.job) { job = d.job as JobId; wp.show = 0; wp.looks = [0, 0] }
+    if (d.wshow) wp.show = Number(d.wshow) as 0 | 1
+    if (d.wlook) { const [a, b] = d.wlook.split(':').map(Number); wp.looks[a] = b; wp.show = a as 0 | 1 }
     if (d.model) {
       look.model = Number(d.model)
       const p = MODEL_PRESETS[look.model]
@@ -106,7 +113,7 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
     if (d.hair) look.hair = d.hair
     if (d.skin) look.skin = d.skin
     if (d.outfit) look.outfit = d.outfit
-    if (d.job || d.model || d.body || d.style || d.hs || d.beard || d.hair || d.skin || d.outfit) { render(); onChange(job, look, vrm) }
+    if (d.job || d.wshow || d.wlook || d.model || d.body || d.style || d.hs || d.beard || d.hair || d.skin || d.outfit) { render(); onChange(job, look, vrm, wp) }
   })
   k('back').addEventListener('click', () => { el.remove(); onBack() })
   k('next').addEventListener('click', () => {
@@ -114,12 +121,12 @@ export function createScreen(onChange: (job: JobId, look: Look, vrm: ArrayBuffer
     const name = inp.value.trim()
     if (!name) { inp.focus(); inp.placeholder = '이름을 적어 주세요!'; inp.parentElement!.classList.add('warn'); return }
     el.remove()
-    onDone({ name, job, look: { ...look }, vrm })
+    onDone({ name, job, look: { ...look }, vrm, weaponLook: [...wp.looks] as [number, number] })
   })
   k('name').addEventListener('keydown', (e) => e.stopPropagation())
   document.body.appendChild(el)
   render()
-  onChange(job, look, vrm)
+  onChange(job, look, vrm, wp)
   return el
 }
 

@@ -10,6 +10,8 @@ import { Effects } from './fx'
 import { EnemyManager, type Enemy, type EnemyHost } from './enemy'
 import { Player, type PlayerHost } from './player'
 import { Net } from '../net/net'
+import { ITEMS, addItem, weaponsFor } from '../items'
+import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
 import { TouchControls } from '../ui/touch'
 import { dialogBox, menuScreen, esc } from '../ui/screens'
@@ -140,8 +142,49 @@ export class Game implements EnemyHost, PlayerHost {
     this.setZoneLook()
   }
 
+  // 얻은 물건 알림
+  give(id: string, n = 1, from = '') {
+    const it = ITEMS[id]
+    if (!it) return
+    addItem(this.save, id, n)
+    this.hud.loot(`${from ? from + ' ' : ''}${it.name}${n > 1 ? ' ×' + n : ''}`, RARITY_COLOR[it.rarity])
+  }
+  giveGold(n: number) {
+    this.save.gold += n
+    this.hud.loot(`${n} 금화`, '#ffd76a')
+  }
+  // 내 직업 무기 중 하나 (등급 지정)
+  giveWeapon(rarity: Rarity, slot?: 0 | 1, from = '') {
+    const s = slot ?? (Math.random() < 0.5 ? 0 : 1)
+    const list = weaponsFor(this.save.job, s, rarity)
+    if (!list.length) return
+    const pick = list[Math.floor(Math.random() * list.length)]
+    this.give(pick.id, 1, from)
+    this.hint('inv', '새 무기를 얻었어요! 메뉴(Tab)의 인벤토리에서 바꿔 낄 수 있어요')
+  }
+
+  private drop(e: Enemy) {
+    const r = Math.random
+    const k = e.def.kind
+    if (k === 'wolf') {
+      this.giveGold(3 + Math.floor(r() * 4))
+      if (r() < 0.5) this.give('wolf_fang')
+      if (r() < 0.05) this.giveWeapon('고급')
+    } else if (k === 'mutant') {
+      this.giveGold(8 + Math.floor(r() * 7))
+      if (r() < 0.6) this.give('mutant_shard')
+      if (r() < 0.08) this.giveWeapon('고급'); else if (r() < 0.04) this.giveWeapon('희귀')
+    } else {
+      this.giveGold(150)
+      this.give('iron_plate', 2)
+      this.giveWeapon('영웅')
+      this.giveWeapon('희귀')
+    }
+  }
+
   onKill(e: Enemy) {
     this.player.gainXp(e.def.xp)
+    this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
     const q = this.quest
     if (q?.kind === 'kill' && q.target === e.def.kind) {
@@ -390,9 +433,9 @@ export class Game implements EnemyHost, PlayerHost {
 
     // 타격 정지
     let dt = rawDt
-    if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * 0.08 }
+    if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * 0.15 }
 
-    this.player.update(dt)
+    this.player.update(dt, rawDt)
     this.enemies.update(dt, this.t, this.camera)
     // 적과 겹치지 않게 밀어내기
     const pp = this.player.pos
@@ -443,7 +486,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.net) {
       const p = this.player
       this.net.publish({
-        n: this.save.name, j: this.save.job, r: this.save.race, l: this.save.look, w: this.save.weapon,
+        n: this.save.name, j: this.save.job, r: this.save.race, l: this.save.look, w: this.save.weapon, wl: p.item?.look ?? 0,
         p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(2), a: p.animName,
         hp: Math.round(p.hp), mhp: p.maxHp, lv: this.save.level, v: this.save.hasVrm
       }, performance.now())

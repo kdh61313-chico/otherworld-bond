@@ -4,23 +4,27 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
 import { getSync, clipSync, CHAR_PARTS } from '../engine/assets'
-import type { RaceId, WeaponDef } from '../data'
+import type { RaceId, WeaponDef, WeaponKind } from '../data'
+import { WEAPON_LOOKS, buildHeld } from './weapons'
 import type { Look } from '../save'
 
 export type Anim =
   | 'idle' | 'combat' | 'walk' | 'run' | 'sprint' | 'jump' | 'djump' | 'fall' | 'glide' | 'land'
   | 'attack1' | 'attack2' | 'attack3' | 'heavy' | 'dash' | 'block' | 'slam' | 'uppercut' | 'spin'
-  | 'cast' | 'cast2' | 'channel' | 'roll' | 'dodgeL' | 'dodgeR' | 'hit' | 'knock' | 'dead' | 'drink'
+  | 'cast' | 'cast2' | 'throw' | 'aim' | 'channel' | 'roll' | 'dodgeL' | 'dodgeR' | 'hit' | 'knock' | 'dead' | 'drink'
   | 'talk' | 'fold' | 'counter' | 'look' | 'cheer' | 'yes' | 'no' | 'sit' | 'interact' | 'tpose'
 
 // 한 동작에 쓸 실제 클립 (무기 종류에 따라 바뀌는 것도 있다)
 const LOOP = new Set<Anim>(['idle', 'combat', 'walk', 'run', 'sprint', 'fall', 'glide', 'block', 'channel', 'talk', 'fold', 'counter', 'look', 'sit'])
-function clipFor(a: Anim, kind: WeaponDef['kind'] | null): string {
-  const heavy = kind === 'heavy'
-  const magic = kind === 'staff' || kind === 'book'
+function clipFor(a: Anim, kind: WeaponKind | null): string {
+  const heavy = kind === 'heavy' || kind === 'pole'
+  const magic = kind === 'staff' || kind === 'book' || kind === 'talisman' || kind === 'whisk' || kind === 'crossbow'
+  const bow = kind === 'bow'
+  const fist = kind === 'fist'
+  const dual = kind === 'dual'
   switch (a) {
     case 'idle': return 'Idle_Loop'
-    case 'combat': return magic ? 'Spell_Simple_Idle_Loop' : kind === 'shield' ? 'Idle_Shield_Loop' : 'Sword_Idle'
+    case 'combat': return bow ? 'Bow_Aim_Neutral' : magic ? 'Spell_Simple_Idle_Loop' : kind === 'shield' ? 'Idle_Shield_Loop' : fist ? 'Counter_Idle_Loop' : 'Sword_Idle'
     case 'walk': return 'Walk_Loop'
     case 'run': return 'Jog_Fwd_Loop'
     case 'sprint': return 'Sprint_Loop'
@@ -29,17 +33,19 @@ function clipFor(a: Anim, kind: WeaponDef['kind'] | null): string {
     case 'fall': return 'Jump_Loop'
     case 'glide': return 'NinjaJump_Idle_Loop'
     case 'land': return 'Jump_Land'
-    case 'attack1': return heavy ? 'Sword_Heavy_A' : kind === 'shield' ? 'Sword_Regular_A' : 'Sword_Light_A'
-    case 'attack2': return heavy ? 'Sword_Heavy_B' : kind === 'shield' ? 'Sword_Regular_B' : 'Sword_Light_B'
-    case 'attack3': return heavy ? 'Sword_Heavy_C' : kind === 'shield' ? 'Sword_Regular_C' : 'Sword_Light_C'
-    case 'heavy': return 'Sword_Attack'
+    case 'attack1': return fist ? 'Punch_Jab' : heavy ? 'Sword_Heavy_A' : kind === 'shield' ? 'Sword_Regular_A' : dual ? 'Sword_Light_A' : 'Sword_Regular_A'
+    case 'attack2': return fist ? 'Punch_Cross' : heavy ? 'Sword_Heavy_B' : kind === 'shield' ? 'Sword_Regular_B' : dual ? 'Sword_Light_B' : 'Sword_Regular_B'
+    case 'attack3': return fist ? 'Kick' : heavy ? 'Sword_Heavy_C' : kind === 'shield' ? 'Sword_Regular_C' : dual ? 'Sword_Light_Combo' : 'Sword_Light_C'
+    case 'heavy': return fist ? 'Kick' : 'Sword_Attack'
     case 'dash': return kind === 'shield' ? 'Shield_Dash' : 'Sword_Dash'
     case 'block': return kind === 'shield' ? 'Idle_Shield_Loop' : 'Sword_Block'
     case 'slam': return 'Sword_GroundPound'
     case 'uppercut': return 'Sword_UpperCut'
     case 'spin': return 'Sword_Light_Combo'
-    case 'cast': return 'Spell_Simple_Shoot'
+    case 'cast': return bow ? 'Bow_Shoot' : 'Spell_Simple_Shoot'
     case 'cast2': return 'Spell_Double_Shoot_Loop'
+    case 'throw': return 'OverhandThrow'
+    case 'aim': return bow ? 'Bow_Notch' : 'Spell_Simple_Enter'
     case 'channel': return 'Spell_Simple_Idle_Loop'
     case 'roll': return 'Roll'
     case 'dodgeL': return 'Dodge_Left'
@@ -91,16 +97,11 @@ const VRM_MAP: Record<string, string> = {
   pinky_01_r: 'rightLittleProximal', pinky_02_r: 'rightLittleIntermediate', pinky_03_r: 'rightLittleDistal',
 }
 
-// 무기 모양 (weapons.glb 안의 이름, 손잡이 기준 위치/회전)
-const WEAPON_MODELS: Record<WeaponDef['kind'], { right: string | null; rs: number; left?: string; ls?: number }> = {
-  heavy: { right: 'sword_2handed', rs: 0.6 },
-  light: { right: 'sword_1handed', rs: 0.55 },
-  shield: { right: 'sword_1handed', rs: 0.52, left: 'shield_round', ls: 0.68 },
-  staff: { right: 'staff', rs: 0.8 },
-  book: { right: 'wand', rs: 0.47, left: 'spellbook_open', ls: 0.42 },
-}
-// 손 받침 기준 무기 자세 (T자 자세의 모델 공간: +X 왼쪽, +Y 위, +Z 앞)
-export const GRIP = { rx: -Math.PI / 2, ry: 0, rz: 0, x: -0.08, y: -0.03, z: 0.0 }
+export const GRIP = { rx: Math.PI / 2, ry: 0, rz: 0, x: -0.08, y: -0.03, z: 0.05 }
+// 왼손 물건 자세 (방패, 활은 따로)
+export const GRIP_L = { rx: Math.PI / 2, ry: 0, rz: 0, x: 0.08, y: -0.03, z: 0.05 }
+export const SHIELD = { rx: 0, ry: Math.PI / 2, rz: 0, x: 0.02, y: 0.06, z: 0 }
+export const BOW = { rx: Math.PI / 2, ry: 0, rz: 0, x: 0.06, y: -0.02, z: 0.03 }
 
 const tmpQ = new THREE.Quaternion()
 const tmpV = new THREE.Vector3()
@@ -145,9 +146,13 @@ export class Avatar {
   private mixer: THREE.AnimationMixer | null = null
   private actions = new Map<string, THREE.AnimationAction>()
   private current: THREE.AnimationAction | null = null
-  private weaponKind: WeaponDef['kind'] | null = null
+  private weaponKind: WeaponKind | null = null
   private weaponR: THREE.Object3D | null = null
   private weaponL: THREE.Object3D | null = null
+  private extras: THREE.Object3D[] = []
+  // 무기 궤적용 표시점 (날 밑동, 날 끝)
+  marks: { R: [THREE.Object3D, THREE.Object3D] | null; L: [THREE.Object3D, THREE.Object3D] | null } = { R: null, L: null }
+  private chestS: THREE.Object3D | null = null
   handR: THREE.Object3D | null = null
   private handL: THREE.Object3D | null = null
   private tail: THREE.Object3D | null = null
@@ -234,6 +239,7 @@ export class Avatar {
     base.updateMatrixWorld(true)
     this.handR = socket(this.bones.get('hand_r')!)
     this.handL = socket(this.bones.get('hand_l')!)
+    this.chestS = socket(this.bones.get('spine_03')!)
     this.raceFeatures(hairColor, skinTint)
     this.play('idle', true)
   }
@@ -346,43 +352,57 @@ export class Avatar {
     }
   }
 
-  setWeapon(w: WeaponDef) {
+  setWeapon(w: WeaponDef, lookIdx = 0) {
     this.weaponR?.removeFromParent()
     this.weaponL?.removeFromParent()
+    for (const e of this.extras) e.removeFromParent()
+    this.extras = []
     this.weaponR = this.weaponL = null
     this.weaponKind = w.kind
-    const def = WEAPON_MODELS[w.kind]
-    const wl = getSync('weapons.glb').scene
-    const find = (n: string) => wl.children.find(c => c.name === n)
-    const r = def.right ? find(def.right) : null
-    if (r) {
-      const o = r.clone(true)
-      o.traverse(n => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true })
-      // 손잡이를 쥔 모양: T자 자세에서 칼날이 앞(+Z)을 향하도록
-      const g = new THREE.Group()
-      g.add(o)
-      o.scale.setScalar(def.rs)
-      g.rotation.set(GRIP.rx, GRIP.ry, GRIP.rz)
-      g.position.set(GRIP.x, GRIP.y, GRIP.z)
-      this.weaponR = g
-      this.attachWeapon()
+    const looks = WEAPON_LOOKS[w.kind]
+    const look = looks[Math.min(lookIdx, looks.length - 1)] ?? looks[0]
+    this.marks = { R: null, L: null }
+    const mark = (o: THREE.Object3D): [THREE.Object3D, THREE.Object3D] => {
+      o.updateMatrixWorld(true)
+      const b = new THREE.Box3().setFromObject(o)
+      const top = Math.max(0.1, b.max.y)
+      const base = new THREE.Object3D(); base.position.y = top * 0.3
+      const tip = new THREE.Object3D(); tip.position.y = top * 0.97
+      o.add(base, tip)
+      return [base, tip]
     }
-    if (def.left) {
-      const l = find(def.left)
-      if (l) {
-        const o = l.clone(true)
-        const g = new THREE.Group(); g.add(o)
-        o.scale.setScalar(def.ls ?? 1)
-        if (def.left.startsWith('shield')) {
-          o.rotation.set(0, Math.PI / 2, 0)
-          g.position.set(0.02, 0, 0)
-        } else {
-          o.rotation.set(-Math.PI / 2, 0, 0)
-          g.position.set(0.08, -0.05, 0)
-        }
-        this.weaponL = g
-        this.attachWeapon()
+    const place = (o: THREE.Object3D, p: { rx: number; ry: number; rz: number; x: number; y: number; z: number }) => {
+      const g = new THREE.Group(); g.add(o)
+      g.rotation.set(p.rx, p.ry, p.rz); g.position.set(p.x, p.y, p.z)
+      return g
+    }
+    if (look.right) { const o = buildHeld(look.right); if (o) { this.marks.R = mark(o); this.weaponR = place(o, GRIP) } }
+    if (look.left) {
+      const o = buildHeld(look.left)
+      if (o) {
+        const m = look.left.model ?? ''
+        if (!/shield|bow|spellbook/i.test(m) && look.left.proc !== 'talisman') this.marks.L = mark(o)
+        this.weaponL = place(o, /shield/i.test(m) ? SHIELD : /bow/i.test(m) ? BOW : GRIP_L)
       }
+    }
+    this.attachWeapon()
+    if (look.hands) {
+      for (const side of ['r', 'l'] as const) {
+        const o = buildHeld(look.hands)
+        const hand = side === 'r' ? this.handR : this.handL
+        if (!o || !hand) continue
+        if (side === 'l') o.scale.x = -1
+        hand.add(o)
+        const base = new THREE.Object3D(); base.position.set(0.05, 0, 0)
+        const tip = new THREE.Object3D(); tip.position.set(-0.16, 0.02, 0)
+        o.add(base, tip)
+        this.marks[side === 'r' ? 'R' : 'L'] = [base, tip]
+        this.extras.push(o)
+      }
+    }
+    if (look.back && this.chestS) {
+      const o = buildHeld(look.back)
+      if (o) { o.position.set(0.1, 0.02, -0.16); o.rotation.set(0.2, 0, 0.5); this.chestS.add(o); this.extras.push(o) }
     }
     this.play(this.anim, true)
   }
