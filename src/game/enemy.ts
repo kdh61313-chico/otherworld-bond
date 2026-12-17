@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { toon, addOutline } from '../engine/renderer'
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { getSync } from '../engine/assets'
 import { ENEMIES, type EnemyDef, type EnemyKind } from '../data'
 import type { World } from '../world/world'
 import type { Effects } from './fx'
@@ -21,108 +22,75 @@ type Shape =
 
 interface Attack { name: string; windup: number; shapes: Shape[]; dmg: number; decals: THREE.Mesh[]; t: number }
 
-function part(geo: THREE.BufferGeometry, color: number, outline = 0.05, emissive = 0) {
-  const m = new THREE.Mesh(geo, toon(color, emissive ? { emissive } : {}))
-  m.castShadow = true
-  if (outline) addOutline(m, outline)
-  return m
+// 적 모델: 무료 에셋(늑대, 오크, 황소)에 색과 결정을 더해요
+const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; clips: Record<string, string> }> = {
+  wolf: { file: 'enemies/Wolf.glb', height: 1.15, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', heavy: 'Attack', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
+  mutant: { file: 'enemies/Orc.glb', height: 2.05, tint: 0xd2b4ff, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  boss: { file: 'enemies/Bull.glb', height: 3.4, tint: 0xb0b6c4, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack_Headbutt', heavy: 'Attack_Kick', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } }
 }
+type EAnim = 'idle' | 'walk' | 'run' | 'attack' | 'heavy' | 'hit' | 'dead' | 'roar'
 
 function buildModel(kind: EnemyKind) {
+  const spec = MODEL[kind]
+  const gltf = getSync(spec.file)
+  const model = SkeletonUtils.clone(gltf.scene)
+  const mats: THREE.MeshStandardMaterial[] = []
+  model.traverse((o) => {
+    const m = o as THREE.Mesh
+    if (!m.isMesh) return
+    m.castShadow = true
+    m.receiveShadow = true
+    m.frustumCulled = false
+    const cl = (mt: THREE.Material) => {
+      const c = (mt as THREE.MeshStandardMaterial).clone()
+      if (spec.tint && !/Eye|Teeth|Tongue|Mouth/.test(c.name)) c.color.multiply(new THREE.Color(spec.tint))
+      // 환경맵이 없어서 금속 재질은 까맣게 보여요: 금속감은 조금만
+      c.metalness = Math.min(c.metalness, kind === 'boss' && /Main/.test(c.name) ? 0.25 : 0.1)
+      c.roughness = Math.max(c.roughness, 0.5)
+      mats.push(c)
+      return c
+    }
+    m.material = Array.isArray(m.material) ? m.material.map(cl) : cl(m.material)
+  })
+  // 키에 맞춰 크기를 맞춰요
+  // 뼈대에 붙은 모델은 뼈 변환까지 적용해서 실제 크기를 재요
+  model.updateMatrixWorld(true)
+  const box = new THREE.Box3()
+  model.traverse((o) => {
+    const sm = o as THREE.SkinnedMesh
+    if (!sm.isSkinnedMesh) { if ((o as THREE.Mesh).isMesh) box.expandByObject(o); return }
+    sm.skeleton.update()
+    sm.computeBoundingBox()
+    box.union(sm.boundingBox!.clone().applyMatrix4(sm.matrixWorld))
+  })
+  const h = box.max.y - box.min.y
   const g = new THREE.Group()
-  const legs: THREE.Object3D[] = []
-  if (kind === 'wolf' || kind === 'boss') {
-    const boss = kind === 'boss'
-    const fur = boss ? 0x4b4f58 : 0x7d7a74
-    const body = part(new THREE.CapsuleGeometry(0.32, 0.8, 4, 10), fur)
-    body.rotation.x = Math.PI / 2
-    body.position.y = 0.75
-    const head = new THREE.Group()
-    head.position.set(0, 0.95, 0.65)
-    const skull = part(new THREE.BoxGeometry(0.42, 0.36, 0.4), fur)
-    const snout = part(new THREE.BoxGeometry(0.24, 0.2, 0.3), boss ? 0x2e3138 : 0x9a968e)
-    snout.position.set(0, -0.06, 0.3)
-    head.add(skull, snout)
-    for (const sx of [-1, 1]) {
-      const ear = part(new THREE.ConeGeometry(0.08, 0.2, 4), fur)
-      ear.position.set(sx * 0.13, 0.25, -0.05)
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), new THREE.MeshBasicMaterial({ color: boss ? 0xff4a2a : 0xd9a0ff }))
-      eye.position.set(sx * 0.12, 0.05, 0.21)
-      head.add(ear, eye)
-    }
-    g.add(body, head)
-    for (const [x, z] of [[-0.2, 0.45], [0.2, 0.45], [-0.2, -0.45], [0.2, -0.45]]) {
-      const leg = new THREE.Group()
-      leg.position.set(x, 0.6, z)
-      const l = part(new THREE.CylinderGeometry(0.07, 0.06, 0.6, 6), fur)
-      l.position.y = -0.3
-      leg.add(l)
-      g.add(leg)
-      legs.push(leg)
-    }
-    const tail = part(new THREE.ConeGeometry(0.1, 0.5, 6), fur)
-    tail.position.set(0, 0.85, -0.7)
-    tail.rotation.x = -2.2
-    g.add(tail)
-    if (boss) {
-      // 철갑 판
-      for (let i = 0; i < 4; i++) {
-        const plate = part(new THREE.BoxGeometry(0.75, 0.12, 0.38), 0x8c939e, 0.04)
-        plate.position.set(0, 1.08 - Math.abs(i - 1.5) * 0.04, 0.35 - i * 0.28)
-        plate.rotation.x = 0.15
-        g.add(plate)
-      }
-      for (const sx of [-1, 1]) {
-        const horn = part(new THREE.ConeGeometry(0.06, 0.4, 6), 0xe0d6c0)
-        horn.position.set(sx * 0.15, 0.25, 0.05)
-        horn.rotation.set(-0.8, 0, -sx * 0.4)
-        head.add(horn)
-      }
-      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), new THREE.MeshToonMaterial({ color: 0xc07aff, emissive: 0x7a2fd0 }))
-      crystal.position.set(0, 1.35, -0.1)
-      crystal.scale.y = 1.8
-      g.add(crystal)
-    }
-  } else {
-    // 변이체: 결정이 돋아난 덩어리
-    const body = part(new THREE.IcosahedronGeometry(0.6, 1), 0x5b3d7a)
-    body.position.y = 1.1
-    body.scale.set(1, 1.2, 0.9)
-    g.add(body)
-    for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), new THREE.MeshToonMaterial({ color: 0xd08aff, emissive: 0x8a3fe0 }))
-      const a = (i / 6) * Math.PI * 2
-      sp.position.set(Math.cos(a) * 0.45, 1.5 + (i % 2) * 0.15, Math.sin(a) * 0.35 - 0.1)
-      sp.scale.y = 2.2
-      sp.rotation.z = Math.cos(a) * 0.6
-      g.add(sp)
-    }
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0xfff0a0 }))
-    eye.position.set(0, 1.3, 0.52)
-    g.add(eye)
-    for (const sx of [-1, 1]) {
-      const arm = new THREE.Group()
-      arm.position.set(sx * 0.55, 1.3, 0.1)
-      const a = part(new THREE.CapsuleGeometry(0.1, 0.6, 4, 6), 0x4a2f66)
-      a.position.y = -0.35
-      const claw = part(new THREE.ConeGeometry(0.12, 0.35, 5), 0xe0c0ff)
-      claw.position.y = -0.8
-      claw.rotation.x = Math.PI
-      arm.add(a, claw)
-      g.add(arm)
-      legs.push(arm)
-    }
-    for (const sx of [-1, 1]) {
-      const leg = new THREE.Group()
-      leg.position.set(sx * 0.25, 0.6, 0)
-      const l = part(new THREE.CylinderGeometry(0.12, 0.09, 0.6, 6), 0x3e2856)
-      l.position.y = -0.3
-      leg.add(l)
-      g.add(leg)
-      legs.push(leg)
+  const k = spec.height / Math.max(0.01, h)
+  model.scale.multiplyScalar(k)
+  model.position.y = -box.min.y * k
+  g.add(model)
+  // 차원문 기운을 받은 적은 몸에 보랏빛 결정이 돋아요
+  if (kind !== 'wolf') {
+    const crystal = new THREE.MeshStandardMaterial({ color: 0xc58cff, emissive: 0x7a2fd0, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 })
+    const n = kind === 'boss' ? 7 : 4
+    for (let i = 0; i < n; i++) {
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(kind === 'boss' ? 0.22 : 0.1, 0), crystal)
+      const a = (i / n) * Math.PI - Math.PI / 2
+      if (kind === 'boss') c.position.set(Math.sin(a) * 0.35, spec.height * 0.92 + Math.cos(a) * 0.12, -0.9 + i * 0.28)
+      else c.position.set(Math.sin(a) * 0.32, spec.height * 0.78 + Math.cos(i) * 0.08, -0.18)
+      c.scale.y = 2.4
+      c.rotation.set((Math.random() - 0.5) * 0.6, 0, Math.sin(a) * 0.5)
+      c.castShadow = true
+      g.add(c)
     }
   }
-  return { g, legs }
+  const mixer = new THREE.AnimationMixer(model)
+  const actions = new Map<EAnim, THREE.AnimationAction>()
+  for (const [key, name] of Object.entries(spec.clips)) {
+    const clip = gltf.animations.find((c) => c.name === name)
+    if (clip) actions.set(key as EAnim, mixer.clipAction(clip))
+  }
+  return { g, mats, mixer, actions }
 }
 
 const telegraphMat = () => new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })
@@ -131,7 +99,9 @@ export class Enemy {
   def: EnemyDef
   root = new THREE.Group()
   private model: THREE.Group
-  private legs: THREE.Object3D[]
+  private mixer: THREE.AnimationMixer
+  private actions: Map<EAnim, THREE.AnimationAction>
+  private cur: EAnim | null = null
   hp: number
   maxHp: number
   pos: THREE.Vector3
@@ -151,7 +121,7 @@ export class Enemy {
   phase2 = false
   private chargeDir = new THREE.Vector3()
   private chargeHit = false
-  private mats: THREE.MeshToonMaterial[] = []
+  private mats: THREE.MeshStandardMaterial[] = []
   knock = new THREE.Vector3()
   id: number
   static nextId = 1
@@ -162,12 +132,14 @@ export class Enemy {
     this.maxHp = this.hp = Math.round(this.def.hp * (1 + (level - 1) * 0.15))
     this.pos = pos.clone()
     this.home = pos.clone()
-    const { g, legs } = buildModel(kind)
+    const { g, mats, mixer, actions } = buildModel(kind)
     this.model = g
-    this.legs = legs
-    g.scale.setScalar(this.def.scale)
+    this.mats = mats
+    this.mixer = mixer
+    this.actions = actions
     this.root.add(g)
-    g.traverse((o) => { const m = (o as THREE.Mesh).material; if (m instanceof THREE.MeshToonMaterial && m.emissive.getHex() === 0) this.mats.push(m) })
+    this.anim('idle')
+    mixer.update(Math.random() * 2)
     // 머리 위 체력바
     this.bar = new THREE.Group()
     const bg = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.12), new THREE.MeshBasicMaterial({ color: 0x111111, transparent: true, opacity: 0.7, depthTest: false }))
@@ -175,12 +147,28 @@ export class Enemy {
     this.barFill.position.z = 0.001
     bg.renderOrder = this.barFill.renderOrder = 10
     this.bar.add(bg, this.barFill)
-    this.bar.position.y = 1.9 * this.def.scale
+    this.bar.position.y = MODEL[kind].height + 0.35
     this.bar.visible = false
     if (kind !== 'boss') this.root.add(this.bar)
     this.root.position.copy(this.pos)
     host.world.group.parent?.add(this.root)
     this.wanderTarget.copy(this.home)
+  }
+
+  // 동작 바꾸기 (한 번만 하는 동작은 마지막 자세에서 멈춰요)
+  private anim(a: EAnim, dur = 0) {
+    const act = this.actions.get(a)
+    if (!act) return
+    const once = a === 'attack' || a === 'heavy' || a === 'dead' || a === 'hit'
+    if (this.cur === a && !once) return
+    const prev = this.cur ? this.actions.get(this.cur) : null
+    act.reset()
+    act.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity)
+    act.clampWhenFinished = once
+    act.timeScale = dur > 0 ? act.getClip().duration / dur : 1
+    act.play()
+    if (prev && prev !== act) act.crossFadeFrom(prev, a === 'dead' ? 0.1 : 0.2, false)
+    this.cur = a
   }
 
   get radius() { return 0.6 * this.def.scale }
@@ -211,7 +199,8 @@ export class Enemy {
     this.dead = true
     this.state = 'dead'
     this.clearAttack()
-    this.removeT = 1.2
+    this.removeT = 2.8
+    this.anim('dead')
     this.bar.visible = false
     this.host.fx.burst(this.pos.clone().setY(this.pos.y + 1), this.def.kind === 'wolf' ? 0xd9a0ff : 0xc07aff, 1.6 * this.def.scale)
     this.host.onKill(this)
@@ -240,6 +229,8 @@ export class Enemy {
     }
     this.attack = { name, windup, shapes, dmg, decals, t: 0 }
     this.state = 'windup'
+    // 내려치기나 돌 던지기는 큰 동작, 나머지는 기본 공격 동작
+    this.anim(/slam|rock|stomp|heavy|smash/.test(name) ? 'heavy' : 'attack', windup + 0.35)
   }
 
   private inShape(s: Shape, p: THREE.Vector3) {
@@ -313,12 +304,13 @@ export class Enemy {
     if (this.flash > 0) {
       this.flash -= dt
       const on = this.flash > 0 ? 1 : 0
-      for (const m of this.mats) m.emissive.setRGB(on, on * 0.9, on * 0.9)
+      for (const m of this.mats) m.emissive.setRGB(on * 0.8, on * 0.7, on * 0.7)
     }
+    this.mixer.update(dt)
     if (this.dead) {
       this.removeT -= dt
-      this.model.scale.setScalar(this.def.scale * Math.max(0.01, this.removeT / 1.2))
-      this.model.rotation.z = (1 - this.removeT / 1.2) * 1.2
+      // 쓰러진 뒤 땅속으로 천천히 가라앉아요
+      if (this.removeT < 1) this.model.position.y = -(1 - this.removeT) * MODEL[this.def.kind].height * 0.6
       return
     }
     const host = this.host
@@ -371,7 +363,7 @@ export class Enemy {
         a.t += dt
         const k = Math.min(1, a.t / a.windup)
         for (const d of a.decals) (d.material as THREE.MeshBasicMaterial).opacity = 0.15 + k * 0.35
-        this.model.position.z = -k * 0.3
+        this.model.position.z = -k * 0.12
         if (k >= 1) { this.model.position.z = 0; this.resolveAttack() }
         break
       }
@@ -408,9 +400,15 @@ export class Enemy {
     let diff = this.yaw - cur
     diff = Math.atan2(Math.sin(diff), Math.cos(diff))
     this.root.rotation.y = cur + diff * Math.min(1, dt * 10)
-    // 다리 움직임
-    const sw = moveSpeed > 0 ? Math.sin(t * (6 + moveSpeed)) * 0.6 : 0
-    this.legs.forEach((l, i) => (l.rotation.x = (i % 2 === 0 ? sw : -sw)))
+    // 동작 고르기
+    if (this.state === 'charge') this.anim('run')
+    else if (this.state === 'roar') this.anim('roar')
+    else if (this.state === 'idle' || this.state === 'chase') {
+      if (moveSpeed > this.def.speed * 0.5) this.anim('run')
+      else if (moveSpeed > 0) this.anim('walk')
+      else this.anim('idle')
+    } else if (this.state === 'recover' && this.cur !== 'attack' && this.cur !== 'heavy') this.anim('idle')
+    void t
     if (this.bar.visible) {
       this.bar.lookAt(camera.position)
       const k = Math.max(0, this.hp / this.maxHp)

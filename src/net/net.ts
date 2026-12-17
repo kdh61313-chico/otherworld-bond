@@ -4,6 +4,7 @@ import type { JobId, RaceId } from '../data'
 import type { Look } from '../save'
 import { Avatar, type Anim } from '../char/avatar'
 import { JOBS } from '../data'
+import { Voice } from './voice'
 
 // 다른 플레이어에게 보내는 내 상태
 export interface PeerState {
@@ -55,11 +56,13 @@ export class Net {
   private lastSent = 0
   myVrm: ArrayBuffer | null = null
   myName = ''
+  voice: Voice
 
   constructor(private scene: THREE.Scene, private camera: THREE.Camera, private on: Listener) {
     this.layer = document.createElement('div')
     this.layer.className = 'name-layer'
     document.body.appendChild(this.layer)
+    this.voice = new Voice((m) => this.on.system(m))
   }
 
   connect() {
@@ -76,12 +79,16 @@ export class Net {
       this.sendParty = (d, target) => void party.send(d, { target })
       this.sendVrm = (buf, target) => void vrm.send(buf, { target })
 
+      this.voice.attach(room)
+      room.onPeerStream((stream, { peerId }) => this.voice.addPeer(peerId, stream))
       room.onPeerJoin(({ peerId }) => {
         this.ensure(peerId)
+        this.voice.peerJoined(peerId)
         if (this.myVrm && this.myVrm.byteLength < 12 * 1024 * 1024) this.sendVrm?.(this.myVrm, peerId)
         this.on.peersChanged()
       })
       room.onPeerLeave(({ peerId }) => {
+        this.voice.removePeer(peerId)
         const r = this.remotes.get(peerId)
         if (r) {
           if (r.state) this.on.system(`${r.state.n} 님이 떠났어요`)
@@ -142,6 +149,7 @@ export class Net {
   }
 
   disconnect() {
+    this.voice.dispose()
     void this.room?.leave()
     this.room = null
     this.connected = false
@@ -202,7 +210,11 @@ export class Net {
     return best
   }
 
-  update(dt: number) {
+  update(dt: number, listener?: THREE.Vector3) {
+    if (listener) this.voice.update(dt, listener, this.camera, (id) => {
+      const r = this.remotes.get(id)
+      return r?.avatar ? { pos: r.avatar.root.position, party: this.party.has(id) } : null
+    })
     const v = new THREE.Vector3()
     for (const r of this.remotes.values()) {
       if (!r.avatar || !r.state) { r.label.style.display = 'none'; continue }
@@ -212,8 +224,11 @@ export class Net {
       else root.position.lerp(r.target, Math.min(1, dt * 10))
       const diff = Math.atan2(Math.sin(r.state.y - root.rotation.y), Math.cos(r.state.y - root.rotation.y))
       root.rotation.y += diff * Math.min(1, dt * 10)
-      r.avatar.play(r.state.a)
-      r.avatar.update(dt, before.distanceTo(root.position) / Math.max(dt, 1e-3))
+      const sp = before.distanceTo(root.position) / Math.max(dt, 1e-3)
+      r.avatar.play(r.state.a as Anim)
+      if (r.state.a === 'run') r.avatar.setLoopSpeed(Math.max(0.6, sp / 4.2))
+      else if (r.state.a === 'sprint') r.avatar.setLoopSpeed(sp / 7)
+      r.avatar.update(dt)
       v.copy(root.position).setY(root.position.y + r.avatar.height + 0.35).project(this.camera)
       const near = root.position.distanceTo(this.camera.position) < 60
       if (v.z < 1 && near) {
@@ -221,6 +236,7 @@ export class Net {
         r.label.style.transform = `translate(${(v.x * 0.5 + 0.5) * innerWidth}px, ${(-v.y * 0.5 + 0.5) * innerHeight}px) translate(-50%, -100%)`
         r.label.textContent = `${this.party.has(r.peerId) ? '★ ' : ''}${r.state.n}  Lv.${r.state.lv}`
         r.label.classList.toggle('party', this.party.has(r.peerId))
+        r.label.classList.toggle('talk', this.voice.isTalking(r.peerId))
       } else r.label.style.display = 'none'
     }
   }

@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 // 애니메이션 풍 툰 셰이딩에 쓰는 3단계 명암 텍스처
 let gradient: THREE.DataTexture | null = null
@@ -67,6 +68,12 @@ export class Renderer {
     c.left = -50; c.right = 50; c.top = 50; c.bottom = -50; c.near = 1; c.far = 220
     this.sun.shadow.bias = -0.0005
     this.scene.add(this.sun, this.sun.target)
+
+    // 은은한 주변 반사광 (금속과 돌 질감이 살아나요)
+    const pmrem = new THREE.PMREMGenerator(this.renderer)
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
+    this.scene.environmentIntensity = 0.35
+    pmrem.dispose()
 
     this.sky = this.makeSky()
     this.scene.add(this.sky)

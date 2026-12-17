@@ -81,6 +81,7 @@ jobs:
           npx cap add android
           # 가로 화면 고정, 아이콘 교체
           sed -i -E 's/<activity(\s|$)/<activity android:screenOrientation="sensorLandscape"\1/' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
           cp -r src-tauri/icons/android/* android/app/src/main/res/
           npx cap sync android
       - name: APK 빌드

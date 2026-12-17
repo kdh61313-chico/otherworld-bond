@@ -154,9 +154,9 @@ export class Player {
       this.hp = 0
       this.dead = true
       this.deadT = 3.5
-      this.avatar.play('dead')
+      this.avatar.play('dead', true)
       this.host.onDeath()
-    } else if (this.lockT <= 0 && this.dodgeT <= 0) this.avatar.play('hit', true)
+    } else if (this.lockT <= 0 && this.dodgeT <= 0) this.act('hit', 0.45)
   }
 
   respawn(at: THREE.Vector3) {
@@ -196,6 +196,15 @@ export class Player {
 
   private later(t: number, fn: () => void) { this.delayed.push({ t, fn }) }
 
+  // 동작을 정해진 시간 안에 끝나도록 빠르기를 맞춰 재생하고, 그동안은 다른 동작으로 덮지 않는다
+  private animLock = 0
+  private act(a: Anim, fit?: number, hold?: number) {
+    const d = this.avatar.clipDuration(a)
+    const speed = fit ? Math.max(0.6, Math.min(3, d / fit)) : 1
+    this.avatar.play(a, true, speed)
+    this.animLock = hold ?? (d / speed) * 0.85
+  }
+
   private shoot(color: number, speed: number, mult: number, opts: Partial<Projectile> & { size?: number; range?: number } = {}) {
     const size = opts.size ?? 0.3
     const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 1), new THREE.MeshBasicMaterial({ color }))
@@ -214,7 +223,7 @@ export class Player {
     const w = this.weapon
     if (this.ranged) {
       this.faceTarget(w.range + 2)
-      this.avatar.play('cast', true)
+      this.act('cast', 0.55)
       this.shoot(w.kind === 'staff' ? 0xc89bff : 0xffd27a, 30, 1, { range: w.range, size: w.kind === 'staff' ? 0.3 : 0.2 })
       this.attackCd = w.speed
       this.lockT = 0.2
@@ -224,7 +233,7 @@ export class Player {
     this.combo = this.comboT > 0 ? (this.combo + 1) % 3 : 0
     this.comboT = 0.9
     const last = this.combo === 2
-    this.avatar.play('attack', true)
+    this.act(this.combo === 0 ? 'attack1' : this.combo === 1 ? 'attack2' : 'attack3', w.speed * (last ? 2.2 : 1.8))
     this.attackCd = w.speed * (last ? 1.3 : 1)
     this.lockT = 0.25
     this.pos.addScaledVector(this.forward(), 0.5)
@@ -253,18 +262,19 @@ export class Player {
     switch (s.id) {
       case 'charge':
         this.faceTarget(9)
-        this.avatar.play('attack', true)
+        this.act('dash', 0.55)
         this.dash = { dir: fwd(), t: 0.28, speed: 26, mult: 1.8, hit: new Set() }
         this.iframe = 0.3
         break
       case 'guard':
         this.guardT = 3
+        this.act('block', undefined, 0.8)
         fx.ring(this.pos, 0x8fc8ff, 2.5, 0.5)
         this.host.toast('방패 막기: 3초 동안 피해 감소')
         break
       case 'cleave':
         this.faceTarget(7)
-        this.avatar.play('attack', true)
+        this.act('uppercut', 0.7)
         this.lockT = 0.5
         this.later(0.3, () => {
           const c = this.pos.clone().addScaledVector(fwd(), 3)
@@ -275,7 +285,7 @@ export class Player {
         })
         break
       case 'roar':
-        this.avatar.play('cast', true)
+        this.act('slam', 0.8)
         this.lockT = 0.6
         this.buffT = 8
         fx.pillar(this.pos, 0xff7a4a, 9)
@@ -290,20 +300,20 @@ export class Player {
         const start = this.chest()
         this.dash = { dir: fwd(), t: 0.14, speed: 60, mult: 2.2, hit: new Set() }
         this.iframe = 0.25
-        this.avatar.play('attack', true)
+        this.act('dash', 0.4)
         this.later(0.15, () => fx.beam(start, this.chest(), 0xbfe8ff, 0.12))
         break
       }
       case 'wave':
         this.faceTarget(20)
-        this.avatar.play('attack', true)
+        this.act('attack3', 0.5)
         this.later(0.08, () => this.shoot(0x9fe0ff, 32, 1.6, { pierce: true, size: 0.45, range: 22 }))
         break
       case 'afterimage':
         this.iframe = 1.1
         this.lockT = 1
+        this.act('spin', 1.1)
         for (let k = 0; k < 5; k++) this.later(k * 0.2, () => {
-          this.avatar.play('attack', true)
           this.yaw += 1.3
           fx.slash(this.chest(), this.yaw, 0x9fd8ff, 4.5, Math.PI * 1.6, (k % 2) * 0.6)
           for (const e of this.enemiesInArc(4.5, Math.PI * 2)) this.dealDamage(e, 0.8, 0.3)
@@ -311,7 +321,7 @@ export class Player {
         break
       case 'swords': {
         const target = (this.faceTarget(16)?.pos ?? this.pos.clone().addScaledVector(fwd(), 8)).clone()
-        this.avatar.play('cast', true)
+        this.act('cast2', 0.9)
         this.lockT = 0.5
         fx.ring(target, 0x9fe0ff, 8, 1.6)
         for (let k = 0; k < 14; k++) this.later(0.2 + k * 0.09, () => {
@@ -329,7 +339,7 @@ export class Player {
         break
       }
       case 'fireball':
-        this.avatar.play('cast', true)
+        this.act('cast', 0.6)
         this.lockT = 0.25
         this.shoot(0xff7a2a, 26, 2, {
           size: 0.45, range: 24,
@@ -340,12 +350,12 @@ export class Player {
         })
         break
       case 'icespear':
-        this.avatar.play('cast', true)
+        this.act('cast', 0.6)
         this.lockT = 0.25
         this.shoot(0xaee8ff, 36, 1.8, { pierce: true, size: 0.3, range: 26, onHit: (e) => { e.slow = 3 } })
         break
       case 'chain': {
-        this.avatar.play('cast', true)
+        this.act('cast2', 0.7)
         this.lockT = 0.3
         let from = this.chest()
         let cur = this.faceTarget(18)
@@ -370,7 +380,7 @@ export class Player {
       case 'meteor': {
         const target = (this.faceTarget(22)?.pos ?? this.pos.clone().addScaledVector(fwd(), 10)).clone()
         target.y = this.host.world.groundAt(target.x, target.z)
-        this.avatar.play('cast', true)
+        this.act('cast2', 1)
         this.lockT = 0.6
         fx.ring(target, 0xff5a2a, 7.5, 1.1)
         const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(2, 0), new THREE.MeshBasicMaterial({ color: 0xff6a2a }))
@@ -403,6 +413,7 @@ export class Player {
     const heal = Math.round(this.maxHp * 0.4)
     this.hp = Math.min(this.maxHp, this.hp + heal)
     this.potionCd = 4
+    if (this.onGround && !this.dash) this.act('drink', 0.9)
     this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '+' + heal, 'heal')
     this.host.fx.ring(this.pos, 0x7aff9a, 2)
   }
@@ -433,7 +444,7 @@ export class Player {
 
     if (this.dead) {
       this.deadT -= dt
-      this.avatar.update(dt, 0)
+      this.avatar.update(dt)
       if (this.deadT <= 0) { this.deadT = Infinity; this.host.onRespawn() }
       this.updateProjectiles(dt)
       this.placeCamera(dt)
@@ -456,15 +467,16 @@ export class Player {
         this.dodgeT = 0.35
         this.dodgeCd = 0.65
         this.iframe = 0.32
-        this.avatar.play('dodge', true)
+        this.act('roll', 0.5)
         if (this.race.id === 'yokai') this.host.fx.burst(this.chest(), 0xff9ad0, 1, 0.5)
         this.host.hint('dodge', '회피하는 순간에는 공격을 받지 않아요')
       }
       if (input.consume('jump')) {
-        if (this.onGround) { this.vy = 9; this.onGround = false; this.doubleUsed = false }
+        if (this.onGround) { this.vy = 9; this.onGround = false; this.doubleUsed = false; this.act('jump', 0.35) }
         else if (!this.doubleUsed) {
           this.vy = 10
           this.doubleUsed = true
+          this.act('djump', 0.55)
           this.host.fx.ring(this.pos, 0xbfefff, 2, 0.35)
           this.host.hint('glide', '경공: 공중에서 점프를 한 번 더! 점프를 계속 누르고 있으면 활공해요')
         }
@@ -512,24 +524,28 @@ export class Player {
     if (this.pos.y <= ground) {
       this.pos.y = ground
       if (!this.onGround && this.vy < -14) this.host.fx.ring(this.pos, 0xffffff, 1.6, 0.3)
+      if (!this.onGround && this.vy < -6 && this.animLock <= 0) this.act('land', 0.35, 0.2)
       this.vy = 0
       this.onGround = true
       this.doubleUsed = false
     } else if (this.pos.y > ground + 0.3) this.onGround = false
 
     // 애니메이션
-    let anim: Anim = this.avatar.anim
-    const busy = (anim === 'attack' || anim === 'cast') && this.lockT > -0.05
-    if (this.dodgeT > 0) anim = 'dodge'
-    else if (anim === 'hit' || busy) { /* 유지 */ }
-    else if (this.gliding) anim = 'glide'
-    else if (!this.onGround) anim = 'jump'
-    else if (this.moveSpeed > 0.5) anim = 'run'
-    else anim = 'idle'
-    this.avatar.play(anim)
+    this.animLock -= dt
+    const moving = this.moveSpeed > 0.5
+    if (this.dodgeT > 0 || this.dash) { /* 구르기, 돌진 동작 유지 */ }
+    else if (this.animLock > 0 && !(moving && this.lockT <= 0 && this.avatar.anim !== 'hit')) { /* 동작 끝날 때까지 유지 */ }
+    else if (this.gliding) this.avatar.play('glide')
+    else if (!this.onGround) { if (this.animLock <= 0) this.avatar.play('fall') }
+    else if (moving) {
+      const sprint = this.moveSpeed > 6
+      this.avatar.play(sprint ? 'sprint' : 'run')
+      this.avatar.setLoopSpeed(sprint ? this.moveSpeed / 7 : Math.max(0.6, this.moveSpeed / 4.2))
+      this.animLock = 0
+    } else this.avatar.play(this.inCombatT > 0 ? 'combat' : 'idle')
     this.avatar.root.position.copy(this.pos)
     this.avatar.root.rotation.y = this.yaw
-    this.avatar.update(dt, this.moveSpeed)
+    this.avatar.update(dt)
 
     this.updateProjectiles(dt)
     this.placeCamera(dt)

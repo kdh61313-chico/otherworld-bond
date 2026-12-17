@@ -48,6 +48,8 @@ export class Hud {
       <div class="toast" data-k="toast"></div>
       <div class="hint panel hidden" data-k="hint"></div>
       <div class="invite panel hidden" data-k="invite"></div>
+      <div class="mic hidden" data-k="mic"><i></i><span data-k="mict">마이크</span></div>
+      <div class="zone-banner" data-k="zbanner"><div class="zn" data-k="zbn"></div><div class="zl"><span class="zs" data-k="zbs"></span></div></div>
       <div class="dead hidden" data-k="dead">쓰러졌어요… 잠시 뒤 교역 도시에서 깨어나요</div>
     </div>`)
     this.root.querySelectorAll<HTMLElement>('[data-k]').forEach((e) => (this.el[e.dataset.k!] = e))
@@ -195,6 +197,11 @@ export class Hud {
     no.onclick = () => e.classList.add('hidden')
   }
 
+  setMic(active: boolean, talking: boolean) {
+    this.el.mic.classList.toggle('hidden', !active)
+    this.el.mic.classList.toggle('on', talking)
+    this.el.mict.textContent = talking ? '말하는 중' : this.game.save.settings.voiceMode === 'ptt' ? 'V 키로 말하기' : '듣는 중'
+  }
   setDead(on: boolean) { this.el.dead.classList.toggle('hidden', !on) }
 
   setPrompt(text: string | null) {
@@ -217,6 +224,8 @@ export class Hud {
   }
 
   private partyT = 0
+  private lastZone = ''
+  private bannerT = 0
   update(dt: number) {
     const g = this.game
     const p = g.player
@@ -256,7 +265,7 @@ export class Hud {
       this.el.qt.textContent = q.title
       this.el.qg.textContent = q.goal + (q.kind === 'kill' && q.count ? ` (${g.save.questCount}/${q.count})` : '')
     } else {
-      this.el.qt.textContent = '체험판 완료'
+      this.el.qt.textContent = '1장 완료'
       this.el.qg.textContent = '자유롭게 돌아다녀 보세요'
     }
 
@@ -297,7 +306,17 @@ export class Hud {
     if (p.buffT > 0) buffs.push('불굴')
     this.el.buffs.innerHTML = buffs.map((b) => `<span>${b}</span>`).join('')
 
-    this.el.zone.textContent = g.zoneName()
+    const zi = g.zoneInfo()
+    this.el.zone.textContent = zi.name
+    if (zi.name !== this.lastZone) {
+      this.lastZone = zi.name
+      this.el.zbn.textContent = zi.name
+      this.el.zbs.textContent = zi.sub
+      const b = this.el.zbanner
+      b.classList.remove('on'); void b.offsetWidth; b.classList.add('on')
+      this.bannerT = 3.6
+    }
+    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) this.el.zbanner.classList.remove('on') }
     this.drawMinimap()
 
     if (this.toastT > 0) { this.toastT -= dt; if (this.toastT <= 0) this.el.toast.style.opacity = '0' }

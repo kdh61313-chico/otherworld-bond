@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "이계연 체험판",
+        "title": "이계연",
         "width": 1280,
         "height": 720,
         "minWidth": 960,
@@ -28,7 +28,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
-    "shortDescription": "이계연(異界緣) 체험판",
+    "shortDescription": "이계연(異界緣)",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

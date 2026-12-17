@@ -5,7 +5,7 @@ import type { Renderer } from '../engine/renderer'
 import { Input } from '../engine/input'
 import { World, DUNGEON, CITY_SPAWN, DUNGEON_EXIT } from '../world/world'
 import { PLACES, CITY_R } from '../world/terrain'
-import { Avatar } from '../char/avatar'
+import { Avatar, type Anim } from '../char/avatar'
 import { Effects } from './fx'
 import { EnemyManager, type Enemy, type EnemyHost } from './enemy'
 import { Player, type PlayerHost } from './player'
@@ -73,7 +73,8 @@ export class Game implements EnemyHost, PlayerHost {
       this.net.myName = save.name
       this.net.myVrm = vrm
       this.net.connect()
-      this.hud.log('온라인에 연결했어요. 같은 체험판을 켠 사람이 근처에 보여요.', 'sys')
+      if (save.settings.voice) this.applySettings(false)
+      this.hud.log('온라인에 연결했어요. 같은 세계에 있는 사람이 근처에 보여요.', 'sys')
     } else this.hud.log('오프라인으로 플레이해요. 설정에서 온라인을 켤 수 있어요.', 'sys')
 
     this.hud.hint('move', this.touch
@@ -84,9 +85,10 @@ export class Game implements EnemyHost, PlayerHost {
 
   // ───── NPC ─────
   private buildNpcs() {
-    const mk = (id: string, name: string, look: Look, x: number, z: number, yaw: number, weapon?: Parameters<Avatar['setWeapon']>[0]) => {
+    const mk = (id: string, name: string, look: Look, x: number, z: number, yaw: number, weapon?: Parameters<Avatar['setWeapon']>[0], anim: Anim = 'idle') => {
       const avatar = new Avatar(look, 'human')
       if (weapon) avatar.setWeapon(weapon)
+      avatar.play(anim, true)
       const pos = new THREE.Vector3(x, this.world.groundAt(x, z), z)
       avatar.root.position.copy(pos)
       avatar.root.rotation.y = yaw
@@ -97,9 +99,9 @@ export class Game implements EnemyHost, PlayerHost {
       this.npcLayer.appendChild(label)
       this.npcs.push({ id, name, avatar, pos, label, yaw })
     }
-    mk('orban', '오르반', { model: 2, hair: '#9a9a9a', skin: '#e0b896', outfit: '#6b5038', height: 1.02 }, 4, 6, 0.9, { name: '낡은 검', kind: 'light', range: 2, speed: 1, power: 1 })
-    mk('leona', '레오나', { model: 1, hair: '#e8c37a', skin: '#f6dcc4', outfit: '#9fb3d6', height: 1 }, -30, 9, -1.4, { name: '기사검', kind: 'shield', range: 2, speed: 1, power: 1 })
-    mk('merchant', '상인', { model: 0, hair: '#5a3a20', skin: '#f2d2b6', outfit: '#c98a2e', height: 0.95 }, 9.5, -10, 2.4)
+    mk('orban', '오르반', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#9a9590', skin: '#f2d2bc', outfit: '#b8a890', height: 1.02 }, 4, 6, 0.9, undefined, 'fold')
+    mk('leona', '레오나', { model: 1, body: 'f', style: 'peasant', hairStyle: 1, hair: '#d9b46a', skin: '#ffe9dc', outfit: '#c8d8ff', height: 1 }, -30, 9, -1.4, { name: '기사검', kind: 'shield', range: 2, speed: 1, power: 1 }, 'look')
+    mk('merchant', '상인', { model: 2, body: 'm', style: 'peasant', hairStyle: 2, hair: '#5a3424', skin: '#f2d2bc', outfit: '#ffe7b0', height: 0.97 }, 9.5, -10, 2.4, undefined, 'counter')
   }
 
   private setupSpawns() {
@@ -193,7 +195,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (npc.id === 'orban') {
       if (q?.id === 'arrive') return this.talk(DIALOG.arrive, () => { this.advance(); this.hint('compass', '목표 방향은 나침반과 미니맵의 ◆ 표시예요. 자동 이동은 없으니 직접 찾아가 보세요') })
       if (q?.id === 'report') return this.talk(DIALOG.report, () => this.advance())
-      if (q?.id === 'end') return this.talk(DIALOG.end, () => { this.advance(); this.ended = true; this.toast('체험판 1장 완료!') })
+      if (q?.id === 'end') return this.talk(DIALOG.end, () => { this.advance(); this.ended = true; this.toast('1장 「첫 번째 문」 완료!') })
       return this.talk(DIALOG.orban_idle)
     }
     if (npc.id === 'leona') return this.talk(DIALOG.leona)
@@ -239,13 +241,16 @@ export class Game implements EnemyHost, PlayerHost {
     }, 700)
   }
 
-  zoneName() {
+  zoneInfo(): { name: string; sub: string } {
     const p = this.player.pos
-    if (this.world.inDungeon(p.x)) return '철갑 짐승의 굴'
-    if (Math.hypot(p.x, p.z) < CITY_R + 4) return '교역 도시'
-    if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 22) return '고대 유적'
-    return '서쪽 들판'
+    if (this.world.inDungeon(p.x)) return { name: '철갑 짐승의 굴', sub: '변이의 숨결이 고인 곳' }
+    if (Math.hypot(p.x, p.z) < CITY_R + 4) return { name: '교역 도시', sub: '두 나라의 길이 만나는 곳' }
+    if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 26) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
+    if (Math.hypot(p.x - PLACES.den.x, p.z - PLACES.den.y) < 26) return { name: '바위 굴 입구', sub: '짐승의 발자국이 끊긴 곳' }
+    if (Math.hypot(p.x + 100, p.z - 12) < 32 || Math.hypot(p.x + 124, p.z + 35) < 18) return { name: '늑대 언덕', sub: '서쪽 들판' }
+    return { name: '서쪽 들판', sub: '바람이 머무는 초원' }
   }
+  zoneName() { return this.zoneInfo().name }
 
   private setZoneLook() {
     const z = this.world.inDungeon(this.player.pos.x) ? 'dungeon' : 'field'
@@ -256,14 +261,16 @@ export class Game implements EnemyHost, PlayerHost {
     if (z === 'dungeon') {
       r.setSkyColors(0x0b0912, 0x1a1424, 0x0b0912, 0x1a1424)
       fog.near = 10; fog.far = 90
-      r.hemi.intensity = 0.7
-      r.sun.intensity = 1.2
+      r.hemi.intensity = 1.6
+      r.hemi.color.set(0xc8b0ff); r.hemi.groundColor.set(0x3a2a40)
+      r.sun.intensity = 1.6
       document.documentElement.style.setProperty('--accent', '#c79bff')
       document.documentElement.style.setProperty('--line', 'rgba(199,155,255,.45)')
     } else {
       r.setSkyColors(0x4b86d6, 0xa9d0f2, 0xf3e3c8, 0xbfd8ee)
       fog.near = 80; fog.far = 380
       r.hemi.intensity = 1.4
+      r.hemi.color.set(0xcfe6ff); r.hemi.groundColor.set(0x5b6b45)
       r.sun.intensity = 2.6
       document.documentElement.style.setProperty('--accent', '#e8c77a')
       document.documentElement.style.setProperty('--line', 'rgba(232,199,122,.45)')
@@ -353,6 +360,14 @@ export class Game implements EnemyHost, PlayerHost {
     this.input.sensitivity = s.sensitivity
     this.fx.calm = s.hitFx === 'calm'
     this.hud.applyHudSettings()
+    if (this.net) {
+      const vc = this.net.voice
+      vc.mode = s.voiceMode
+      vc.volume = s.voiceVol
+      if (s.voice && !vc.active) void vc.start().then((ok) => { if (!ok) { s.voice = false; writeSettings(s) } })
+      if (!s.voice && vc.active) { vc.stop(); this.hud.log('음성 채팅을 껐어요', 'sys') }
+      this.touch?.setTalk(s.voice && s.voiceMode === 'ptt' ? (on) => vc.setPtt(on) : null)
+    }
     writeSettings(s)
     this.persist()
     if (reload) location.reload()
@@ -388,7 +403,7 @@ export class Game implements EnemyHost, PlayerHost {
       const d = Math.hypot(dx, dz)
       if (d < min && d > 1e-4 && Math.abs(pp.y - e.pos.y) < 3) { pp.x = e.pos.x + (dx / d) * min; pp.z = e.pos.z + (dz / d) * min }
     }
-    this.world.update(dt, this.t)
+    this.world.update(dt, this.t, this.camera.position)
     this.fx.update(dt)
     // 큰 적 몸이 카메라를 가리면 카메라를 플레이어 쪽으로 당겨요
     const boss = this.enemies.boss()
@@ -417,7 +432,7 @@ export class Game implements EnemyHost, PlayerHost {
     // NPC
     const v = new THREE.Vector3()
     for (const n of this.npcs) {
-      n.avatar.update(rawDt, 0)
+      n.avatar.update(rawDt)
       v.copy(n.pos).setY(n.pos.y + n.avatar.height + 0.35).project(this.camera)
       const near = n.pos.distanceTo(this.player.pos) < 40
       n.label.style.display = v.z < 1 && near ? 'block' : 'none'
@@ -432,7 +447,8 @@ export class Game implements EnemyHost, PlayerHost {
         p: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], y: +p.yaw.toFixed(2), a: p.animName,
         hp: Math.round(p.hp), mhp: p.maxHp, lv: this.save.level, v: this.save.hasVrm
       }, performance.now())
-      this.net.update(rawDt)
+      this.net.update(rawDt, this.player.pos)
+      this.hud.setMic(this.net.voice.active, this.net.voice.talking)
     }
 
     this.hud.update(rawDt)

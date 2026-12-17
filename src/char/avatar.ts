@@ -1,428 +1,558 @@
+// 캐릭터 외형: 무료 에셋(몸, 옷, 머리) 조각을 한 뼈대에 묶고 실제 동작 데이터로 움직인다
 import * as THREE from 'three'
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm'
-import { toon, addOutline } from '../engine/renderer'
+import { getSync, clipSync, CHAR_PARTS } from '../engine/assets'
 import type { RaceId, WeaponDef } from '../data'
 import type { Look } from '../save'
 
-export type Anim = 'idle' | 'run' | 'jump' | 'glide' | 'attack' | 'cast' | 'dodge' | 'hit' | 'dead'
+export type Anim =
+  | 'idle' | 'combat' | 'walk' | 'run' | 'sprint' | 'jump' | 'djump' | 'fall' | 'glide' | 'land'
+  | 'attack1' | 'attack2' | 'attack3' | 'heavy' | 'dash' | 'block' | 'slam' | 'uppercut' | 'spin'
+  | 'cast' | 'cast2' | 'channel' | 'roll' | 'dodgeL' | 'dodgeR' | 'hit' | 'knock' | 'dead' | 'drink'
+  | 'talk' | 'fold' | 'counter' | 'look' | 'cheer' | 'yes' | 'no' | 'sit' | 'interact' | 'tpose'
 
-export const MODEL_PRESETS: { name: string; hair: string; skin: string; outfit: string; long: boolean }[] = [
-  { name: '모험가 A', hair: '#3b2a20', skin: '#f2d2b6', outfit: '#3d6db5', long: false },
-  { name: '모험가 B', hair: '#e8c37a', skin: '#f6dcc4', outfit: '#b5413d', long: true },
-  { name: '모험가 C', hair: '#2b2d3a', skin: '#c99a76', outfit: '#3f8f5a', long: false },
-  { name: '모험가 D', hair: '#d8d8e8', skin: '#efd3c0', outfit: '#6b4fa0', long: true }
-]
-export const HAIR_COLORS = ['#3b2a20', '#e8c37a', '#2b2d3a', '#d8d8e8', '#b0413e', '#5a7fd6', '#e58fb4', '#4fae7a']
-export const OUTFIT_COLORS = ['#3d6db5', '#b5413d', '#3f8f5a', '#6b4fa0', '#c98a2e', '#2f2f38', '#e8e2d6', '#2a9fa8']
-
-const c = (s: string) => new THREE.Color(s).getHex()
-
-function part(geo: THREE.BufferGeometry, color: number, outline = 0.06) {
-  const m = new THREE.Mesh(geo, toon(color))
-  m.castShadow = true
-  if (outline) addOutline(m, outline)
-  return m
+// 한 동작에 쓸 실제 클립 (무기 종류에 따라 바뀌는 것도 있다)
+const LOOP = new Set<Anim>(['idle', 'combat', 'walk', 'run', 'sprint', 'fall', 'glide', 'block', 'channel', 'talk', 'fold', 'counter', 'look', 'sit'])
+function clipFor(a: Anim, kind: WeaponDef['kind'] | null): string {
+  const heavy = kind === 'heavy'
+  const magic = kind === 'staff' || kind === 'book'
+  switch (a) {
+    case 'idle': return 'Idle_Loop'
+    case 'combat': return magic ? 'Spell_Simple_Idle_Loop' : kind === 'shield' ? 'Idle_Shield_Loop' : 'Sword_Idle'
+    case 'walk': return 'Walk_Loop'
+    case 'run': return 'Jog_Fwd_Loop'
+    case 'sprint': return 'Sprint_Loop'
+    case 'jump': return 'Jump_Start'
+    case 'djump': return 'DoubleJump'
+    case 'fall': return 'Jump_Loop'
+    case 'glide': return 'NinjaJump_Idle_Loop'
+    case 'land': return 'Jump_Land'
+    case 'attack1': return heavy ? 'Sword_Heavy_A' : kind === 'shield' ? 'Sword_Regular_A' : 'Sword_Light_A'
+    case 'attack2': return heavy ? 'Sword_Heavy_B' : kind === 'shield' ? 'Sword_Regular_B' : 'Sword_Light_B'
+    case 'attack3': return heavy ? 'Sword_Heavy_C' : kind === 'shield' ? 'Sword_Regular_C' : 'Sword_Light_C'
+    case 'heavy': return 'Sword_Attack'
+    case 'dash': return kind === 'shield' ? 'Shield_Dash' : 'Sword_Dash'
+    case 'block': return kind === 'shield' ? 'Idle_Shield_Loop' : 'Sword_Block'
+    case 'slam': return 'Sword_GroundPound'
+    case 'uppercut': return 'Sword_UpperCut'
+    case 'spin': return 'Sword_Light_Combo'
+    case 'cast': return 'Spell_Simple_Shoot'
+    case 'cast2': return 'Spell_Double_Shoot_Loop'
+    case 'channel': return 'Spell_Simple_Idle_Loop'
+    case 'roll': return 'Roll'
+    case 'dodgeL': return 'Dodge_Left'
+    case 'dodgeR': return 'Dodge_Right'
+    case 'hit': return 'Hit_Chest'
+    case 'knock': return 'Hit_Knockback'
+    case 'dead': return 'Death01'
+    case 'drink': return 'Drink'
+    case 'talk': return 'Idle_Talking_Loop'
+    case 'fold': return 'Idle_FoldArms_Loop'
+    case 'counter': return 'Counter_Idle_Loop'
+    case 'look': return 'Idle_LookAround_Loop'
+    case 'cheer': return 'Celebration'
+    case 'yes': return 'Yes'
+    case 'no': return 'Idle_No_Loop'
+    case 'sit': return 'Sitting_Idle_Loop'
+    case 'interact': return 'Interact'
+    case 'tpose': return 'A_TPose'
+  }
 }
 
-export function buildWeapon(w: WeaponDef, color = 0xd8dde6) {
-  const g = new THREE.Group()
-  if (w.kind === 'heavy') {
-    const blade = part(new THREE.BoxGeometry(0.22, 1.9, 0.07), color, 0.05)
-    blade.position.y = 1.2
-    const guard = part(new THREE.BoxGeometry(0.6, 0.1, 0.14), 0x8a6a2a, 0.05)
-    guard.position.y = 0.25
-    const grip = part(new THREE.CylinderGeometry(0.04, 0.04, 0.45, 6), 0x3a2a1a, 0)
-    g.add(blade, guard, grip)
-  } else if (w.kind === 'light' || w.kind === 'shield') {
-    const blade = part(new THREE.BoxGeometry(0.09, 1.25, 0.04), color, 0.06)
-    blade.position.y = 0.8
-    const guard = part(new THREE.BoxGeometry(0.32, 0.06, 0.08), 0xc8a24a, 0.05)
-    guard.position.y = 0.17
-    const grip = part(new THREE.CylinderGeometry(0.03, 0.03, 0.3, 6), 0x3a2a1a, 0)
-    g.add(blade, guard, grip)
-  } else if (w.kind === 'staff') {
-    const rod = part(new THREE.CylinderGeometry(0.04, 0.05, 2, 6), 0x6b4a2a, 0.05)
-    rod.position.y = 0.6
-    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.17, 1), new THREE.MeshToonMaterial({ color: 0xc89bff, emissive: 0x7a3fd0 }))
-    orb.position.y = 1.7
-    g.add(rod, orb)
-  } else {
-    const book = part(new THREE.BoxGeometry(0.45, 0.58, 0.12), 0x6a2f5a, 0.05)
-    book.position.set(0, 0.1, 0.15)
-    const rune = new THREE.Mesh(new THREE.PlaneGeometry(0.25, 0.25), new THREE.MeshBasicMaterial({ color: 0xffd27a }))
-    rune.position.set(0, 0.1, 0.215)
-    g.add(book, rune)
+export const MODEL_PRESETS: { name: string; body: 'm' | 'f'; outfit: 'peasant' | 'ranger'; hairStyle: number; hair: string; outfitColor: string }[] = [
+  { name: '떠돌이 검사', body: 'm', outfit: 'ranger', hairStyle: 2, hair: '#3b2a20', outfitColor: '#ffffff' },
+  { name: '숲의 사냥꾼', body: 'f', outfit: 'ranger', hairStyle: 0, hair: '#d9b46a', outfitColor: '#ffffff' },
+  { name: '마을 청년', body: 'm', outfit: 'peasant', hairStyle: 3, hair: '#2b2620', outfitColor: '#ffffff' },
+  { name: '길손 아가씨', body: 'f', outfit: 'peasant', hairStyle: 1, hair: '#5a3424', outfitColor: '#ffffff' },
+]
+export const HAIR_STYLES = ['긴 머리', '올림 머리', '가르마', '짧은 머리', '아주 짧은 머리', '없음']
+export const HAIR_COLORS = ['#2a221d', '#5a3424', '#9a6a3a', '#d9b46a', '#e8e2d6', '#7a7f8c', '#8a2a2a', '#3a4f8a']
+export const OUTFIT_COLORS = ['#ffffff', '#c8d8ff', '#ffd0c8', '#d0f0d0', '#e6d0ff', '#ffe7b0', '#9aa0aa', '#d8c0a0']
+export const SKIN_TONES = ['#ffffff', '#ffe9dc', '#f2d2bc', '#d9b08f', '#b5876a', '#8a6048']
+
+// 원본 VRM 뼈 이름 매핑 (에셋 뼈대 → VRM 휴머노이드)
+const VRM_MAP: Record<string, string> = {
+  pelvis: 'hips', spine_01: 'spine', spine_02: 'chest', spine_03: 'upperChest', neck_01: 'neck', Head: 'head',
+  clavicle_l: 'leftShoulder', upperarm_l: 'leftUpperArm', lowerarm_l: 'leftLowerArm', hand_l: 'leftHand',
+  clavicle_r: 'rightShoulder', upperarm_r: 'rightUpperArm', lowerarm_r: 'rightLowerArm', hand_r: 'rightHand',
+  thigh_l: 'leftUpperLeg', calf_l: 'leftLowerLeg', foot_l: 'leftFoot', ball_l: 'leftToes',
+  thigh_r: 'rightUpperLeg', calf_r: 'rightLowerLeg', foot_r: 'rightFoot', ball_r: 'rightToes',
+  thumb_01_l: 'leftThumbMetacarpal', thumb_02_l: 'leftThumbProximal', thumb_03_l: 'leftThumbDistal',
+  index_01_l: 'leftIndexProximal', index_02_l: 'leftIndexIntermediate', index_03_l: 'leftIndexDistal',
+  middle_01_l: 'leftMiddleProximal', middle_02_l: 'leftMiddleIntermediate', middle_03_l: 'leftMiddleDistal',
+  ring_01_l: 'leftRingProximal', ring_02_l: 'leftRingIntermediate', ring_03_l: 'leftRingDistal',
+  pinky_01_l: 'leftLittleProximal', pinky_02_l: 'leftLittleIntermediate', pinky_03_l: 'leftLittleDistal',
+  thumb_01_r: 'rightThumbMetacarpal', thumb_02_r: 'rightThumbProximal', thumb_03_r: 'rightThumbDistal',
+  index_01_r: 'rightIndexProximal', index_02_r: 'rightIndexIntermediate', index_03_r: 'rightIndexDistal',
+  middle_01_r: 'rightMiddleProximal', middle_02_r: 'rightMiddleIntermediate', middle_03_r: 'rightMiddleDistal',
+  ring_01_r: 'rightRingProximal', ring_02_r: 'rightRingIntermediate', ring_03_r: 'rightRingDistal',
+  pinky_01_r: 'rightLittleProximal', pinky_02_r: 'rightLittleIntermediate', pinky_03_r: 'rightLittleDistal',
+}
+
+// 무기 모양 (weapons.glb 안의 이름, 손잡이 기준 위치/회전)
+const WEAPON_MODELS: Record<WeaponDef['kind'], { right: string | null; rs: number; left?: string; ls?: number }> = {
+  heavy: { right: 'sword_2handed', rs: 0.6 },
+  light: { right: 'sword_1handed', rs: 0.55 },
+  shield: { right: 'sword_1handed', rs: 0.52, left: 'shield_round', ls: 0.68 },
+  staff: { right: 'staff', rs: 0.8 },
+  book: { right: 'wand', rs: 0.47, left: 'spellbook_open', ls: 0.42 },
+}
+// 손 받침 기준 무기 자세 (T자 자세의 모델 공간: +X 왼쪽, +Y 위, +Z 앞)
+export const GRIP = { rx: -Math.PI / 2, ry: 0, rz: 0, x: -0.08, y: -0.03, z: 0.0 }
+
+const tmpQ = new THREE.Quaternion()
+const tmpV = new THREE.Vector3()
+
+// T자 자세 기준의 뼈 방향을 한 번만 계산해 둔다 (무기, 종족 장식, VRM 변환에 씀)
+let tposeCache: Map<string, { q: THREE.Quaternion; p: THREE.Vector3 }> | null = null
+function tpose(): Map<string, { q: THREE.Quaternion; p: THREE.Vector3 }> {
+  if (tposeCache) return tposeCache
+  const rig = SkeletonUtils.clone(getSync('anims-1.glb').scene)
+  const clip = clipSync('A_TPose')
+  if (clip) {
+    const mx = new THREE.AnimationMixer(rig)
+    mx.clipAction(clip).play()
+    mx.update(0)
   }
+  rig.updateMatrixWorld(true)
+  tposeCache = new Map()
+  rig.traverse(n => {
+    tposeCache!.set(n.name, { q: n.getWorldQuaternion(new THREE.Quaternion()), p: n.getWorldPosition(new THREE.Vector3()) })
+  })
+  return tposeCache
+}
+
+// 뼈에 붙이되, T자 자세 기준으로 "모델 공간" 방향을 쓰게 하는 받침
+// (호출할 때 모델이 T자 자세이고 루트가 회전 없이 원점에 있어야 한다)
+function socket(bone: THREE.Object3D) {
+  const g = new THREE.Group()
+  bone.updateWorldMatrix(true, false)
+  g.quaternion.copy(bone.getWorldQuaternion(new THREE.Quaternion())).invert()
+  bone.add(g)
   return g
 }
 
-function buildShield() {
-  const s = part(new THREE.CylinderGeometry(0.42, 0.42, 0.08, 16), 0x6b7fa8, 0.05)
-  s.rotation.x = Math.PI / 2
-  const boss = part(new THREE.SphereGeometry(0.1, 8, 6), 0xd8c070, 0)
-  boss.position.z = 0.06
-  s.add(boss)
-  return s
+function stdMat(color: number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) {
+  return new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0, ...opts })
 }
 
-// 관절 구조: root > hips > (torso > head, armL, armR), legL, legR
 export class Avatar {
   root = new THREE.Group()
-  private body = new THREE.Group()
-  private hips = new THREE.Group()
-  private torso = new THREE.Group()
-  private head = new THREE.Group()
-  private armL = new THREE.Group()
-  private armR = new THREE.Group()
-  private foreL = new THREE.Group()
-  private foreR = new THREE.Group()
-  private legL = new THREE.Group()
-  private legR = new THREE.Group()
-  private tail: THREE.Group | null = null
-  private handR = new THREE.Group()
-  private handL = new THREE.Group()
-  private weapon: THREE.Group | null = null
-  private shield: THREE.Object3D | null = null
-  vrm: VRM | null = null
-  anim: Anim = 'idle'
-  private animT = 0
-  private phase = 0
-  height = 1.8
+  private model: THREE.Object3D | null = null
+  private bones = new Map<string, THREE.Bone>()
+  private mixer: THREE.AnimationMixer | null = null
+  private actions = new Map<string, THREE.AnimationAction>()
+  private current: THREE.AnimationAction | null = null
+  private weaponKind: WeaponDef['kind'] | null = null
+  private weaponR: THREE.Object3D | null = null
+  private weaponL: THREE.Object3D | null = null
+  handR: THREE.Object3D | null = null
+  private handL: THREE.Object3D | null = null
+  private tail: THREE.Object3D | null = null
   private flash = 0
-  private mats: THREE.MeshToonMaterial[] = []
+  private flashMats: THREE.MeshStandardMaterial[] = []
+  vrm: VRM | null = null
+  private vrmClips = new Map<string, THREE.AnimationClip>()
+  anim: Anim = 'idle'
+  height = 1.8
+  scale = 1
 
-  constructor(look: Look, race: RaceId) {
-    this.root.add(this.body)
-    this.buildProcedural(look, race)
+  constructor(public look: Look, public race: RaceId) {
+    this.build()
   }
 
-  private buildProcedural(look: Look, race: RaceId) {
+  private build() {
+    const look = this.look
     const preset = MODEL_PRESETS[look.model] ?? MODEL_PRESETS[0]
-    const skin = c(look.skin || preset.skin)
-    const hair = c(look.hair || preset.hair)
-    const outfit = c(look.outfit || preset.outfit)
-    const dark = new THREE.Color(outfit).multiplyScalar(0.55).getHex()
-    let scale = look.height || 1
-    if (race === 'dwarf') scale *= 0.82
-    if (race === 'dragon') scale *= 1.08
-
-    const b = this.body
-    b.scale.setScalar(scale)
-    this.height = 1.8 * scale
-    b.add(this.hips)
-    this.hips.position.y = 0.95
-
-    const pelvis = part(new THREE.CapsuleGeometry(0.2, 0.12, 4, 10), dark)
-    pelvis.rotation.z = Math.PI / 2
-    this.hips.add(pelvis)
-    this.hips.add(this.torso)
-    const chest = part(new THREE.CapsuleGeometry(0.23, 0.32, 4, 12), outfit)
-    chest.position.y = 0.3
-    chest.scale.set(1.05, 1, 0.75)
-    const belt = part(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 12), 0x5a3a20, 0)
-    belt.position.y = 0.06
-    this.torso.add(chest, belt)
-    if (race === 'machina') {
-      const core = new THREE.Mesh(new THREE.CircleGeometry(0.07, 12), new THREE.MeshBasicMaterial({ color: 0x5ff0ff }))
-      core.position.set(0, 0.36, 0.18)
-      this.torso.add(core)
-    }
-
-    // 머리
-    this.head.position.y = 0.72
-    this.torso.add(this.head)
-    const neck = part(new THREE.CylinderGeometry(0.07, 0.08, 0.14, 8), skin, 0)
-    neck.position.y = -0.1
-    const face = part(new THREE.SphereGeometry(0.23, 18, 14), skin)
-    face.position.y = 0.12
-    face.scale.set(0.95, 1.05, 0.98)
-    const hairCap = part(new THREE.SphereGeometry(0.255, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.62), hair)
-    hairCap.position.set(0, 0.15, -0.02)
-    const bangs = part(new THREE.BoxGeometry(0.4, 0.1, 0.1), hair, 0)
-    bangs.position.set(0, 0.26, 0.18)
-    bangs.rotation.x = 0.3
-    this.head.add(neck, face, hairCap, bangs)
-    if (preset.long) {
-      const back = part(new THREE.CapsuleGeometry(0.17, 0.38, 4, 8), hair)
-      back.position.set(0, -0.05, -0.15)
-      back.scale.z = 0.6
-      this.head.add(back)
-    }
-    for (const sx of [-1, 1]) {
-      const eye = new THREE.Mesh(new THREE.CapsuleGeometry(0.03, 0.05, 2, 6), new THREE.MeshBasicMaterial({ color: race === 'machina' ? 0x3fe0ff : 0x1c1c2a }))
-      eye.position.set(sx * 0.085, 0.13, 0.205)
-      this.head.add(eye)
-    }
-    // 종족 특징
-    if (race === 'elf') {
-      for (const sx of [-1, 1]) {
-        const ear = part(new THREE.ConeGeometry(0.045, 0.26, 6), skin, 0.05)
-        ear.position.set(sx * 0.24, 0.14, -0.02)
-        ear.rotation.z = -sx * 1.15
-        this.head.add(ear)
-      }
-    }
-    if (race === 'beast' || race === 'yokai') {
-      const earColor = race === 'yokai' ? 0xf0e6d6 : hair
-      for (const sx of [-1, 1]) {
-        const ear = part(new THREE.ConeGeometry(0.08, 0.2, 4), earColor)
-        ear.position.set(sx * 0.14, 0.38, -0.02)
-        ear.rotation.z = -sx * 0.25
-        this.head.add(ear)
-      }
-      this.tail = new THREE.Group()
-      const t = part(new THREE.CapsuleGeometry(race === 'yokai' ? 0.11 : 0.07, 0.55, 4, 8), earColor)
-      t.position.y = -0.35
-      this.tail.add(t)
-      if (race === 'yokai') {
-        const tip = part(new THREE.SphereGeometry(0.1, 8, 6), 0xffffff, 0)
-        tip.position.y = -0.7
-        this.tail.add(tip)
-      }
-      this.tail.position.set(0, 0.02, -0.2)
-      this.tail.rotation.x = 2.2
-      this.hips.add(this.tail)
-    }
-    if (race === 'dragon' || race === 'yokai') {
-      for (const sx of [-1, 1]) {
-        const horn = part(new THREE.ConeGeometry(0.045, race === 'dragon' ? 0.3 : 0.14, 6), race === 'dragon' ? 0x2a2a30 : 0xd94a4a, 0.05)
-        horn.position.set(sx * 0.12, 0.36, 0.06)
-        horn.rotation.set(-0.5, 0, -sx * 0.35)
-        this.head.add(horn)
-      }
-    }
-    if (race === 'dragon') {
-      this.tail = new THREE.Group()
-      const t = part(new THREE.ConeGeometry(0.14, 0.9, 8), 0x3f6b4a)
-      t.position.y = -0.45
-      t.rotation.x = Math.PI
-      this.tail.add(t)
-      this.tail.position.set(0, 0, -0.2)
-      this.tail.rotation.x = 2.0
-      this.hips.add(this.tail)
-    }
-    if (race === 'dwarf') {
-      const beard = part(new THREE.ConeGeometry(0.17, 0.32, 8), hair)
-      beard.position.set(0, -0.05, 0.13)
-      beard.rotation.x = Math.PI
-      this.head.add(beard)
-    }
-    if (race === 'machina') {
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.06, 0.05), new THREE.MeshBasicMaterial({ color: 0x5ff0ff }))
-      visor.position.set(0, 0.13, 0.215)
-      this.head.add(visor)
-    }
-
-    // 팔
-    const mkArm = (arm: THREE.Group, fore: THREE.Group, hand: THREE.Group, sx: number) => {
-      arm.position.set(sx * 0.3, 0.5, 0)
-      this.torso.add(arm)
-      const upper = part(new THREE.CapsuleGeometry(0.075, 0.24, 4, 8), outfit)
-      upper.position.y = -0.17
-      arm.add(upper)
-      fore.position.y = -0.36
-      arm.add(fore)
-      const lower = part(new THREE.CapsuleGeometry(0.065, 0.22, 4, 8), skin)
-      lower.position.y = -0.15
-      fore.add(lower)
-      hand.position.y = -0.32
-      fore.add(hand)
-    }
-    mkArm(this.armL, this.foreL, this.handL, -1)
-    mkArm(this.armR, this.foreR, this.handR, 1)
-    // 다리
-    for (const [leg, sx] of [[this.legL, -1], [this.legR, 1]] as [THREE.Group, number][]) {
-      leg.position.set(sx * 0.12, 0, 0)
-      this.hips.add(leg)
-      const thigh = part(new THREE.CapsuleGeometry(0.09, 0.32, 4, 8), dark)
-      thigh.position.y = -0.22
-      const shin = part(new THREE.CapsuleGeometry(0.08, 0.3, 4, 8), dark)
-      shin.position.y = -0.62
-      const boot = part(new THREE.BoxGeometry(0.15, 0.12, 0.27), 0x4a3020)
-      boot.position.set(0, -0.86, 0.05)
-      leg.add(thigh, shin, boot)
-    }
-    this.collectMats()
-  }
-
-  private collectMats() {
-    this.mats = []
-    this.root.traverse((o) => {
-      const m = (o as THREE.Mesh).material
-      if (m instanceof THREE.MeshToonMaterial) this.mats.push(m)
+    const body = look.body ?? preset.body
+    const outfit = look.style ?? preset.outfit
+    const hairStyle = look.hairStyle ?? preset.hairStyle
+    const base = SkeletonUtils.clone(getSync(CHAR_PARTS.heads[body]).scene)
+    base.traverse(n => {
+      if ((n as THREE.Bone).isBone) this.bones.set(n.name, n as THREE.Bone)
     })
-  }
+    const skinTint = new THREE.Color(look.skin && look.skin.startsWith('#') ? look.skin : '#ffffff')
+    const hairColor = new THREE.Color(look.hair || preset.hair)
+    const outfitTint = new THREE.Color(look.outfit && look.outfit.startsWith('#') ? look.outfit : '#ffffff')
 
-  // VRM 모델 불러오기 (원래 몸을 숨기고 교체)
-  async loadVrm(buf: ArrayBuffer) {
-    const loader = new GLTFLoader()
-    loader.register((p) => new VRMLoaderPlugin(p))
-    const gltf = await loader.parseAsync(buf, '')
-    const vrm = gltf.userData.vrm as VRM | undefined
-    if (!vrm) throw new Error('VRM 모델이 아니에요')
-    VRMUtils.removeUnnecessaryVertices(gltf.scene)
-    VRMUtils.combineSkeletons(gltf.scene)
-    VRMUtils.rotateVRM0(vrm)
-    vrm.scene.traverse((o) => { (o as THREE.Mesh).castShadow = true; o.frustumCulled = false })
-    this.body.visible = false
-    this.vrm = vrm
-    this.root.add(vrm.scene)
-    const box = new THREE.Box3().setFromObject(vrm.scene)
-    this.height = box.max.y - box.min.y
-    // 무기를 VRM 손에 옮겨 달아요
-    const hand = vrm.humanoid.getNormalizedBoneNode('rightHand')
-    if (hand && this.weapon) hand.add(this.weapon)
-    const handL = vrm.humanoid.getNormalizedBoneNode('leftHand')
-    if (handL && this.shield) handL.add(this.shield)
-  }
-
-  setWeapon(w: WeaponDef, color?: number) {
-    this.weapon?.removeFromParent()
-    this.shield?.removeFromParent()
-    this.shield = null
-    this.weapon = buildWeapon(w, color)
-    const hand = this.vrm?.humanoid.getNormalizedBoneNode('rightHand') ?? this.handR
-    if (this.vrm) { this.weapon.rotation.set(0, 0, -Math.PI / 2) } else { this.weapon.rotation.set(Math.PI / 2, 0, 0) }
-    hand.add(this.weapon)
-    if (w.kind === 'shield') {
-      this.shield = buildShield()
-      const hl = this.vrm?.humanoid.getNormalizedBoneNode('leftHand') ?? this.handL
-      this.shield.position.set(0, 0, 0.12)
-      hl.add(this.shield)
+    // 몸통: 목 위(머리)만 남기고 나머지는 옷이 덮는다
+    base.updateMatrixWorld(true)
+    base.traverse(n => {
+      const m = n as THREE.SkinnedMesh
+      if (!m.isSkinnedMesh) return
+      m.frustumCulled = false
+      m.castShadow = true
+      m.receiveShadow = true
+      const mat = (m.material as THREE.MeshStandardMaterial).clone()
+      m.material = mat
+      if (/Eyebrows/i.test(m.name)) mat.color.copy(hairColor)
+      else if (!/Eyes/i.test(m.name)) {
+        mat.color.copy(skinTint)
+        this.trimToHead(m)
+        this.flashMats.push(mat)
+      }
+    })
+    // 옷과 머리카락은 같은 뼈 이름으로 다시 묶는다
+    const attach = (path: string, tint: THREE.Color | null, isHair = false) => {
+      const part = SkeletonUtils.clone(getSync(path).scene)
+      part.traverse(n => {
+        const m = n as THREE.SkinnedMesh
+        if (!m.isSkinnedMesh) return
+        const bones = m.skeleton.bones.map(b => this.bones.get(b.name) ?? b)
+        m.bind(new THREE.Skeleton(bones, m.skeleton.boneInverses), m.bindMatrix)
+        m.frustumCulled = false
+        m.castShadow = true
+        m.receiveShadow = true
+        const mat = (m.material as THREE.MeshStandardMaterial).clone()
+        m.material = mat
+        if (isHair) mat.color.copy(hairColor)
+        else if (/Regular_(Male|Female)/.test(mat.name)) mat.color.copy(skinTint)
+        else if (tint) mat.color.copy(tint)
+        this.flashMats.push(mat)
+      })
+      base.add(part)
     }
-    if (w.kind === 'book') this.weapon.rotation.set(0, 0, 0)
+    attach(CHAR_PARTS.outfits[outfit][body], outfitTint)
+    const hoodHidesHair = outfit === 'ranger'
+    if (hairStyle < CHAR_PARTS.hair.length && !hoodHidesHair) attach(CHAR_PARTS.hair[hairStyle], null, true)
+    if ((this.race === 'dwarf' || look.beard) && body === 'm') attach(CHAR_PARTS.beard, null, true)
+
+    let scale = look.height || 1
+    if (this.race === 'dwarf') scale *= 0.84
+    if (this.race === 'dragon') scale *= 1.06
+    this.scale = scale
+    base.scale.setScalar(scale)
+    this.height = 1.78 * scale * (body === 'f' ? 0.95 : 1)
+    this.model = base
+    this.root.add(base)
+    this.mixer = new THREE.AnimationMixer(base)
+    // T자 자세로 잠깐 맞춘 뒤 받침을 단다
+    const tp = clipSync('A_TPose')
+    if (tp) { const a = this.mixer.clipAction(tp); a.play(); this.mixer.update(0); a.stop(); this.mixer.uncacheAction(tp) }
+    base.updateMatrixWorld(true)
+    this.handR = socket(this.bones.get('hand_r')!)
+    this.handL = socket(this.bones.get('hand_l')!)
+    this.raceFeatures(hairColor, skinTint)
+    this.play('idle', true)
   }
 
-  play(a: Anim, force = false) {
-    if (this.anim === a && !force) return
+  // 목 아래 삼각형을 지워서 옷 밖으로 몸이 비치지 않게 한다
+  private trimToHead(m: THREE.SkinnedMesh) {
+    const neck = this.bones.get('neck_01')
+    if (!neck) return
+    const neckIdx = m.skeleton.bones.indexOf(neck)
+    const neckBind = new THREE.Matrix4().copy(m.skeleton.boneInverses[neckIdx]).invert()
+    const neckY = new THREE.Vector3().setFromMatrixPosition(neckBind).y
+    const geo = m.geometry.clone()
+    m.geometry = geo
+    const pos = geo.attributes.position
+    const v = new THREE.Vector3()
+    const ys = new Float32Array(pos.count)
+    for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.bindMatrix); ys[i] = v.y }
+    const idx = geo.index
+    if (!idx) return
+    const keep: number[] = []
+    const cut = neckY - 0.02
+    for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i), b = idx.getX(i + 1), c = idx.getX(i + 2)
+      if (ys[a] > cut && ys[b] > cut && ys[c] > cut) keep.push(a, b, c)
+    }
+    geo.setIndex(keep)
+  }
+
+  private raceFeatures(hair: THREE.Color, skin: THREE.Color) {
+    const head = this.bones.get('Head')
+    const pelvis = this.bones.get('pelvis')
+    const chest = this.bones.get('spine_03')
+    if (!head || !pelvis) return
+    const hs = socket(head)
+    const hp = tpose().get('Head')!.p
+    // 머리 기준 위치 (T자 자세, 모델 공간에서 머리뼈 = 목 위 시작점)
+    const at = (o: THREE.Object3D, x: number, y: number, z: number) => { o.position.set(x, y, z); hs.add(o) }
+    const skinMat = stdMat(0xf0c8a8); skinMat.color.multiply(skin)
+    const hairMat = stdMat(hair.getHex(), { roughness: 0.8 })
+    void hp
+    if (this.race === 'elf') {
+      for (const sx of [-1, 1]) {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.13, 8), skinMat)
+        ear.scale.z = 0.45
+        ear.rotation.z = -sx * 1.25
+        ear.rotation.y = sx * 0.3
+        at(ear, sx * 0.085, 0.095, -0.01)
+      }
+    }
+    if (this.race === 'beast' || this.race === 'yokai') {
+      const furMat = this.race === 'yokai' ? stdMat(0xf2ece2, { roughness: 0.9 }) : hairMat
+      const innerMat = stdMat(0xd89a9a, { roughness: 0.9 })
+      for (const sx of [-1, 1]) {
+        const ear = new THREE.Group()
+        const outer = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 4), furMat)
+        outer.scale.z = 0.5
+        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 4), innerMat)
+        inner.scale.z = 0.3; inner.position.set(0, -0.01, 0.012)
+        ear.add(outer, inner)
+        ear.rotation.z = -sx * 0.3
+        at(ear, sx * 0.06, 0.2, -0.01)
+      }
+      const t = new THREE.Group()
+      const n = this.race === 'yokai' ? 3 : 1
+      for (let k = 0; k < n; k++) {
+        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(this.race === 'yokai' ? 0.06 : 0.04, 0.42, 6, 10), furMat)
+        seg.position.y = -0.25
+        const arm = new THREE.Group(); arm.add(seg)
+        arm.rotation.z = (k - (n - 1) / 2) * 0.45
+        t.add(arm)
+        if (this.race === 'yokai') {
+          const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), stdMat(0xffffff))
+          tip.position.y = -0.48; arm.add(tip)
+        }
+      }
+      const ps = socket(pelvis)
+      t.position.set(0, -0.02, -0.12)
+      t.rotation.x = 2.3
+      ps.add(t)
+      this.tail = t
+    }
+    if (this.race === 'dragon' || this.race === 'yokai') {
+      const hornMat = this.race === 'dragon' ? stdMat(0x2c2a2e, { roughness: 0.4, metalness: 0.2 }) : stdMat(0xc23a3a, { roughness: 0.5 })
+      for (const sx of [-1, 1]) {
+        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.02, this.race === 'dragon' ? 0.16 : 0.08, 8), hornMat)
+        horn.rotation.set(-0.6, 0, -sx * 0.35)
+        at(horn, sx * 0.05, 0.2, 0.01)
+      }
+    }
+    if (this.race === 'dragon') {
+      const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.6, 10), stdMat(0x3a5e48, { roughness: 0.5 }))
+      t.position.y = -0.3
+      t.rotation.x = Math.PI
+      const g = new THREE.Group(); g.add(t)
+      const ps = socket(pelvis)
+      g.position.set(0, -0.02, -0.12); g.rotation.x = 2.1
+      ps.add(g)
+      this.tail = g
+    }
+    if (this.race === 'machina') {
+      const glow = new THREE.MeshStandardMaterial({ color: 0x5ff0ff, emissive: 0x2fd0ff, emissiveIntensity: 2 })
+      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.03), glow)
+      at(visor, 0, 0.1, 0.09)
+      if (chest) {
+        const cs = socket(chest)
+        const core = new THREE.Mesh(new THREE.CircleGeometry(0.035, 16), glow)
+        core.position.set(0, 0.05, 0.14)
+        cs.add(core)
+      }
+    }
+  }
+
+  setWeapon(w: WeaponDef) {
+    this.weaponR?.removeFromParent()
+    this.weaponL?.removeFromParent()
+    this.weaponR = this.weaponL = null
+    this.weaponKind = w.kind
+    const def = WEAPON_MODELS[w.kind]
+    const wl = getSync('weapons.glb').scene
+    const find = (n: string) => wl.children.find(c => c.name === n)
+    const r = def.right ? find(def.right) : null
+    if (r) {
+      const o = r.clone(true)
+      o.traverse(n => { if ((n as THREE.Mesh).isMesh) (n as THREE.Mesh).castShadow = true })
+      // 손잡이를 쥔 모양: T자 자세에서 칼날이 앞(+Z)을 향하도록
+      const g = new THREE.Group()
+      g.add(o)
+      o.scale.setScalar(def.rs)
+      g.rotation.set(GRIP.rx, GRIP.ry, GRIP.rz)
+      g.position.set(GRIP.x, GRIP.y, GRIP.z)
+      this.weaponR = g
+      this.attachWeapon()
+    }
+    if (def.left) {
+      const l = find(def.left)
+      if (l) {
+        const o = l.clone(true)
+        const g = new THREE.Group(); g.add(o)
+        o.scale.setScalar(def.ls ?? 1)
+        if (def.left.startsWith('shield')) {
+          o.rotation.set(0, Math.PI / 2, 0)
+          g.position.set(0.02, 0, 0)
+        } else {
+          o.rotation.set(-Math.PI / 2, 0, 0)
+          g.position.set(0.08, -0.05, 0)
+        }
+        this.weaponL = g
+        this.attachWeapon()
+      }
+    }
+    this.play(this.anim, true)
+  }
+
+  private attachWeapon() {
+    if (this.vrm) {
+      const h = this.vrm.humanoid
+      const r = h.getNormalizedBoneNode('rightHand')
+      const l = h.getNormalizedBoneNode('leftHand')
+      if (this.weaponR && r) r.add(this.weaponR)
+      if (this.weaponL && l) l.add(this.weaponL)
+      return
+    }
+    if (this.weaponR && this.handR) this.handR.add(this.weaponR)
+    if (this.weaponL && this.handL) this.handL.add(this.weaponL)
+  }
+
+  // 동작 재생 (반복 동작이 아니면 한 번 하고 마지막 자세에 멈춤). 길이를 돌려준다.
+  play(a: Anim, force = false, speed = 1): number {
+    if (this.anim === a && !force && this.current) return this.current.getClip().duration
     this.anim = a
-    this.animT = 0
+    const name = clipFor(a, this.weaponKind)
+    const action = this.action(name)
+    if (!action) return 0.5
+    const loop = LOOP.has(a)
+    action.reset()
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity)
+    action.clampWhenFinished = !loop
+    action.timeScale = speed
+    action.enabled = true
+    action.setEffectiveWeight(1)
+    const fade = a === 'hit' || a.startsWith('attack') ? 0.08 : a === 'dead' ? 0.15 : 0.2
+    if (this.current && this.current !== action) action.crossFadeFrom(this.current, fade, false)
+    action.play()
+    this.current = action
+    return action.getClip().duration / speed
+  }
+
+  // 동작 원래 길이 (초)
+  clipDuration(a: Anim) {
+    const c = clipSync(clipFor(a, this.weaponKind))
+    return c ? c.duration : 0.6
+  }
+
+  // 이동 속도에 맞춰 반복 동작의 빠르기를 맞춘다
+  setLoopSpeed(s: number) { if (this.current && LOOP.has(this.anim)) this.current.timeScale = s }
+
+  private action(name: string): THREE.AnimationAction | null {
+    let a = this.actions.get(name)
+    if (a) return a
+    let clip: THREE.AnimationClip | undefined
+    if (this.vrm) clip = this.vrmClip(name)
+    else clip = clipSync(name)
+    if (!clip || !this.mixer) return null
+    a = this.mixer.clipAction(clip)
+    this.actions.set(name, a)
+    return a
   }
 
   hitFlash() { this.flash = 0.15 }
 
-  update(dt: number, speed: number) {
-    this.animT += dt
-    this.phase += dt * (4 + speed * 1.3)
+  update(dt: number) {
+    this.mixer?.update(dt)
     if (this.flash > 0) {
       this.flash -= dt
-      for (const m of this.mats) m.emissive.setRGB(this.flash > 0 ? 0.8 : 0, this.flash > 0 ? 0.2 : 0, this.flash > 0 ? 0.2 : 0)
+      const on = this.flash > 0
+      for (const m of this.flashMats) m.emissive.setRGB(on ? 0.6 : 0, on ? 0.1 : 0, on ? 0.1 : 0)
     }
-    if (this.vrm) return this.updateVrm(dt, speed)
-
-    const t = this.animT, p = this.phase
-    const run = this.anim === 'run' ? Math.min(1, speed / 6) : 0
-    // 기본 자세
-    let hipY = 0.95, torsoX = 0, armLX = 0, armRX = 0, armLZ = 0.12, armRZ = -0.12, foreL = -0.2, foreR = -0.2
-    let legLX = 0, legRX = 0, bodyRotX = 0, headX = 0, torsoY = 0
-    const breathe = Math.sin(p * 0.5) * 0.02
-    switch (this.anim) {
-      case 'idle':
-        hipY += breathe; armRX = -0.25; foreR = -0.6
-        break
-      case 'run': {
-        const s = Math.sin(p)
-        legLX = s * 0.9 * run; legRX = -s * 0.9 * run
-        armLX = -s * 0.7 * run; armRX = s * 0.5 * run - 0.3
-        foreL = -0.8; foreR = -0.9
-        hipY += Math.abs(Math.cos(p)) * 0.06 * run
-        torsoX = 0.18 * run
-        break
-      }
-      case 'jump':
-        legLX = -0.7; legRX = 0.4; armLZ = 0.9; armRZ = -0.9; foreL = foreR = -0.4
-        break
-      case 'glide':
-        armLZ = 1.4; armRZ = -1.4; torsoX = 0.5; legLX = 0.3; legRX = 0.5; foreL = foreR = 0
-        break
-      case 'attack': {
-        const k = Math.min(1, t / 0.28)
-        const swing = k < 0.35 ? -k / 0.35 : -1 + ((k - 0.35) / 0.65) * 2.6
-        armRX = -1.6 + swing * 1.1; armRZ = -0.4; foreR = -0.3
-        torsoY = (k < 0.35 ? 0.4 : 0.4 - (k - 0.35) * 1.6)
-        legLX = 0.4; legRX = -0.3; torsoX = 0.15
-        break
-      }
-      case 'cast': {
-        const k = Math.min(1, t / 0.3)
-        armRX = -1.4 - k * 0.2; foreR = -0.1; armLX = -1.1 * k; foreL = -0.3
-        torsoX = -0.05
-        break
-      }
-      case 'dodge':
-        bodyRotX = Math.min(1, t / 0.35) * Math.PI * 2
-        hipY = 0.6; legLX = -1.4; legRX = -1.4; armLX = -1; armRX = -1; foreL = foreR = -1.5
-        break
-      case 'hit':
-        torsoX = -0.35; headX = -0.2; armLZ = 0.5; armRZ = -0.5
-        if (t > 0.25) this.play('idle')
-        break
-      case 'dead':
-        bodyRotX = -Math.min(1, t / 0.5) * Math.PI / 2
-        hipY = 0.95 - Math.min(1, t / 0.5) * 0.75
-        break
-    }
-    const L = (o: THREE.Object3D, k: string, v: number) => {
-      const r = o.rotation as unknown as Record<string, number>
-      r[k] += (v - r[k]) * Math.min(1, dt * 18)
-    }
-    this.hips.position.y += (hipY - this.hips.position.y) * Math.min(1, dt * 15)
-    L(this.torso, 'x', torsoX); L(this.torso, 'y', torsoY)
-    L(this.head, 'x', headX)
-    L(this.armL, 'x', armLX); L(this.armR, 'x', armRX)
-    L(this.armL, 'z', armLZ); L(this.armR, 'z', armRZ)
-    L(this.foreL, 'x', foreL); L(this.foreR, 'x', foreR)
-    L(this.legL, 'x', legLX); L(this.legR, 'x', legRX)
-    this.body.rotation.x = this.anim === 'dodge' || this.anim === 'dead' ? bodyRotX : this.body.rotation.x * 0.8
-    if (this.anim === 'dodge') this.body.position.y = 0.35
-    else this.body.position.y *= 0.8
-    if (this.tail) this.tail.rotation.z = Math.sin(p * 0.6) * 0.3
+    if (this.tail) this.tail.rotation.z = Math.sin(performance.now() / 400) * 0.18
+    this.vrm?.update(dt)
   }
 
-  private updateVrm(dt: number, speed: number) {
+  // ---------- VRM ----------
+  async loadVrm(buf: ArrayBuffer) {
+    const loader = new GLTFLoader()
+    loader.register(p => new VRMLoaderPlugin(p))
+    const gltf = await loader.parseAsync(buf, '')
+    const vrm = gltf.userData.vrm as VRM
+    if (!vrm) throw new Error('VRM이 아니에요')
+    VRMUtils.removeUnnecessaryVertices(gltf.scene)
+    VRMUtils.combineSkeletons(gltf.scene)
+    VRMUtils.rotateVRM0(vrm)
+    vrm.scene.traverse(o => { o.frustumCulled = false; if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true })
+    if (this.model) this.root.remove(this.model)
+    this.model = vrm.scene
+    this.vrm = vrm
+    this.root.add(vrm.scene)
+    const box = new THREE.Box3().setFromObject(vrm.scene)
+    this.height = box.max.y - box.min.y
+    this.tail = null
+    this.mixer = new THREE.AnimationMixer(vrm.scene)
+    this.actions.clear()
+    this.current = null
+    this.attachWeapon()
+    this.play(this.anim, true)
+  }
+
+  // 에셋 동작을 VRM 뼈대에 맞게 바꾼다 (T자 자세 기준으로 세계 회전 차이를 옮김)
+  private vrmClip(name: string): THREE.AnimationClip | undefined {
     const vrm = this.vrm!
-    const h = vrm.humanoid
-    const t = this.animT, p = this.phase
-    const run = this.anim === 'run' ? Math.min(1, speed / 6) : 0
-    const set = (name: Parameters<typeof h.getNormalizedBoneNode>[0], x = 0, y = 0, z = 0) => {
-      const b = h.getNormalizedBoneNode(name)
-      if (b) b.rotation.set(x, y, z)
+    const cached = this.vrmClips.get(name)
+    if (cached) return cached
+    const src = clipSync(name)
+    if (!src) return undefined
+    const rig = SkeletonUtils.clone(getSync('anims-1.glb').scene)
+    const mx = new THREE.AnimationMixer(rig)
+    mx.clipAction(src).play()
+    const T = tpose()
+    const nodes = new Map<string, THREE.Object3D>()
+    rig.traverse(n => nodes.set(n.name, n))
+    const isV0 = vrm.meta?.metaVersion === '0'
+    const fps = 30
+    const frames = Math.max(2, Math.ceil(src.duration * fps) + 1)
+    const times = new Float32Array(frames)
+    const used = Object.entries(VRM_MAP).filter(([s, v]) => nodes.has(s) && vrm.humanoid.getNormalizedBoneNode(v as any))
+    const qv = new Map<string, Float32Array>(used.map(([, v]) => [v, new Float32Array(frames * 4)]))
+    const hipsPos = new Float32Array(frames * 3)
+    const vHips = vrm.humanoid.getNormalizedBoneNode('hips')!
+    const vHipsY = vHips.getWorldPosition(new THREE.Vector3()).y - vrm.scene.position.y
+    const sHipsY = T.get('pelvis')!.p.y
+    const ratio = vHipsY / Math.max(0.01, sHipsY)
+    const world = new Map<string, THREE.Quaternion>()
+    const parentOf = (v: string): string | null => {
+      let n = vrm.humanoid.getNormalizedBoneNode(v as any)?.parent
+      while (n) {
+        const hit = used.find(([, vv]) => vrm.humanoid.getNormalizedBoneNode(vv as any) === n)
+        if (hit) return hit[1]
+        n = n.parent
+      }
+      return null
     }
-    const s = Math.sin(p)
-    let armR = 1.25, armL = -1.25, armRx = 0, armLx = 0, legL = 0, legR = 0, spine = 0, spineY = 0, rootX = 0
-    if (this.anim === 'run') { legL = -s * 0.8 * run; legR = s * 0.8 * run; armRx = -s * 0.6 * run; armLx = s * 0.6 * run; spine = 0.12 * run }
-    if (this.anim === 'idle') { armR = 1.2 + Math.sin(p * 0.5) * 0.03; armL = -armR }
-    if (this.anim === 'jump') { legL = -0.6; legR = 0.3; armR = 0.6; armL = -0.6 }
-    if (this.anim === 'glide') { armR = 0.1; armL = -0.1; spine = 0.4 }
-    if (this.anim === 'attack') {
-      const k = Math.min(1, t / 0.28)
-      armR = 0.2; armRx = k < 0.35 ? -1.8 : -1.8 + (k - 0.35) * 3.5; spineY = 0.4 - k * 0.9
+    const parents = new Map(used.map(([, v]) => [v, parentOf(v)]))
+    for (let f = 0; f < frames; f++) {
+      const t = Math.min(src.duration, f / fps)
+      times[f] = t
+      mx.setTime(t)
+      rig.updateMatrixWorld(true)
+      world.clear()
+      for (const [s, v] of used) {
+        const n = nodes.get(s)!
+        const w = n.getWorldQuaternion(new THREE.Quaternion())
+        const rest = T.get(s)!.q
+        world.set(v, w.multiply(tmpQ.copy(rest).invert()))
+      }
+      for (const [, v] of used) {
+        const w = world.get(v)!
+        const p = parents.get(v)
+        const local = p ? tmpQ.copy(world.get(p)!).invert().multiply(w) : w.clone()
+        const arr = qv.get(v)!
+        if (isV0) { local.x = -local.x; local.z = -local.z }
+        arr.set([local.x, local.y, local.z, local.w], f * 4)
+      }
+      const pel = nodes.get('pelvis')!.getWorldPosition(tmpV)
+      const px = (pel.x - T.get('pelvis')!.p.x) * ratio, pz = (pel.z - T.get('pelvis')!.p.z) * ratio
+      hipsPos.set([isV0 ? -px : px, vHipsY + (pel.y - sHipsY) * ratio, isV0 ? -pz : pz], f * 3)
     }
-    if (this.anim === 'cast') { armR = 0.3; armRx = -1.3; armL = -0.4; armLx = -0.9 }
-    if (this.anim === 'dodge') rootX = Math.min(1, t / 0.35) * Math.PI * 2
-    if (this.anim === 'hit') { spine = -0.3; if (t > 0.25) this.play('idle') }
-    if (this.anim === 'dead') rootX = -Math.min(1, t / 0.5) * Math.PI / 2
-    set('rightUpperArm', armRx, 0, armR)
-    set('leftUpperArm', armLx, 0, armL)
-    set('rightLowerArm', 0, 0, this.anim === 'attack' ? 0 : 0.2)
-    set('leftLowerArm', 0, 0, -0.2)
-    set('leftUpperLeg', legL)
-    set('rightUpperLeg', legR)
-    set('leftLowerLeg', Math.max(0, -legL) * 0.8)
-    set('rightLowerLeg', Math.max(0, -legR) * 0.8)
-    set('spine', spine, spineY)
-    vrm.scene.rotation.x = rootX
-    vrm.scene.position.y = this.anim === 'dodge' ? 0.4 : this.anim === 'dead' ? -0.2 : 0
-    vrm.update(dt)
+    const tracks: THREE.KeyframeTrack[] = []
+    for (const [v, arr] of qv) {
+      const node = vrm.humanoid.getNormalizedBoneNode(v as any)!
+      tracks.push(new THREE.QuaternionKeyframeTrack(`${node.name}.quaternion`, times, arr))
+    }
+    tracks.push(new THREE.VectorKeyframeTrack(`${vHips.name}.position`, times, hipsPos))
+    const clip = new THREE.AnimationClip(name, src.duration, tracks)
+    this.vrmClips.set(name, clip)
+    return clip
   }
 
   dispose() {
+    this.mixer?.stopAllAction()
     this.root.removeFromParent()
-    this.root.traverse((o) => {
-      const m = o as THREE.Mesh
-      if (m.isMesh && !m.userData.outline) m.geometry?.dispose()
-    })
     if (this.vrm) VRMUtils.deepDispose(this.vrm.scene)
   }
 }

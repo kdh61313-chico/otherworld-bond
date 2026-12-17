@@ -72,6 +72,33 @@ export function heightAt(x: number, z: number): number {
   return h
 }
 
+// 땅에 잔무늬를 넣는 반복 텍스처 (풀밭의 얼룩과 흙 알갱이)
+function groundDetail() {
+  const n = 256
+  const cv = document.createElement('canvas')
+  cv.width = cv.height = n
+  const ctx = cv.getContext('2d')!
+  const img = ctx.createImageData(n, n)
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    // 이음새 없이 반복되도록 주기 노이즈를 섞어요
+    const fx = x / n, fy = y / n
+    const tile = (s: number) => {
+      const a = noise(fx * s, fy * s), b = noise((fx - 1) * s, fy * s), c = noise(fx * s, (fy - 1) * s), d = noise((fx - 1) * s, (fy - 1) * s)
+      return a * (1 - fx) * (1 - fy) + b * fx * (1 - fy) + c * (1 - fx) * fy + d * fx * fy
+    }
+    const v = 0.78 + tile(8) * 0.12 + tile(32) * 0.08 + hash(x, y) * 0.06
+    const i = (y * n + x) * 4
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = Math.min(255, v * 255)
+    img.data[i + 3] = 255
+  }
+  ctx.putImageData(img, 0, 0)
+  const t = new THREE.CanvasTexture(cv)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+
 export function buildTerrain(quality: 'low' | 'high') {
   const w = 300, d = 320
   const seg = quality === 'high' ? 220 : 140
@@ -92,12 +119,14 @@ export function buildTerrain(quality: 'low' | 'high') {
     if (h > 16) c.lerp(rock, Math.min(1, (h - 16) / 10))
     const pd = pathDist(x, z)
     if (pd < 3.2) c.lerp(dirt, 1 - pd / 3.2 * 0.6)
-    if (Math.hypot(x, z) < CITY_R) c.copy(stone).lerp(dirt, fbm(x * 0.3, z * 0.3) * 0.3)
-    colors.set([c.r, c.g, c.b], i * 3)
+    if (Math.hypot(x, z) < CITY_R + 2) c.copy(stone).lerp(dirt, fbm(x * 0.3, z * 0.3) * 0.3)
+    colors.set([Math.min(1, c.r * 1.12), Math.min(1, c.g * 1.12), Math.min(1, c.b * 1.12)], i * 3)
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  const uv = geo.attributes.uv as THREE.BufferAttribute
+  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 7, pos.getZ(i) / 7)
   geo.computeVertexNormals()
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true })
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundDetail() })
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
   return mesh

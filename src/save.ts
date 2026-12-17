@@ -2,10 +2,14 @@ import type { JobId, RaceId } from './data'
 
 export interface Look {
   model: number // 기본 모델 번호
-  hair: string
-  skin: string
-  outfit: string
+  hair: string // 머리 색
+  skin: string // 피부 색조
+  outfit: string // 옷 색조
   height: number
+  body?: 'm' | 'f'
+  style?: 'peasant' | 'ranger' // 옷 종류
+  hairStyle?: number
+  beard?: boolean
 }
 
 export interface SaveData {
@@ -32,6 +36,9 @@ export interface Settings {
   online: boolean
   hitFx: 'full' | 'calm'
   sensitivity: number
+  voice: boolean
+  voiceMode: 'ptt' | 'vad'
+  voiceVol: number
   hud: HudSettings
 }
 
@@ -52,6 +59,9 @@ export const defaultSettings = (): Settings => ({
   online: true,
   hitFx: 'full',
   sensitivity: 1,
+  voice: false,
+  voiceMode: 'ptt',
+  voiceVol: 1,
   hud: { compass: true, minimap: true, quest: true, chat: true, party: true }
 })
 

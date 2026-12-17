@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { Renderer } from './engine/renderer'
 import { World, CITY_SPAWN } from './world/world'
 import { Avatar } from './char/avatar'
+import { preload, clips, CORE_ASSETS } from './engine/assets'
+import { setCaptureRenderer } from './world/kit'
 import { JOBS, type JobId } from './data'
 import { loadSave, writeSave, loadSettings, writeSettings, storeVrm, loadVrm, type SaveData, type Look } from './save'
 import { titleScreen, createScreen, gachaScreen, settingsOnly } from './ui/screens'
@@ -11,11 +13,16 @@ import { Game } from './game/game'
 const app = document.getElementById('app')!
 const loading = document.createElement('div')
 loading.className = 'loading'
-loading.textContent = '불러오는 중'
+loading.innerHTML = '<div class="ld-logo">이계연</div><div class="ld-bar"><i></i></div><div class="ld-text">세계를 불러오는 중</div>'
 document.body.appendChild(loading)
+const ldBar = loading.querySelector('i') as HTMLElement
 
 const settings = loadSettings()
+await preload(CORE_ASSETS, (d, n) => { ldBar.style.transform = `scaleX(${d / n})` })
+await clips()
 const renderer = new Renderer(app, settings.quality)
+if (location.search.includes('debug')) (globalThis as unknown as { __r: Renderer }).__r = renderer
+setCaptureRenderer(renderer.renderer)
 const world = new World(settings.quality)
 renderer.scene.add(world.group)
 
@@ -31,15 +38,28 @@ function titleCamera(dt: number) {
   cam.position.set(Math.cos(t) * 70, 32, Math.sin(t) * 70)
   cam.lookAt(-20, 4, 0)
   renderer.followSun(new THREE.Vector3(0, 0, 0))
+  world.update(dt, t * 20, cam.position)
 }
 
+let previewYaw = 0.3
 const PREVIEW_POS = new THREE.Vector3(8, 0, 8)
 function createCamera() {
   const cam = renderer.camera
   const h = preview?.height ?? 1.8
-  cam.position.set(PREVIEW_POS.x + 1.3, h * 0.7, PREVIEW_POS.z + 4.2)
-  cam.lookAt(PREVIEW_POS.x + 0.9, h * 0.55, PREVIEW_POS.z)
+  const narrow = innerHeight < 520
+  cam.position.set(PREVIEW_POS.x + 0.5, h * 0.62, PREVIEW_POS.z + (narrow ? 3.4 : 4.2))
+  cam.lookAt(PREVIEW_POS.x, h * (narrow ? 0.52 : 0.55), PREVIEW_POS.z)
+  // 왼쪽 패널에 가리지 않게, 남은 오른쪽 공간 한가운데에 캐릭터가 오도록 화면을 밀어요
+  const side = document.querySelector('.create .side')
+  const right = side ? side.getBoundingClientRect().right : 0
+  const shift = Math.round(right / 2)
+  const turn = document.querySelector<HTMLElement>('.create .turn')
+  if (turn) turn.style.left = `${Math.round(right + (innerWidth - right) / 2)}px`
+  if (cam.view?.offsetX !== -shift || cam.view?.fullWidth !== innerWidth || cam.view?.fullHeight !== innerHeight) {
+    cam.setViewOffset(innerWidth, innerHeight, -shift, 0, innerWidth, innerHeight)
+  }
   renderer.followSun(PREVIEW_POS)
+  world.cull(cam.position)
 }
 
 function setPreview(job: JobId, look: Look, vrm: ArrayBuffer | null) {
@@ -47,8 +67,9 @@ function setPreview(job: JobId, look: Look, vrm: ArrayBuffer | null) {
   preview = new Avatar(look, 'human')
   preview.setWeapon(JOBS[job].weapons[0])
   preview.root.position.copy(PREVIEW_POS)
-  preview.root.rotation.y = 0.3
+  preview.root.rotation.y = previewYaw
   renderer.scene.add(preview.root)
+  preview.play('idle', true)
   if (vrm) {
     const p = preview
     p.loadVrm(vrm).catch(() => alert('VRM 파일을 읽지 못했어요. 다른 파일을 골라 주세요.'))
@@ -73,7 +94,7 @@ function showTitle() {
 
 function startCreate() {
   mode = 'create'
-  let chosen: { job: JobId; look: Look; vrm: ArrayBuffer | null } = { job: 'swordsman', look: { model: 0, hair: '', skin: '', outfit: '', height: 1 }, vrm: null }
+  let chosen: { job: JobId; look: Look; vrm: ArrayBuffer | null } = { job: 'swordsman', look: { model: -1, hair: '', skin: '', outfit: '', height: 1 }, vrm: null }
   createScreen(
     (job, look, vrm) => {
       const changed = job !== chosen.job || vrm !== chosen.vrm || JSON.stringify(look) !== JSON.stringify(chosen.look) || !preview
@@ -106,7 +127,8 @@ function startCreate() {
         intro(() => void startGame(save))
       })
     },
-    () => { preview?.dispose(); preview = null; showTitle() }
+    () => { preview?.dispose(); preview = null; showTitle() },
+    (d) => { previewYaw += d * 0.7 }
   )
 }
 
@@ -133,8 +155,9 @@ let last = performance.now()
 function frame(now: number) {
   const dt = Math.min(0.05, (now - last) / 1000)
   last = now
+  if (mode !== 'create' && renderer.camera.view?.enabled) renderer.camera.clearViewOffset()
   if (mode === 'game' && game) game.update(dt)
-  else if (mode === 'create') { preview?.update(dt, 0); createCamera() }
+  else if (mode === 'create') { if (preview) { preview.root.rotation.y += (previewYaw - preview.root.rotation.y) * Math.min(1, dt * 8); preview.update(dt) } createCamera() }
   else titleCamera(dt)
   renderer.render()
   requestAnimationFrame(frame)
@@ -142,7 +165,8 @@ function frame(now: number) {
 
 // 첫 화면을 그린 뒤 로딩 표시를 지워요
 renderer.render()
-loading.remove()
+loading.classList.add('done')
+setTimeout(() => loading.remove(), 700)
 showTitle()
 requestAnimationFrame(frame)
 addEventListener('beforeunload', () => game?.persist())

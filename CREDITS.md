@@ -1,0 +1,19 @@
+# 만든 이와 에셋 (Credits)
+
+이계연에 쓰인 외부 에셋은 모두 무료로 쓸 수 있는 라이선스예요.
+
+## 3D 모델과 동작 — CC0 (퍼블릭 도메인)
+- **Quaternius** (https://quaternius.com)
+  - Universal Base Characters, Modular Character Outfits
+  - Universal Animation Library 1 · 2
+  - Medieval Village MegaKit, Stylized Nature MegaKit
+  - 늑대, 오크, 황소 몬스터 모델
+- **KayKit — Kay Lousberg** (https://kaylousberg.com)
+  - Adventurers 무기 모델
+
+## 글씨체 — SIL Open Font License 1.1
+- 송명 (Song Myung)
+- 나눔명조 (Nanum Myeongjo)
+- 고운바탕 (Gowun Batang)
+
+에셋은 `scripts/pack-assets.mjs`로 압축해서 `public/assets/`에 넣어요.

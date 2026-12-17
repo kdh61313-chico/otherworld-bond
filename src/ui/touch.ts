@@ -49,6 +49,26 @@ export class TouchControls {
     void onMenu; void onChat
   }
 
+  private talkBtn: HTMLDivElement | null = null
+  /** 음성 채팅 '말하기' 버튼 (누르고 있는 동안 말해요) */
+  setTalk(cb: ((on: boolean) => void) | null) {
+    this.talkBtn?.remove()
+    this.talkBtn = null
+    if (!cb) return
+    const b = document.createElement('div')
+    b.className = 'tb talk-btn'
+    b.textContent = '말하기'
+    b.style.width = b.style.height = '58px'
+    b.style.right = '16px'
+    b.style.top = '42vh'
+    b.addEventListener('touchstart', (e) => { e.preventDefault(); b.classList.add('down'); cb(true) }, { passive: false })
+    const up = () => { b.classList.remove('down'); cb(false) }
+    b.addEventListener('touchend', up)
+    b.addEventListener('touchcancel', up)
+    this.root.appendChild(b)
+    this.talkBtn = b
+  }
+
   setUltReady(on: boolean) { this.btns.ult?.classList.toggle('down', on) }
 
   private stick() {
