@@ -1,3 +1,4 @@
+import { inkLandscape } from './inkscape'
 import { JOBS, JOB_ORDER, RACES, RARITY_COLOR, rollRace, type JobId, type RaceDef } from '../data'
 import { WEAPON_LOOKS } from '../char/weapons'
 import { MODEL_PRESETS, HAIR_COLORS, OUTFIT_COLORS, HAIR_STYLES, SKIN_TONES } from '../char/avatar'
@@ -71,10 +72,11 @@ export function titleScreen(hasSave: boolean, cb: { start(): void; cont(): void;
       <button class="tbtn" data-a="settings"><span>설정</span></button>
     </nav>
     <div class="press">시즌 1 · 서쪽 왕국과 동쪽 제국</div>
-    <div class="version">본편 0.3</div>
+    <div class="version">본편 0.4</div>
   </div>`)
   el.querySelectorAll<HTMLButtonElement>('[data-a]').forEach((b) => b.addEventListener('click', () => cb[b.dataset.a as 'start']()))
   document.body.appendChild(el)
+  inkLandscape(el)
   document.body.classList.add('title-mode')
   new MutationObserver((_, o) => { if (!el.isConnected) { document.body.classList.remove('title-mode'); o.disconnect() } }).observe(document.body, { childList: true })
   return el

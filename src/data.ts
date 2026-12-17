@@ -206,7 +206,7 @@ export const QUESTS: QuestDef[] = [
   { id: 'arrive', chapter: 1, title: '교역 도시에 온 것을 환영해', goal: '광장의 오르반과 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] },
   { id: 'wolves', chapter: 1, title: '서쪽 들판의 이상한 기운', goal: '남서쪽 늑대 언덕의 사나운 늑대 처치', kind: 'kill', target: 'wolf', count: 6, marker: [-175, 30] },
   { id: 'wolves_report', chapter: 1, title: '낯선 눈빛', goal: '오르반에게 늑대 이야기 전하기', kind: 'talk', target: 'orban', marker: [4, 6] },
-  { id: 'watch', chapter: 1, title: '서쪽 초소의 기사', goal: '서쪽 큰길 초소의 기사 레오나 만나기', kind: 'talk', target: 'leona', marker: [-112, -6] },
+  { id: 'watch', chapter: 1, title: '왕국 기사단 초소', goal: '국경 관문을 지나 서쪽 왕국 기사단 초소의 레오나 만나기', kind: 'talk', target: 'leona', marker: [-201, -26] },
   { id: 'portal', chapter: 1, title: '첫 번째 문', goal: '서쪽 끝 고대 유적 조사하기', kind: 'reach', target: 'portal', marker: [-315, -75] },
   { id: 'mutants', chapter: 1, title: '문에서 나온 것들', goal: '차원문에서 나온 변이체 처치', kind: 'kill', target: 'mutant', count: 4, marker: [-315, -75] },
   { id: 'report', chapter: 1, title: '오르반에게 보고', goal: '교역 도시의 오르반에게 돌아가기', kind: 'talk', target: 'orban', marker: [4, 6] },
@@ -225,9 +225,18 @@ export const QUESTS: QuestDef[] = [
   { id: 'c2_tomb', chapter: 2, title: '용의 무덤', goal: '서쪽 끝 용의 무덤으로 가기', kind: 'reach', target: 'tomb', marker: [-352, -225] },
   { id: 'c2_guard', chapter: 2, title: '무덤의 수호자', goal: '고대 용 유적의 수호자 쓰러뜨리기', kind: 'kill', target: 'guardian', count: 1, marker: [-360, -225] },
   { id: 'c2_oath', chapter: 2, title: '기사의 맹세', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-146, -208] },
+  // ── 3장 「검은 돛」 ──
+  { id: 'c3_rumor', chapter: 3, title: '항구의 소문', goal: '광장의 오르반에게 항구 소문 듣기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'c3_bram', chapter: 3, title: '항구장 브람', goal: '부두의 항구장 브람 만나기', kind: 'talk', target: 'bram', marker: [9, 55.5] },
+  { id: 'c3_crates', chapter: 3, title: '빛나는 상자', goal: '부두에서 보랏빛이 새는 상자 세 개 살펴보기', kind: 'event', target: 'crate', count: 3 },
+  { id: 'c3_gordon', chapter: 3, title: '해안의 어부', goal: '서쪽 해안 오두막의 어부 고든 찾아가기', kind: 'talk', target: 'gordon', marker: [-112, 56] },
+  { id: 'c3_camp', chapter: 3, title: '밀수꾼 야영지', goal: '해안 야영지의 밀수꾼 처치', kind: 'kill', target: 'smug', count: 6, marker: [-140, 72] },
+  { id: 'c3_cove', chapter: 3, title: '검은 돛 은신처', goal: '해안 절벽 아래 은신처 찾아가기', kind: 'reach', target: 'cove', marker: [-180, 104] },
+  { id: 'c3_captain', chapter: 3, title: '검은 돛의 선장', goal: '밀수 선장 바르바로사 쓰러뜨리기', kind: 'kill', target: 'captain', count: 1, marker: [-180, 108] },
+  { id: 'c3_end', chapter: 3, title: '3장 끝', goal: '항구장 브람에게 돌아가기', kind: 'talk', target: 'bram', marker: [9, 55.5] },
 ]
 
-export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」' }
+export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」' }
 
 export const DIALOG: Record<string, string[]> = {
   arrive: [
@@ -239,11 +248,12 @@ export const DIALOG: Record<string, string[]> = {
   wolves_done: ['(쓰러진 늑대의 눈동자에 보랏빛이 어려 있다. 그냥 굶주린 짐승이 아니다.)', '(오르반에게 돌아가 알려야겠다.)'],
   wolves_report: [
     '오르반: 보랏빛 눈이라... 흠.',
-    '오르반: 서쪽 왕국 기사단이 큰길 초소에 와 있다더군. 유적 쪽을 살핀다고 하던데.',
+    '오르반: 서쪽 왕국 기사단이 국경 관문 너머에 초소를 세웠다더군. 유적 쪽을 살핀다고 하던데.',
+    '오르반: 서문으로 나가 큰길을 따라가면 왕국 국경 관문이 나와. 그 너머 큰길 가에 기사단 천막이 보일 거야.',
     '오르반: 기사 레오나를 찾아가 보게. 고지식하긴 해도 믿을 만한 사람이야.'
   ],
   watch: [
-    '레오나: 서쪽 왕국 기사단의 레오나다. 교역 도시의 모험가라고?',
+    '레오나: 국경을 넘어 여기까지 왔나. 서쪽 왕국 기사단의 레오나다. 교역 도시의 모험가라고?',
     '레오나: ...보랏빛 눈의 늑대. 우리도 같은 걸 봤다. 전부 서쪽 끝 고대 유적 쪽에서 왔어.',
     '레오나: 기사단은 명령 없이 유적에 들어갈 수 없다. 하지만 모험가는 다르지.',
     '레오나: 큰길을 따라 서쪽 끝까지 가면 유적이 있다. 무슨 일이 생기면 꼭 알려 줘.'
@@ -326,6 +336,51 @@ export const DIALOG: Record<string, string[]> = {
     '레오나: ...그리고 너. 함께 가 줄 거지? 아니, 대답은 됐다. 표정에 다 쓰여 있어.',
     '— 2장 「기사의 맹세」 끝 —'
   ],
+  // ── 3장 ──
+  c3_rumor: [
+    '오르반: 왔나. 하젤 일은 들었네. 레오나는 기사단 초소로 돌아가 왕궁에 올릴 보고서를 쓰고 있다더군.',
+    '오르반: 그런데 이번엔 우리 도시 일이야. 요즘 밤마다 항구 밖에 검은 돛을 단 배가 지나간다는구먼.',
+    '오르반: 창고에서 짐이 사라지고, 일꾼 둘이 행방불명이고... 항구장 브람이 골머리를 앓고 있어.',
+    '오르반: 남쪽 부두로 가서 브람을 만나 보게. 큰 덩치에 목소리 큰 친구야. 바로 알아볼 걸세.'
+  ],
+  c3_bram: [
+    '브람: 오르반 영감이 보냈다고? 잘 왔네! 난 이 항구를 맡은 브람이야.',
+    '브람: 요 며칠 부두에 주인 없는 상자가 자꾸 나타나. 장부에도 없는 짐인데 밤이면 보랏빛이 새어 나온다니까.',
+    '브람: 내 일꾼들은 무서워서 손도 못 대. 자네가 좀 열어 봐 주겠나? 부두 길을 따라 셋이 있을 거야.'
+  ],
+  c3_crate: ['(상자 틈새로 보랏빛이 스며 나온다. 안에는 짚에 싸인 돌 조각들이...)', '(유적의 차원문에서 떨어져 나온 문돌 조각이다! 누군가 몰래 실어 나르고 있다.)'],
+  c3_crates_done: [
+    '(세 번째 상자 바닥에 검은 돛 문양이 그려진 꼬리표가 붙어 있다.)',
+    '브람: 이게 다 유적의 문돌이라고? ...그걸 누가, 왜 바다로 빼돌린단 말인가.',
+    '브람: 검은 돛 문양이라... 서쪽 해안 어부 고든이 그 배를 봤다고 했었지. 해안길을 따라 서쪽 오두막으로 가 보게.'
+  ],
+  c3_gordon: [
+    '고든: 브람이 보냈어? 휴, 이제야 믿어 주는 사람이 있군.',
+    '고든: 검은 돛 배는 밤마다 저 남서쪽 절벽 아래 후미진 곳에 닻을 내려. 해적들이 쓰던 옛 은신처야.',
+    '고든: 그런데 요즘엔 그 앞 해안에 밀수꾼들이 천막을 치고 진을 쳤어. 내 그물도 다 찢어 놨다고!',
+    '고든: 야영지부터 정리하지 않으면 은신처 근처엔 가지도 못해. 조심하게, 칼 다루는 솜씨가 보통이 아니야.'
+  ],
+  c3_camp_done: ['(마지막 밀수꾼이 쓰러지며 지도 한 장을 떨어뜨렸다. 절벽 아래 은신처로 가는 길이 그려져 있다.)'],
+  c3_cove: [
+    '(절벽 사이로 검은 돛을 단 배가 보인다. 갑판 위에서 거구의 사내가 돌아본다.)',
+    '바르바로사: 허, 꼬마 모험가가 여기까지? 내 부하들을 꽤 귀찮게 했다지.',
+    '바르바로사: 이 돌멩이들이 뭔지 알기나 하나? 가면 쓴 손님께선 금보다 비싸게 사 주시거든.',
+    '바르바로사: 아쉽지만 비밀을 본 녀석은 바다에 묻는 게 내 규칙이라서 말이야!'
+  ],
+  c3_captain_done: [
+    '바르바로사: 크윽... 가면 쓴 손님은... 우리 따위로는 상대가 안 돼...',
+    '바르바로사: 그자는 문돌을 모으고 있어. 대륙 곳곳의 문을... 전부 열겠다고...',
+    '(선장은 그 말을 남기고 쓰러졌다. 선실에는 문돌 조각이 가득한 궤짝이 남아 있다.)'
+  ],
+  c3_end: [
+    '브람: 해냈군! 은신처에서 찾은 문돌은 전부 기사단에 넘겼네. 레오나라는 기사가 직접 받아 갔어.',
+    '브람: 그런데 그 가면 쓴 손님 말이야... 선장의 장부엔 동쪽 제국 상단 인장이 찍혀 있더군.',
+    '브람: 제국이 문돌을 노린다면 이건 도시 하나의 일이 아닐세. 오르반 영감도 얼굴이 하얗게 질렸어.',
+    '브람: 자네 덕에 항구가 살았네. 이건 우리 항구의 감사 표시야. 사양하지 말게!',
+    '— 3장 「검은 돛」 끝 —'
+  ],
+  bram_idle: ['브람: 항구는 이제 조용하네. 그래도 밤바다는 늘 조심하게.'],
+  gordon_idle: ['고든: 그물은 새로 짰어. 다음엔 고기 잡는 법이라도 알려 줄까?'],
   felix_idle: ['펠릭스: 선돌, 봉인, 차원문... 전부 하나로 이어져 있어요. 연구할 게 산더미군요!'],
   sylvia_idle: ['실비아: 정보부엔 보고하지 않을 거야. 이번만큼은 네 편이 되어 줄게.'],
   orban_idle: ['오르반: 무리하지 말게. 다치면 광장의 샘에서 쉬어 가도 돼.'],
@@ -333,8 +388,8 @@ export const DIALOG: Record<string, string[]> = {
   merchant: ['상인: 어서 오세요! 처음 오신 모험가께는 회복약을 공짜로 드려요. (회복약 3개를 받았다)']
 }
 
-export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian'
-export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian']
+export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain'
+export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain']
 export interface EnemyDef {
   kind: EnemyKind
   name: string
@@ -354,10 +409,14 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   skeleton: { kind: 'skeleton', name: '무덤 해골', hp: 460, atk: 40, speed: 4.2, range: 2.4, xp: 120, scale: 1 },
   skknight: { kind: 'skknight', name: '해골 기사', hp: 800, atk: 52, speed: 4.4, range: 2.9, xp: 210, scale: 1.15 },
   yeti: { kind: 'yeti', name: '변이 설인', hp: 1100, atk: 60, speed: 5.2, range: 3.2, xp: 280, scale: 1.5 },
-  guardian: { kind: 'guardian', name: '고대 용 유적의 수호자', hp: 6500, atk: 72, speed: 5.5, range: 5, xp: 1600, scale: 3 }
+  guardian: { kind: 'guardian', name: '고대 용 유적의 수호자', hp: 6500, atk: 72, speed: 5.5, range: 5, xp: 1600, scale: 3 },
+  // ── 3장 ──
+  smuggler: { kind: 'smuggler', name: '검은 돛 밀수꾼', hp: 1300, atk: 70, speed: 5, range: 2.6, xp: 340, scale: 1 },
+  corsair: { kind: 'corsair', name: '검은 돛 해적', hp: 1100, atk: 76, speed: 5.6, range: 2.6, xp: 360, scale: 1 },
+  captain: { kind: 'captain', name: '검은 돛 선장 바르바로사', hp: 11000, atk: 90, speed: 5.2, range: 3.4, xp: 3000, scale: 1.6 }
 }
 
-// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14 정도에서 끝나요)
+// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19 정도에서 끝나요)
 export const XP_TABLE = [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200, 2800, 3500, 4300, 5200, 6200, 7400, 8800, 10400, 12200, 14200, 16500, 19000, 21800, 24900, 28300, 32000, 36000, 40500, 45500, 51000]
 export const MAX_LEVEL = 30
 export const JOB_ORDER: JobId[] = ['warrior', 'mage', 'archer', 'swordsman', 'taoist', 'monk']

@@ -23,7 +23,8 @@ export function fbm(x: number, y: number) {
 // 지도 위의 주요 장소
 export const PLACES = {
   city: new THREE.Vector2(0, 0),
-  watch: new THREE.Vector2(-112, -6), // 서쪽 초소 (레오나)
+  bgate: new THREE.Vector2(-150, -17), // 서쪽 왕국 국경 관문
+  watch: new THREE.Vector2(-205, -28), // 왕국 기사단 초소 (레오나, 국경 안쪽)
   wolves: new THREE.Vector2(-175, 30), // 늑대 언덕
   portal: new THREE.Vector2(-315, -75), // 고대 유적
   den: new THREE.Vector2(-345, 175), // 바위 굴
@@ -31,24 +32,47 @@ export const PLACES = {
   dragon: new THREE.Vector2(-360, -225), // 용 유적 (2장)
   grave: new THREE.Vector2(-268, -212), // 옛 전장 묘지 (2장)
   yeti: new THREE.Vector2(-262, -268), // 북쪽 구릉 (2장)
+  forest: new THREE.Vector2(10, -190), // 북쪽 고요한 숲
+  hut: new THREE.Vector2(-112, 56), // 어부 고든의 오두막 (3장)
+  camp: new THREE.Vector2(-140, 72), // 밀수꾼 해변 야영지 (3장)
+  cove: new THREE.Vector2(-180, 106), // 검은 돛 은신처 (3장)
   dungeon: new THREE.Vector2(900, 0)
 }
-export const CITY_R = 60
+// 교역 도시: 성벽 안쪽 반지름. 남쪽은 바다에 맞닿은 항구예요
+export const CITY_R = 104
+export const WALL_R = CITY_R + 3
+export const QUAY_Z = 60
+export const WATER_Y = -0.55
+// 서쪽 왕국 국경선 (이 선보다 서쪽이 왕국 땅)
+export const KINGDOM_X = -150
 // 2장: 들판의 선돌 세 개
 export const RUNE_STONES = [new THREE.Vector2(-205, -250), new THREE.Vector2(-232, -176), new THREE.Vector2(-318, -264)]
-export const BOUNDS = { minX: -420, maxX: 110, minZ: -290, maxZ: 270 }
+export const BOUNDS = { minX: -420, maxX: 240, minZ: -290, maxZ: 270 }
+
+// 해안선: 이 z보다 남쪽은 바다. 도시 앞은 반듯한 부두, 양옆으로 갈수록 남쪽으로 물러나요
+export function coastZ(x: number) {
+  const a = Math.abs(x)
+  if (a <= 82) return QUAY_Z
+  return QUAY_Z + (a - 82) * 0.62 + Math.sin(x * 0.07) * 4 * Math.min(1, (a - 82) / 20)
+}
+/** 바다 쪽으로 얼마나 들어갔는지 (+면 바다) */
+export const seaD = (x: number, z: number) => z - coastZ(x)
 
 // 길(흙길) 경로
 const V = (x: number, z: number) => new THREE.Vector2(x, z)
 export const PATHS: THREE.Vector2[][] = [
-  // 서쪽 큰길: 도시 → 초소 → 갈림길 → 유적
-  [V(-55, 0), V(-112, -6), V(-160, -20), V(-215, -30), V(-265, -55), V(-315, -75)],
+  // 서쪽 큰길: 서문 → 왕국 국경 관문 → 갈림길 → 기사단 초소 → 유적
+  [V(-104, 0), V(-150, -17), V(-160, -20), V(-205, -28), V(-215, -30), V(-265, -55), V(-315, -75)],
   // 갈림길에서 남서쪽 늑대 언덕을 지나 바위 굴로
   [V(-160, -20), V(-180, 25), V(-230, 80), V(-290, 130), V(-345, 175)],
-  // 초소에서 북쪽 국경 마을로, 다시 서쪽 용 유적으로
-  [V(-112, -6), V(-120, -80), V(-140, -150), V(-150, -215), V(-230, -230), V(-300, -222), V(-360, -225)],
-  // 동쪽 문 밖 (동쪽 제국으로 가는 길, 아직 막혀 있어요)
-  [V(55, 0), V(100, -4)]
+  // 기사단 초소에서 북쪽 국경 마을로, 다시 서쪽 용 유적으로
+  [V(-205, -28), V(-190, -90), V(-165, -150), V(-150, -215), V(-230, -230), V(-300, -222), V(-360, -225)],
+  // 서쪽 해안길: 큰길에서 갈라져 어부 오두막, 해변 야영지, 은신처로
+  [V(-122, -6), V(-118, 30), V(-112, 50), V(-140, 72), V(-150, 98), V(-178, 106)],
+  // 북문에서 고요한 숲으로
+  [V(0, -104), V(0, -140), V(-8, -190), V(6, -250)],
+  // 동문 밖 (동쪽 제국으로 가는 길, 아직 막혀 있어요)
+  [V(104, 0), V(160, -4), V(234, -8)]
 ]
 
 function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
@@ -79,15 +103,23 @@ export function heightAt(x: number, z: number): number {
     BOUNDS.minZ + 25 - z, z - (BOUNDS.maxZ - 25)
   )
   if (edge > 0) h += edge * 1.2
-  h = flatten(h, x, z, 0, 0, CITY_R + 4, 0)
+  h = flatten(h, x, z, 0, 0, CITY_R + 6, 0)
   h = flatten(h, x, z, PLACES.portal.x, PLACES.portal.y, 14, 1.5)
   h = flatten(h, x, z, PLACES.den.x, PLACES.den.y, 10, 2)
-  h = flatten(h, x, z, PLACES.watch.x, PLACES.watch.y, 9, 0.5)
+  h = flatten(h, x, z, PLACES.watch.x, PLACES.watch.y, 16, 0.6)
+  h = flatten(h, x, z, PLACES.bgate.x, PLACES.bgate.y, 12, 0.5)
   h = flatten(h, x, z, PLACES.border.x, PLACES.border.y, 30, 1)
   h = flatten(h, x, z, PLACES.dragon.x, PLACES.dragon.y, 28, 3)
   h = flatten(h, x, z, PLACES.grave.x, PLACES.grave.y, 16, 1.2)
   const pd = pathDist(x, z)
   if (pd < 6) h = h * (0.55 + 0.45 * smooth(pd / 6))
+  // 바닷가: 모래사장으로 낮아지다가 물속으로 들어가요. 도시 앞은 깎아지른 부두 벽
+  const sd = seaD(x, z)
+  if (sd > -20) {
+    const quay = Math.abs(x) < 84 && z < QUAY_Z + 40
+    if (!quay || sd > 0) h = h + (0.45 - h) * smooth(Math.min(1, (sd + 20) / 20))
+    if (sd > 0) h = Math.min(h, 0.45 - Math.min(4.2, quay ? 0.9 + sd * 2 : sd * 0.3))
+  }
   return h
 }
 
@@ -120,7 +152,7 @@ function groundDetail() {
 
 export function buildTerrain(quality: 'low' | 'high') {
   const w = BOUNDS.maxX - BOUNDS.minX + 20, d = BOUNDS.maxZ - BOUNDS.minZ + 20
-  const seg = quality === 'high' ? 380 : 220
+  const seg = quality === 'high' ? 470 : 270
   const geo = new THREE.PlaneGeometry(w, d, seg, Math.round(seg * d / w))
   geo.rotateX(-Math.PI / 2)
   geo.translate((BOUNDS.minX + BOUNDS.maxX) / 2, 0, (BOUNDS.minZ + BOUNDS.maxZ) / 2)
@@ -128,6 +160,7 @@ export function buildTerrain(quality: 'low' | 'high') {
   const colors = new Float32Array(pos.count * 3)
   const grassA = new THREE.Color(0x6fae4c), grassB = new THREE.Color(0x9cc25a)
   const dirt = new THREE.Color(0xc8a874), stone = new THREE.Color(0xb9b3a6), rock = new THREE.Color(0x8a8578)
+  const sand = new THREE.Color(0xe2cf9c), wet = new THREE.Color(0x8a7a58)
   const c = new THREE.Color()
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i), z = pos.getZ(i)
@@ -137,7 +170,10 @@ export function buildTerrain(quality: 'low' | 'high') {
     if (h > 16) c.lerp(rock, Math.min(1, (h - 16) / 10))
     const pd = pathDist(x, z)
     if (pd < 3.2) c.lerp(dirt, 1 - pd / 3.2 * 0.6)
-    if (Math.hypot(x, z) < CITY_R + 2) c.copy(stone).lerp(dirt, fbm(x * 0.3, z * 0.3) * 0.3)
+    const sd = seaD(x, z)
+    if (sd > -16) c.lerp(sand, Math.min(1, (sd + 16) / 9))
+    if (sd > 0) c.copy(sand).lerp(wet, Math.min(1, sd / 6))
+    if (Math.hypot(x, z) < CITY_R + 2 && z < QUAY_Z) c.copy(stone).lerp(dirt, fbm(x * 0.3, z * 0.3) * 0.3)
     colors.set([Math.min(1, c.r * 1.12), Math.min(1, c.g * 1.12), Math.min(1, c.b * 1.12)], i * 3)
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))

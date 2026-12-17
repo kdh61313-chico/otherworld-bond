@@ -1,17 +1,22 @@
 import * as THREE from 'three'
-import { Avatar, HAIR_COLORS, SKIN_TONES, OUTFIT_COLORS } from '../char/avatar'
+import { Avatar, HAIR_COLORS, SKIN_TONES, OUTFIT_COLORS, type Anim } from '../char/avatar'
 import type { Look } from '../save'
 import type { World } from '../world/world'
-import { PLACES } from '../world/terrain'
+import { PLACES, WALL_R } from '../world/terrain'
+import { cityNav, SPOTS, PIERS, PIER_END, DECK_Y } from '../world/city'
 
-// 마을을 오가는 주민들. 말을 걸면 진행에 맞는 소문을 들려줘요
+// 마을 사람들. 교역 도시 거리를 따라 자유롭게 오가고, 말을 걸면 진행에 맞는 소문을 들려줘요
 const LINES_CH1 = [
   '요즘 서쪽 들판 늑대들 눈빛이 이상해요. 밤에는 성문 밖에 안 나가요.',
   '동쪽 제국 상단이 이번 달엔 안 왔어요. 국경이 시끄럽다나 봐요.',
   '오르반 영감? 젊을 땐 대륙에서 제일가는 모험가였대요. 지금은 광장에서 꾸벅꾸벅 졸지만요.',
   '광장 샘물은 마시면 몸이 가벼워진대요. 믿거나 말거나.',
   '서쪽 끝 유적엔 가지 마세요. 옛날부터 거긴 공기가 무거워요.',
-  '말이 있으면 서쪽 큰길도 금방이에요. 오르반 영감이 마구간 열쇠를 갖고 있다던데.',
+  '서문 시장엔 없는 게 없어요. 동쪽 비단부터 북쪽 모피까지!',
+  '여관 푸른 닻의 생선 스튜는 꼭 먹어 봐요. 항구에서 막 잡은 걸로 끓여요.',
+  '서문 밖으로 한참 가면 왕국 국경 관문이 나와요. 거기부터는 서쪽 왕국 땅이죠.',
+  '이 도시는 어느 나라 것도 아니에요. 그래서 다들 여기서 장사를 하죠.',
+  '북문 밖 고요한 숲엔 사슴이 많대요. 길들이면 타고 다닐 수도 있다던데.',
 ]
 const LINES_CH2 = [
   '북쪽 하젤 마을 사람들이 피난을 고민한대요. 묘지에서 해골이 걸어 나온다나.',
@@ -20,6 +25,24 @@ const LINES_CH2 = [
   '용의 무덤에 진짜 용 뼈가 있다니까요! 우리 할아버지가 봤대요.',
   '요즘 왕국 정보부 사람들이 교역 도시에도 돌아다녀요. 조심해요.',
 ]
+const LINES_CH3 = [
+  '밤마다 검은 돛 단 배가 항구 밖을 지나간대요. 불도 안 켜고요.',
+  '창고 일꾼 둘이 사흘째 안 보여요. 다들 쉬쉬하는데... 무서워요.',
+  '부두에 보랏빛 나는 상자가 있다는 소문 들었어요? 만지면 손이 저린대요.',
+  '항구장 브람 아저씨 요즘 잠을 못 잔대요. 배가 자꾸 사라진다고.',
+]
+const ROLE_LINES: Record<string, string[]> = {
+  guard: ['성문은 해 지면 반만 열어요. 늦게 다니지 마세요.', '수상한 사람 보면 경비대에 알려 줘요.', '요즘 서쪽 왕국 기사들이 자주 오가요. 무슨 일이 있긴 한가 봐요.'],
+  knight: ['여기부터는 서쪽 왕국 땅이다. 소란 피우지 말도록.', '레오나 경은 기사단 초소에 계신다. 큰길을 따라 서쪽으로 가라.', '교역 도시 사람이군. 통행은 자유지만 무기는 함부로 꺼내지 마라.'],
+  sailor: ['바다는 거짓말을 안 해요. 사람이 하지.', '동쪽 항로가 막혀서 다들 남쪽으로 돌아가요.', '저 등대 불은 백 년 동안 한 번도 안 꺼졌대요.'],
+  fisher: ['오늘은 고등어가 잘 올라와요. 하나 사 갈래요?', '서쪽 해안엔 동굴이 많아요. 옛날엔 해적 소굴이었죠.'],
+  smith: ['칼날은 두드릴수록 단단해져요. 사람도 마찬가지고.', '좋은 광석 있으면 가져와요. 값은 잘 쳐 줄게.'],
+  inn: ['어서 와요, 푸른 닻이에요! 오늘 스튜는 대구로 끓였어요.', '2층 방은 바다가 보여요. 하룻밤 어때요?'],
+  priest: ['빛이 당신 길을 비추기를.', '요즘 기도하러 오는 사람이 부쩍 늘었어요. 다들 불안한가 봐요.'],
+  worker: ['어이쿠, 비켜 줘요! 짐 지나갑니다!', '이 상자들 오늘 안에 다 실어야 해요. 허리가 끊어지겠네.'],
+  kid: ['모험가예요? 칼 한 번만 만져 봐도 돼요?', '나중에 크면 나도 오르반 할아버지처럼 모험가 될 거예요!'],
+  bard: ['♪ 두 나라 사이 작은 도시에, 바람과 사람이 쉬어 가네~', '노래 한 곡 들려줄까요? 동전 한 닢이면 충분해요.'],
+}
 const LINES_HAZEL = [
   '레오나 님이 오신 뒤로 밤에 잠을 좀 자요.',
   '설산 쪽에서 내려오는 바람이 차가워졌어요. 설인이 내려왔다는 소문도 있고요.',
@@ -27,96 +50,152 @@ const LINES_HAZEL = [
   '선돌은 옛날부터 그 자리에 서 있었어요. 아이들이 올라가서 놀곤 했는데.',
 ]
 
-interface Walker { avatar: Avatar; pos: THREE.Vector3; path: THREE.Vector3[]; i: number; wait: number; label: HTMLDivElement; town: 'city' | 'hazel'; name: string; seed: number }
+const GIVEN_M = ['한스', '브론', '토르', '오스카', '하멜', '칼', '에릭', '루카', '오토', '마르코', '벤', '이반', '피터', '울프', '다닐', '요한', '세르', '노아', '테오', '빅토르']
+const GIVEN_F = ['마르타', '엘라', '리사', '미나', '안나', '소피', '헬가', '로사', '니나', '클라라', '에바', '릴리', '마야', '베라', '이다', '루시']
+const JOBS = ['짐꾼', '빵집', '여행자', '꽃 파는', '상인', '선원', '하녀', '학자', '순례자', '양치기', '사냥꾼', '재봉사', '마부', '견습생', '약초상', '음유시인']
 
-const NAMES = ['짐꾼 한스', '빵집 마르타', '소년 핀', '대장장이 브론', '여행자 엘라', '경비병 토르', '꽃 파는 리사', '어부 고든', '양치기 미나', '노인 하멜', '사냥꾼 칼']
+interface Walker {
+  avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement
+  town: 'city' | 'hazel' | 'post'; name: string; role: string; seed: number
+  // 걷는 사람: 길찾기 경로
+  route: THREE.Vector3[]; wait: number; speed: number; stuckT: number; last: THREE.Vector3
+  // 서 있는 사람
+  still?: { yaw: number; anim: Anim }
+}
 
 export class Townsfolk {
   walkers: Walker[] = []
   private rnd = 11
-  constructor(private scene: THREE.Scene, private world: World, layer: HTMLElement) {
-    const rand = () => ((this.rnd = (this.rnd * 16807) % 2147483647) / 2147483647)
-    const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)]
-    const mk = (town: 'city' | 'hazel', path: [number, number][], k: number) => {
+  private rand = () => ((this.rnd = (this.rnd * 16807) % 2147483647) / 2147483647)
+  private nav = cityNav()
+
+  constructor(private scene: THREE.Scene, private world: World, private layer: HTMLElement, quality: 'low' | 'high' = 'high') {
+    const rand = this.rand
+    // 교역 도시를 걷는 사람들
+    const n = quality === 'high' ? 34 : 18
+    for (let k = 0; k < n; k++) {
+      const node = this.nav.nodes[Math.floor(rand() * this.nav.nodes.length)]
       const body = rand() < 0.5 ? 'm' : 'f'
-      const look: Look = {
-        model: 0, body, style: rand() < 0.6 ? 'peasant' : 'ranger', hairStyle: Math.floor(rand() * (body === 'm' ? 6 : 5)),
-        beard: body === 'm' && rand() < 0.35, hair: pick(HAIR_COLORS), skin: pick(SKIN_TONES), outfit: pick(OUTFIT_COLORS), height: 0.92 + rand() * 0.14,
-      } as Look
-      const avatar = new Avatar(look, 'human')
-      const pts = path.map(([x, z]) => new THREE.Vector3(x, world.groundAt(x, z), z))
-      const pos = pts[0].clone()
-      avatar.root.position.copy(pos)
-      avatar.play('walk', true)
-      scene.add(avatar.root)
-      const label = document.createElement('div')
-      label.className = 'name-tag npc-tag folk'
-      const name = NAMES[k % NAMES.length]
-      label.textContent = name
-      layer.appendChild(label)
-      this.walkers.push({ avatar, pos, path: pts, i: 1, wait: rand() * 3, label, town, name, seed: k })
+      const job = JOBS[k % JOBS.length]
+      const given = body === 'm' ? GIVEN_M[k % GIVEN_M.length] : GIVEN_F[k % GIVEN_F.length]
+      const kid = k % 11 === 7
+      this.add({ town: 'city', name: kid ? `꼬마 ${given}` : `${job} ${given}`, role: kid ? 'kid' : job === '선원' ? 'sailor' : job === '음유시인' ? 'bard' : '', body, x: node.x, z: node.y, kid })
     }
-    // 교역 도시: 광장 둘레와 큰길을 오가요
-    const ring = (r: number, a0: number, n: number): [number, number][] => Array.from({ length: n }, (_, i) => { const a = a0 + (i / n) * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r] })
-    mk('city', ring(15, 0, 8), 0)
-    mk('city', ring(15, Math.PI, 8).reverse(), 1)
-    mk('city', [[-52, 2], [-30, 1], [-14, 3], [-30, -1]], 2)
-    mk('city', [[50, -1], [30, 1], [16, -2], [30, 2]], 3)
-    mk('city', ring(30, 0.4, 10), 4)
-    mk('city', ring(34, 2.4, 10).reverse(), 5)
-    mk('city', [[3, -50], [2, -30], [-2, -16], [1, -30]], 6)
-    mk('city', [[-2, 50], [1, 32], [3, 16], [0, 32]], 7)
-    // 하젤: 우물 둘레
-    const { x: bx, y: bz } = PLACES.border
-    mk('hazel', ring(9, 0, 6).map(([x, z]) => [bx + x, bz + z]), 8)
-    mk('hazel', ring(12, 2, 7).reverse().map(([x, z]) => [bx + x, bz + z]), 9)
-    mk('hazel', [[bx - 4, bz + 26], [bx - 2, bz + 12], [bx + 6, bz + 6], [bx - 2, bz + 12]], 10)
+    // 자리를 지키는 사람들
+    const S = (name: string, role: string, x: number, z: number, yaw: number, anim: Anim = 'idle', o: Partial<{ body: 'm' | 'f'; outfit: string; style: 'peasant' | 'ranger'; town: Walker['town']; hat: number }> = {}) =>
+      this.add({ town: o.town ?? 'city', name, role, body: o.body ?? 'm', x, z, still: { yaw, anim }, outfit: o.outfit, style: o.style, hat: o.hat })
+    const W = WALL_R - 4
+    S('경비병 토르', 'guard', -W, 6, -Math.PI / 2, 'idle', { outfit: '#a8302f', style: 'ranger' })
+    S('경비병 울프', 'guard', -W, -6, -Math.PI / 2, 'fold', { outfit: '#a8302f', style: 'ranger' })
+    S('경비병 다닐', 'guard', W, 6, Math.PI / 2, 'idle', { outfit: '#a8302f', style: 'ranger' })
+    S('경비병 헬가', 'guard', W, -6, Math.PI / 2, 'fold', { outfit: '#a8302f', style: 'ranger', body: 'f' })
+    S('경비병 세르', 'guard', 6, -W, Math.PI, 'idle', { outfit: '#a8302f', style: 'ranger' })
+    S('대장장이 브론', 'smith', SPOTS.forge.x + 1.1, SPOTS.forge.z + 0.2, -Math.PI / 2, 'interact', { outfit: '#5a4030' })
+    S('여관 주인 로사', 'inn', SPOTS.innDoor.x - 2.5, SPOTS.innDoor.z - 1.4, Math.PI, 'counter', { body: 'f', outfit: '#3a6a9a' })
+    S('사제 이다', 'priest', SPOTS.templeDoor.x + 2.2, SPOTS.templeDoor.z + 0.8, 0, 'idle', { body: 'f', outfit: '#f2ede0' })
+    S('음유시인 테오', 'bard', -9, 11, 2.3, 'cheer', { outfit: '#8a3a8a', hat: 7 })
+    S('어부 한스', 'fisher', PIERS[1] + 2.2, PIER_END - 8, Math.PI / 2, 'sit', { outfit: '#4a6a7a', hat: 2 })
+    S('어부 엘라', 'fisher', PIERS[3] - 1.6, PIER_END - 3, 0, 'look', { body: 'f', outfit: '#6a7a5a' })
+    S('짐꾼 마르코', 'worker', -32, 55, -0.4, 'interact', { outfit: '#8a6a4a' })
+    S('짐꾼 요한', 'worker', 46, 54.6, 0.3, 'interact', { outfit: '#7a5a3a' })
+    S('선원 빅토르', 'sailor', -26, 70, 0.4, 'fold', { outfit: '#2a3a5a', hat: 7 })
+    // 서쪽 왕국 국경 관문의 기사 둘
+    S('왕국 기사', 'knight', PLACES.bgate.x + 2.5, PLACES.bgate.y + 4.6, Math.PI / 2, 'idle', { town: 'post', outfit: '#c8d8ff', style: 'ranger' })
+    S('왕국 기사', 'knight', PLACES.bgate.x + 2.5, PLACES.bgate.y - 4.6, Math.PI / 2, 'fold', { town: 'post', outfit: '#c8d8ff', style: 'ranger', body: 'f' })
+    S('왕국 기사', 'knight', PLACES.watch.x + 6, PLACES.watch.y - 6, 1.2, 'idle', { town: 'post', outfit: '#c8d8ff', style: 'ranger' })
+    // 하젤 주민 (우물 둘레를 거닐어요)
+    for (let k = 0; k < 4; k++) {
+      const a = k * 1.7
+      this.add({ town: 'hazel', name: ['농부 하멜', '양치기 미나', '소년 핀', '할머니 베라'][k], role: '', body: k % 2 ? 'f' : 'm', x: PLACES.border.x + Math.cos(a) * 9, z: PLACES.border.y + Math.sin(a) * 9, kid: k === 2 })
+    }
+  }
+
+  private add(o: { town: Walker['town']; name: string; role: string; body: 'm' | 'f'; x: number; z: number; kid?: boolean; still?: Walker['still']; outfit?: string; style?: 'peasant' | 'ranger'; hat?: number }) {
+    const rand = this.rand
+    const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)]
+    const hatRoll = rand()
+    const look: Look = {
+      model: 0, body: o.body, style: o.style ?? (rand() < 0.6 ? 'peasant' : 'ranger'), hairStyle: Math.floor(rand() * (o.body === 'm' ? 6 : 5)),
+      beard: o.body === 'm' && !o.kid && rand() < 0.35, hair: pick(HAIR_COLORS), skin: pick(SKIN_TONES), outfit: o.outfit ?? pick(OUTFIT_COLORS),
+      height: o.kid ? 0.78 : 0.92 + rand() * 0.14,
+      acc: { hat: o.hat ?? (hatRoll < 0.12 ? 7 : hatRoll < 0.2 ? 4 : hatRoll < 0.26 ? 6 : 0), belt: rand() < 0.4 },
+      colors: { legs: pick(OUTFIT_COLORS), feet: pick(['#3a2a1a', '#5a4030', '#2a2420']) },
+    } as Look
+    const avatar = new Avatar(look, 'human')
+    avatar.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = false })
+    const pos = new THREE.Vector3(o.x, this.world.groundAt(o.x, o.z), o.z)
+    avatar.root.position.copy(pos)
+    if (o.still) { avatar.root.rotation.y = o.still.yaw; avatar.play(o.still.anim, true) } else avatar.play('idle', true)
+    this.scene.add(avatar.root)
+    const label = document.createElement('div')
+    label.className = 'name-tag npc-tag folk'
+    label.textContent = o.name
+    this.layer.appendChild(label)
+    this.walkers.push({
+      avatar, pos, label, town: o.town, name: o.name, role: o.role, seed: this.walkers.length * 3,
+      route: [], wait: rand() * 4, speed: (o.kid ? 1.7 : 1.15) + rand() * 0.35, stuckT: 0, last: pos.clone(), still: o.still,
+    })
   }
 
   /** 가까운 주민 (말 걸기용) */
-  near(p: THREE.Vector3, r = 2.6) { return this.walkers.find((w) => w.pos.distanceTo(p) < r) ?? null }
+  near(p: THREE.Vector3, r = 2.6) { return this.walkers.find((w) => w.avatar.root.visible && w.pos.distanceTo(p) < r) ?? null }
 
   line(w: Walker, chapter: number) {
-    const pool = w.town === 'hazel' ? LINES_HAZEL : chapter >= 2 ? [...LINES_CH2, ...LINES_CH1.slice(0, 2)] : LINES_CH1
+    let pool: string[]
+    if (w.town === 'hazel') pool = LINES_HAZEL
+    else if (w.role && ROLE_LINES[w.role]) pool = ROLE_LINES[w.role]
+    else pool = chapter >= 3 ? [...LINES_CH3, ...LINES_CH1.slice(5)] : chapter >= 2 ? [...LINES_CH2, ...LINES_CH1.slice(4)] : LINES_CH1
     w.seed++
     return `${w.name}: ${pool[w.seed % pool.length]}`
+  }
+
+  // 그물 위 가장 가까운 점에서 목적지까지 (너비 우선 탐색)
+  private plan(w: Walker) {
+    const { nodes, adj } = this.nav
+    let start = 0, best = Infinity
+    for (let i = 0; i < nodes.length; i++) { const d = Math.hypot(nodes[i].x - w.pos.x, nodes[i].y - w.pos.z); if (d < best) { best = d; start = i } }
+    const goal = Math.floor(this.rand() * nodes.length)
+    const prev = new Int32Array(nodes.length).fill(-1)
+    prev[start] = start
+    const q = [start]
+    for (let qi = 0; qi < q.length && prev[goal] < 0; qi++) for (const nb of adj[q[qi]]) if (prev[nb] < 0) { prev[nb] = q[qi]; q.push(nb) }
+    if (prev[goal] < 0) return
+    const path: number[] = []
+    for (let c = goal; c !== start; c = prev[c]) path.push(c)
+    path.push(start)
+    path.reverse()
+    // 길 가운데만 걷지 않게 옆으로 조금씩 비켜요
+    const side = (this.rand() - 0.5) * 3
+    w.route = path.map((i, k) => {
+      const a = nodes[i], b2 = nodes[path[Math.min(k + 1, path.length - 1)]], b0 = nodes[path[Math.max(k - 1, 0)]]
+      const dx = b2.x - b0.x, dz = b2.y - b0.y, l = Math.hypot(dx, dz) || 1
+      const x = a.x + (-dz / l) * side, z = a.y + (dx / l) * side
+      return new THREE.Vector3(x, 0, z)
+    })
   }
 
   update(dt: number, player: THREE.Vector3, camera: THREE.Camera) {
     const v = new THREE.Vector3()
     for (const w of this.walkers) {
       const d = w.pos.distanceTo(player)
-      const vis = d < 80
+      const vis = d < 85
       w.avatar.root.visible = vis
-      if (!vis) { w.label.style.display = 'none'; continue }
+      if (!vis) { w.label.style.display = 'none'; if (!w.still && w.town === 'city' && d < 260) this.step(w, dt, false); continue }
       // 플레이어가 가까이 오면 멈춰서 쳐다봐요
-      if (d < 2.4) {
-        w.avatar.play('idle', true)
-        w.avatar.root.rotation.y = Math.atan2(player.x - w.pos.x, player.z - w.pos.z)
-      } else if (w.wait > 0) {
-        w.wait -= dt
-        w.avatar.play('idle', true)
-      } else {
-        const tgt = w.path[w.i]
-        const dir = tgt.clone().sub(w.pos).setY(0)
-        const len = dir.length()
-        if (len < 0.4) {
-          w.i = (w.i + 1) % w.path.length
-          if (Math.random() < 0.35) w.wait = 1.5 + Math.random() * 3
-        } else {
-          dir.divideScalar(len)
-          w.pos.addScaledVector(dir, Math.min(len, 1.35 * dt))
-          this.world.resolve(w.pos, 0.4)
-          w.pos.y = this.world.groundAt(w.pos.x, w.pos.z)
-          const cur = w.avatar.root.rotation.y
-          let diff = Math.atan2(dir.x, dir.z) - cur
-          diff = Math.atan2(Math.sin(diff), Math.cos(diff))
-          w.avatar.root.rotation.y = cur + diff * Math.min(1, dt * 6)
-          w.avatar.play('walk', true)
-        }
-      }
+      if (d < 2.6) {
+        if (!w.still) w.avatar.play('idle', true)
+        const cur = w.avatar.root.rotation.y
+        let diff = Math.atan2(player.x - w.pos.x, player.z - w.pos.z) - cur
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+        w.avatar.root.rotation.y = cur + diff * Math.min(1, dt * 5)
+      } else if (w.still) {
+        const cur = w.avatar.root.rotation.y
+        let diff = w.still.yaw - cur
+        diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+        w.avatar.root.rotation.y = cur + diff * Math.min(1, dt * 3)
+      } else this.step(w, dt, true)
       w.avatar.root.position.copy(w.pos)
-      if (d < 45) w.avatar.update(dt)
+      if (d < 50) w.avatar.update(dt)
       v.copy(w.pos).setY(w.pos.y + w.avatar.height + 0.3).project(camera)
       const show = v.z < 1 && d < 14
       w.label.style.display = show ? 'block' : 'none'
@@ -124,5 +203,47 @@ export class Townsfolk {
     }
   }
 
+  private step(w: Walker, dt: number, anim: boolean) {
+    if (w.wait > 0) {
+      w.wait -= dt
+      if (anim) w.avatar.play(w.wait > 2.5 && w.seed % 3 === 0 ? 'talk' : 'idle', true)
+      return
+    }
+    // 하젤: 우물 둘레의 아무 곳이나
+    if (w.town === 'hazel' && !w.route.length) {
+      const a = this.rand() * Math.PI * 2, r = 4 + this.rand() * 9
+      w.route = [new THREE.Vector3(PLACES.border.x + Math.cos(a) * r, 0, PLACES.border.y + Math.sin(a) * r)]
+    }
+    if (!w.route.length) { this.plan(w); if (!w.route.length) { w.wait = 2; return } }
+    const tgt = w.route[0]
+    const dir = tgt.clone().sub(w.pos).setY(0)
+    const len = dir.length()
+    if (len < 0.5) {
+      w.route.shift()
+      if (!w.route.length) w.wait = 2 + this.rand() * 7
+      return
+    }
+    dir.divideScalar(len)
+    w.pos.addScaledVector(dir, Math.min(len, w.speed * dt))
+    this.world.resolve(w.pos, 0.35)
+    w.pos.y = this.world.groundAt(w.pos.x, w.pos.z)
+    // 막혔으면 다음 점으로 넘어가요
+    w.stuckT += dt
+    if (w.stuckT > 1.5) {
+      if (w.pos.distanceTo(w.last) < 0.5) { w.route.shift(); if (this.rand() < 0.3) w.route = [] }
+      w.last.copy(w.pos)
+      w.stuckT = 0
+    }
+    if (!anim) return
+    const cur = w.avatar.root.rotation.y
+    let diff = Math.atan2(dir.x, dir.z) - cur
+    diff = Math.atan2(Math.sin(diff), Math.cos(diff))
+    w.avatar.root.rotation.y = cur + diff * Math.min(1, dt * 6)
+    w.avatar.play('walk', true)
+  }
+
   dispose() { for (const w of this.walkers) { w.avatar.root.removeFromParent(); w.label.remove() } }
 }
+
+// 잔교 위 앉은 어부가 물에 빠지지 않게 (잔교 높이)
+export const FOLK_DECK_Y = DECK_Y

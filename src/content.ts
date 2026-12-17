@@ -95,6 +95,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_guard', name: '봉인을 연 자', desc: '고대 용 유적의 수호자 처치', title: '용의 무덤을 연 자', titleBonus: { atk: 4, def: 3 }, check: (s) => kills(s, 'guardian') >= 1 },
   { id: 'a_skel40', name: '묘지기', desc: '해골 40마리 처치', title: '묘지기', titleBonus: { def: 4 }, check: (s) => kills(s, 'skeleton') + kills(s, 'skknight') >= 40, progress: (s) => [kills(s, 'skeleton') + kills(s, 'skknight'), 40] },
   { id: 'a_boss', name: '철갑을 부순 자', desc: '철갑 짐승 처치', title: '철갑 파괴자', titleBonus: { atk: 3, crit: 1 }, check: (s) => kills(s, 'boss') >= 1 },
+  { id: 'a_captain', name: '검은 돛을 꺾은 자', desc: '검은 돛 선장 바르바로사 처치', title: '항구의 수호자', titleBonus: { atk: 5, crit: 1 }, check: (s) => kills(s, 'captain') >= 1 },
+  { id: 'a_pirate40', name: '해적 사냥꾼', desc: '밀수꾼과 해적 40명 처치', title: '해적 사냥꾼', titleBonus: { def: 4 }, check: (s) => kills(s, 'smuggler') + kills(s, 'corsair') >= 40, progress: (s) => [kills(s, 'smuggler') + kills(s, 'corsair'), 40] },
+  { id: 'a_ch3', name: '검은 돛', desc: '3장을 마쳐요', title: '항구의 은인', titleBonus: { hp: 4 }, check: (s) => qDone(s, 'c3_end') },
   { id: 'a_ch1', name: '첫 번째 문', desc: '1장을 마쳐요', title: '문을 본 자', titleBonus: { hp: 3 }, check: (s) => qDone(s, 'end') },
   { id: 'a_lv10', name: '성장', desc: '레벨 10 달성', title: '숙련된 모험가', titleBonus: { hp: 2, atk: 2 }, check: (s) => s.level >= 10, progress: (s) => [s.level, 10] },
   { id: 'a_rich', name: '부자', desc: '금화 1,000개 모으기', title: '거상', check: (s) => s.gold >= 1000, progress: (s) => [s.gold, 1000] },
@@ -115,15 +118,20 @@ export const CODEX_ENEMIES: { kind: string; name: string; desc: string; where: s
   { kind: 'skknight', name: '해골 기사', desc: '갑옷을 입은 채 일어난 옛 기사. 칼을 휘둘러 주변을 쓸어요.', where: '옛 전장 묘지' },
   { kind: 'yeti', name: '변이 설인', desc: '국경 너머 설산에서 내려온 설인. 문의 기운에 물들었어요.', where: '설산 기슭' },
   { kind: 'guardian', name: '고대 용 유적의 수호자', desc: '돌과 금빛 룬으로 이루어진 날개 달린 거인. 용의 무덤 봉인을 지켜요.', where: '용의 무덤' },
+  { kind: 'smuggler', name: '검은 돛 밀수꾼', desc: '유적의 문돌을 몰래 빼돌리는 무리. 찌르기가 날카로워요.', where: '밀수꾼 야영지' },
+  { kind: 'corsair', name: '검은 돛 해적', desc: '빠른 칼놀림으로 몰아치는 여자 해적. 돌며 베기를 조심하세요.', where: '밀수꾼 야영지, 검은 돛 은신처' },
+  { kind: 'captain', name: '검은 돛 선장 바르바로사', desc: '가면 쓴 손님에게 문돌을 팔아넘기던 거구의 선장. 바닷속 촉수를 부려요.', where: '검은 돛 은신처' },
 ]
 export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
   { id: 'orban', name: '오르반', desc: '교역 도시의 길잡이. 은퇴한 모험가로, 20년 전의 일을 무언가 알고 있어요.' },
   { id: 'leona', name: '레오나 발크레스트', desc: '서쪽 왕국 기사단의 기사. 고지식하지만 맹세를 저버리지 않아요.' },
   { id: 'merchant', name: '광장 상인', desc: '처음 온 모험가에게 회복약을 나눠 주는 넉살 좋은 상인.' },
   { id: 'felix', name: '펠릭스 아더윈', desc: '마법 학원의 교수. 차원문과 옛 봉인을 연구해요. 학자는 원래 불친절하다고 우겨요.' },
+  { id: 'bram', name: '항구장 브람', desc: '교역 도시 항구를 맡은 덩치 큰 사내. 목소리만큼 마음도 커요.' },
+  { id: 'gordon', name: '어부 고든', desc: '서쪽 해안 오두막에 사는 늙은 어부. 바다 일이라면 모르는 게 없어요.' },
   { id: 'sylvia', name: '실비아 녹턴', desc: '왕국 정보부의 첩보원. 레오나를 감시하라는 명령을 받았지만, 지금은 일행의 편이에요.' },
 ]
-export const ZONES = ['교역 도시', '서쪽 들판', '서쪽 초소', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '동쪽 문 밖']
+export const ZONES = ['교역 도시', '교역 도시 · 중앙 광장', '교역 도시 · 서문 시장', '교역 도시 · 창고 거리', '교역 도시 · 항구', '교역 도시 · 물빛 공원', '서쪽 들판', '고요한 숲', '남쪽 해안', '어부 오두막', '밀수꾼 야영지', '검은 돛 은신처', '왕국 국경 관문', '서쪽 왕국', '기사단 초소', '서쪽 왕국 · 북쪽 구릉', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '동쪽 문 밖']
 
 // 방어구, 음식, 칭호에서 오는 능력치 (모두 +%)
 export function extraMods(s: SaveData) {

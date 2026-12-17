@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { getSync } from '../engine/assets'
+import { src as kitSrc } from '../world/kit'
 import { ENEMIES, BOSS_KINDS, type EnemyDef, type EnemyKind } from '../data'
 const isBoss = (k: EnemyKind) => BOSS_KINDS.includes(k)
 import type { World } from '../world/world'
@@ -31,8 +32,13 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   skeleton: { file: 'enemies/Skeleton_Minion.glb', height: 1.85, tint: 0xe6dccb, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt' } },
   skknight: { file: 'enemies/Skeleton_Warrior.glb', height: 2.1, tint: 0xd8d0c4, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt' } },
   yeti: { file: 'enemies/Yeti.glb', height: 2.7, tint: 0xe4dcff, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
-  guardian: { file: 'enemies/Demon.glb', height: 4.6, tint: 0xd8bf86, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } }
+  guardian: { file: 'enemies/Demon.glb', height: 4.6, tint: 0xd8bf86, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  // 3장: 검은 돛 밀수꾼들
+  smuggler: { file: 'enemies/Henry.glb', height: 1.85, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  corsair: { file: 'enemies/Anne.glb', height: 1.78, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  captain: { file: 'enemies/Captain_Barbarossa.glb', height: 2.9, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } }
 }
+const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain']
 type EAnim = 'idle' | 'walk' | 'run' | 'attack' | 'heavy' | 'hit' | 'dead' | 'roar'
 
 function buildModel(kind: EnemyKind) {
@@ -84,6 +90,25 @@ function buildModel(kind: EnemyKind) {
       c.position.set(Math.cos(a) * 1.2, spec.height * 0.62 + Math.sin(a * 2) * 0.2, Math.sin(a) * 1.2)
       c.userData.orbit = a
       g.add(c)
+    }
+  } else if (PIRATES.includes(kind)) {
+    // 오른손에 해적 칼 (손가락 뼈의 부모가 손이에요)
+    let hand: THREE.Object3D | null = null
+    model.traverse((o) => { if (!hand && /Middle1\.R|Index1\.R/.test(o.name)) hand = o.parent })
+    if (hand) {
+      const h = hand as THREE.Object3D
+      const blade = kitSrc('harbor.glb', kind === 'captain' ? 'Weapon_Sword_2' : 'Weapon_Cutlass').clone(true)
+      const bb = new THREE.Box3().setFromObject(blade)
+      const size = bb.getSize(new THREE.Vector3())
+      const len = Math.max(size.x, size.y, size.z)
+      g.updateMatrixWorld(true)
+      const ws = h.getWorldScale(new THREE.Vector3()).x
+      const want = kind === 'captain' ? 1.6 : 0.95
+      blade.scale.setScalar(want / Math.max(0.01, len * ws))
+      // 칼자루가 손에, 칼날은 손등 쪽 앞을 향하게
+      blade.rotation.set(Math.PI / 2, 0, 0)
+      blade.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; (o as THREE.Mesh).frustumCulled = false } })
+      h.add(blade)
     }
   } else if (kind !== 'wolf') {
     const crystal = new THREE.MeshStandardMaterial({ color: 0xc58cff, emissive: 0x7a2fd0, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 })
@@ -282,6 +307,26 @@ export class Enemy {
     if (k === 'yeti') return Math.random() < 0.4
       ? this.startAttack('leap', 1.0, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3.4 }])
       : this.startAttack('bite', 0.7, atk, [{ kind: 'circle', x: fx(1.8), z: fz(1.8), r: 2.6 }])
+    if (k === 'smuggler') return Math.random() < 0.3
+      ? this.startAttack('lunge', 0.7, atk * 1.2, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 5, w: 1.6 }])
+      : this.startAttack('slash', 0.55, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3, yaw, arc: 1.5 }])
+    if (k === 'corsair') return Math.random() < 0.35
+      ? this.startAttack('spin', 0.8, atk * 1.15, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 3.4 }])
+      : this.startAttack('slash', 0.5, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3, yaw, arc: 1.3 }])
+    if (k === 'captain') {
+      const sp = this.phase2 ? 0.8 : 1
+      const r = Math.random()
+      if (this.phase2 && r < 0.3) {
+        // 촉수 소환: 바닷속에서 촉수가 튀어나와요
+        const shapes: Shape[] = []
+        for (let i = 0; i < 5; i++) { const a = Math.random() * Math.PI * 2, d = i === 0 ? 0 : 3 + Math.random() * 7; shapes.push({ kind: 'circle', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: 2.4 }) }
+        return this.startAttack('tentacle', 1.25 * sp, atk * 1.15, shapes)
+      }
+      if (dist > 8 || r < 0.22) return this.startAttack('charge', 0.95 * sp, atk * 1.25, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 18, w: 3.4 }])
+      if (r < 0.55) return this.startAttack('cleave', 0.75 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 5.5, yaw, arc: 2.2 }])
+      if (r < 0.78) return this.startAttack('spin', 1.0 * sp, atk * 1.2, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 5.5 }])
+      return this.startAttack('cannon', 1.3 * sp, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3.6 }, { kind: 'circle', x: fx(6), z: fz(6), r: 3 }])
+    }
     if (k === 'guardian') {
       const sp = this.phase2 ? 0.8 : 1
       const r = Math.random()
@@ -333,10 +378,32 @@ export class Enemy {
       if (s.kind === 'circle') { this.host.fx.ring(c, gold ? 0xffd27a : big ? 0xffa060 : 0xd9a0ff, s.r * 1.1); if (big) this.host.fx.burst(c.setY(c.y + 0.5), gold ? 0xffe0a0 : 0xb09070, 1.5) }
       else this.host.fx.slash(c.setY(c.y + 1), this.yaw, gold ? (a.name === 'breath' ? 0xffb050 : 0xffe0a0) : 0xff8a6a, s.kind === 'sector' ? s.r : 3)
     }
-    if (big) this.host.shake(a.name === 'slam' || a.name === 'rocks' || a.name === 'runes' ? 0.5 : 0.25)
+    if (a.name === 'tentacle') for (const sh of a.shapes) if (sh.kind === 'circle') this.tentacle(sh.x, sh.z)
+    if (big) this.host.shake(a.name === 'slam' || a.name === 'rocks' || a.name === 'runes' || a.name === 'tentacle' || a.name === 'cannon' ? 0.5 : 0.25)
     this.clearAttack()
     this.state = 'recover'
     this.timer = big ? (this.phase2 ? 0.7 : 1.1) : 0.8
+  }
+
+  // 땅에서 촉수가 솟았다가 가라앉아요
+  private tentacle(x: number, z: number) {
+    const t = getSync('enemies/Enemy_Tentacle.glb').scene.clone(true)
+    const box = new THREE.Box3().setFromObject(t)
+    const k = 3.2 / Math.max(0.01, box.max.y - box.min.y)
+    t.scale.setScalar(k)
+    t.rotation.y = Math.random() * Math.PI * 2
+    const y = this.host.world.groundAt(x, z)
+    t.position.set(x, y - 3.2, z)
+    this.host.world.group.parent?.add(t)
+    const t0 = performance.now()
+    const tick = () => {
+      const e = (performance.now() - t0) / 1000
+      const up = e < 0.25 ? e / 0.25 : e < 1.1 ? 1 : Math.max(0, 1 - (e - 1.1) / 0.5)
+      t.position.y = y - 3.2 + up * 3.2
+      t.rotation.z = Math.sin(e * 9) * 0.12
+      if (e < 1.6) requestAnimationFrame(tick); else t.removeFromParent()
+    }
+    tick()
   }
 
   update(dt: number, t: number, camera: THREE.Camera) {

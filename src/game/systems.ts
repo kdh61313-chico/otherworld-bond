@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { src } from '../world/kit'
-import { heightAt, pathDist, PLACES, CITY_R, BOUNDS, fbm } from '../world/terrain'
+import { heightAt, pathDist, PLACES, CITY_R, BOUNDS, fbm, seaD } from '../world/terrain'
+import { SPOTS, HOME_YAW } from '../world/city'
 import { ITEMS, addItem, removeItem, itemCount } from '../items'
 import { NODE_DROPS, MOUNTS, FURNITURE, ACHIEVEMENTS, lifeLevel, type NodeKind } from '../content'
 import type { Game } from './game'
@@ -15,8 +16,8 @@ interface GatherNode { kind: NodeKind; pos: THREE.Vector3; mesh: THREE.Object3D;
 
 // 내 집: 도시와 멀리 떨어진 곳에 방 하나 (들어가면 그리로 옮겨요)
 export const HOME = { x: -900, z: 0, w: 14, d: 12 }
-// 도시 바깥 고리의 42° 집이 내 집이에요. 그 집 앞(도시 안쪽)에 문 표지가 있어요
-export const HOME_DOOR = new THREE.Vector3(Math.cos(0.733) * 37.6, 0, Math.sin(0.733) * 37.6)
+// 동쪽 큰길가의 벽돌집이 내 집이에요. 그 집 문 앞에 표지가 있어요
+export const HOME_DOOR = SPOTS.home.clone()
 
 export class Systems {
   nodes: GatherNode[] = []
@@ -69,7 +70,7 @@ export class Systems {
       this.nodeGroup.add(m)
       this.nodes.push({ kind, pos: new THREE.Vector3(x, y, z), mesh: m, ready: 0 })
     }
-    const free = (x: number, z: number) => Math.hypot(x, z) > CITY_R + 10 && pathDist(x, z) > 4 && Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) > 20
+    const free = (x: number, z: number) => Math.hypot(x, z) > CITY_R + 10 && seaD(x, z) < -6 && pathDist(x, z) > 4 && Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) > 20
     for (let n = 0, t = 0; n < 70 && t < 3000; t++) {
       const x = BOUNDS.minX + 20 + rand() * (BOUNDS.maxX - BOUNDS.minX - 40), z = BOUNDS.minZ + 20 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 40)
       if (!free(x, z) || heightAt(x, z) > 14) continue
@@ -242,7 +243,7 @@ export class Systems {
     sign.position.set(0, 3, 0.1)
     g.add(door, sign)
     g.position.set(HOME_DOOR.x, heightAt(HOME_DOOR.x, HOME_DOOR.z), HOME_DOOR.z)
-    g.rotation.y = Math.atan2(-HOME_DOOR.x, -HOME_DOOR.z)
+    g.rotation.y = HOME_YAW
     this.g.scene.add(g)
   }
 
@@ -318,7 +319,7 @@ export class Systems {
     this.editing = false
     if (this.ghost) { this.homeGroup.remove(this.ghost); this.ghost = null }
     const p = this.g.player
-    p.pos.copy(HOME_DOOR).multiplyScalar(0.92)
+    p.pos.copy(HOME_DOOR).add(new THREE.Vector3(Math.sin(HOME_YAW) * 1.8, 0, Math.cos(HOME_YAW) * 1.8))
     p.pos.y = heightAt(p.pos.x, p.pos.z)
   }
   // 집 안 벽 안쪽에만 있게

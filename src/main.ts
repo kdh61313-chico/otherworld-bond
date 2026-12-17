@@ -30,16 +30,12 @@ renderer.scene.add(world.group)
 let mode: 'title' | 'create' | 'game' = 'title'
 let game: Game | null = null
 let preview: Avatar | null = null
-let t = 0
 
-// 타이틀 화면에서는 카메라가 도시 위를 천천히 돌아요
-function titleCamera(dt: number) {
-  t += dt * 0.05
+// 타이틀 화면은 2D 수묵 산수화가 배경이라 3D는 그리지 않아요 (카메라만 도시에 둬요)
+function titleCamera(_dt: number) {
   const cam = renderer.camera
-  cam.position.set(Math.cos(t) * 70, 32, Math.sin(t) * 70)
-  cam.lookAt(-20, 4, 0)
-  renderer.followSun(new THREE.Vector3(0, 0, 0))
-  world.update(dt, t * 20, cam.position)
+  cam.position.set(60, 30, 60)
+  cam.lookAt(0, 4, 0)
 }
 
 let previewYaw = 0.3
@@ -169,7 +165,7 @@ function frame(now: number) {
   if (mode === 'game' && game) game.update(dt)
   else if (mode === 'create') { if (preview) { preview.root.rotation.y += (previewYaw - preview.root.rotation.y) * Math.min(1, dt * 8); preview.update(dt) } createCamera(dt) }
   else titleCamera(dt)
-  renderer.render()
+  if (mode !== 'title') renderer.render()
   requestAnimationFrame(frame)
 }
 

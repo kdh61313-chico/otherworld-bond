@@ -5,6 +5,7 @@
 //   tilakverse-assets    (github.com/tilakpatell/tilakverse-assets, quaternius/ 폴더)
 //   mvk                  (github.com/J-Ponzo/gltf-medieval-village-megakit)
 //   kk-adv               (github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0)
+//   pirate               (github.com/SGTpepperoni94/quaternius-pirate-kit, Quaternius Pirate Kit)
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import {
@@ -28,13 +29,15 @@ const MF = path.join(SRC, 'moorfall-assets');
 const QT = path.join(SRC, 'tilakverse-assets/quaternius');
 const NAT = path.join(QT, 'stylized-nature-megakit/glTF');
 const VIL = path.join(SRC, 'mvk/glTF');
+const PK = path.join(SRC, 'pirate/models');
 const KK = path.join(SRC, 'kk-adv/addons/kaykit_character_pack_adventures/Assets/gltf');
 
-async function finish(doc, out, { tex = 1024, anim = false, compress = true } = {}) {
+async function finish(doc, out, { tex = 1024, anim = false, compress = true, lossless = false } = {}) {
   const steps = [dedup(), prune({ keepLeaves: false })];
   if (anim) steps.push(resample({ tolerance: 0.002 }));
   if (doc.getRoot().listTextures().length) {
-    steps.push(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [tex, tex], quality: 85 }));
+    // 작은 색 팔레트 아틀라스는 손실 압축하면 색이 다 뭉개져요 → 무손실
+    steps.push(textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [tex, tex], quality: 85, lossless }));
   }
   await doc.transform(...steps);
   await doc.transform(prune({ keepLeaves: false }), unpartition());
@@ -159,6 +162,18 @@ if (run('enemies')) {
   fs.mkdirSync(path.join(OUT, 'enemies'), { recursive: true });
   for (const n of ['Wolf', 'Orc', 'Orc_Enemy', 'Demon', 'Bull', 'Yeti', 'Tribal', 'Skeleton_Warrior', 'Skeleton_Minion']) {
     await single(path.join(MF, 'enemies', n + '.glb'), `enemies/${n}.glb`, { tex: 512 });
+  }
+}
+
+// ---------- 항구 (해적 키트) ----------
+if (run('harbor')) {
+  const names = ['Ship_Large', 'Ship_Small', 'Environment_Dock', 'Environment_Dock_Broken', 'Environment_Dock_Pole', 'Environment_Cliff1', 'Environment_Cliff2', 'Environment_Cliff3', 'Environment_Cliff4',
+    'Environment_Rock_1', 'Environment_Rock_3', 'Environment_Sawmill', 'Prop_Anchor', 'Prop_Barrel', 'Prop_Bucket', 'Prop_Bucket_Fishes', 'Prop_Cannon', 'Prop_CannonBall',
+    'Prop_Chest_Closed', 'Prop_Chest_Gold', 'Prop_Coins', 'Prop_Fish_Mackerel', 'Prop_Fish_Tuna', 'Prop_GoldBag', 'Prop_Bottle_1', 'Prop_Bottle_2', 'Weapon_Cutlass', 'Weapon_Sword_2'];
+  await bundle(names.map(n => ({ file: path.join(PK, n + '.gltf'), name: n })), 'harbor.glb', { tex: 512, lossless: true });
+  fs.mkdirSync(path.join(OUT, 'enemies'), { recursive: true });
+  for (const n of ['Characters_Henry', 'Characters_Anne', 'Characters_Captain_Barbarossa', 'Enemy_Tentacle']) {
+    await single(path.join(PK, n + '.gltf'), `enemies/${n.replace('Characters_', '')}.glb`, { tex: 512, anim: true, lossless: true });
   }
 }
 

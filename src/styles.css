@@ -76,7 +76,9 @@ b, strong { font-weight: 700; }
 .title-screen { flex-direction: row; align-items: flex-end; justify-content: flex-start; padding: 0 0 9vh 7vw; background:
   radial-gradient(ellipse 75% 70% at 55% 55%, rgba(236, 228, 210, 0) 40%, rgba(226, 216, 194, 0.75) 100%),
   linear-gradient(90deg, rgba(232, 222, 200, 0.85), rgba(232, 222, 200, 0.2) 38%, rgba(232, 222, 200, 0) 60%, rgba(232, 222, 200, 0.55)); }
-body.title-mode canvas { filter: grayscale(0.92) sepia(0.28) contrast(1.15) brightness(1.08); }
+body.title-mode #app > canvas, body.title-mode > canvas { visibility: hidden; }
+.ink-scape { position: absolute; inset: 0; z-index: -1; pointer-events: none; }
+.title-screen { isolation: isolate; }
 .title-screen::before { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0.35; mix-blend-mode: multiply;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .85 0 0 0 0 .75 0 0 0 .7 0'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23n)'/%3E%3C/svg%3E"); }
 @keyframes fadein { from { opacity: 0; } }

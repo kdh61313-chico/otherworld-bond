@@ -4,7 +4,7 @@ import { getSync } from '../engine/assets'
 
 // ───── 에셋 조각 꺼내기 ─────
 const parts = new Map<string, Map<string, THREE.Object3D>>()
-export function src(file: 'village.glb' | 'nature.glb', name: string): THREE.Object3D {
+export function src(file: 'village.glb' | 'nature.glb' | 'harbor.glb', name: string): THREE.Object3D {
   let m = parts.get(file)
   if (!m) {
     m = new Map()
@@ -81,7 +81,7 @@ export class Batcher {
   private buckets = new Map<THREE.Material, THREE.BufferGeometry[]>()
   private tmp = new THREE.Matrix4()
 
-  add(file: 'village.glb' | 'nature.glb', name: string, m: THREE.Matrix4) {
+  add(file: 'village.glb' | 'nature.glb' | 'harbor.glb', name: string, m: THREE.Matrix4) {
     for (const s of subs(src(file, name))) {
       const g = floatGeo(s.geo)
       g.applyMatrix4(this.tmp.multiplyMatrices(m, s.local))
@@ -215,7 +215,7 @@ export interface Box { x: number; z: number; hw: number; hd: number; rot: number
 // ───── 모듈식 집 짓기 ─────
 const H = 3.12
 const ROOFS: Record<number, number[]> = { 4: [4, 6, 8], 6: [4, 6, 8, 10, 12, 14], 8: [8, 10, 12, 14] }
-export interface HouseOpts { w: 4 | 6 | 8; l: number; floors: 1 | 2; brick?: boolean; seed?: number; chimney?: boolean }
+export interface HouseOpts { w: 4 | 6 | 8; l: number; floors: 1 | 2 | 3; brick?: boolean; seed?: number; chimney?: boolean }
 
 export function houseSizes(w: 4 | 6 | 8) { return ROOFS[w] }
 

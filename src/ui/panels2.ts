@@ -69,6 +69,7 @@ const JOURNAL: Record<string, string[]> = {
   portal: DIALOG.portal, mutants: DIALOG.mutants_done, report: DIALOG.report, end: DIALOG.end,
   c2_letter: DIALOG.c2_letter, c2_hazel: DIALOG.c2_hazel, c2_skel: DIALOG.c2_skel_done, c2_back: DIALOG.c2_back, c2_felix: DIALOG.c2_felix,
   c2_runes: DIALOG.c2_runes_done, c2_spy: DIALOG.c2_spy, c2_yeti: DIALOG.c2_yeti_done, c2_tomb: DIALOG.c2_tomb, c2_guard: DIALOG.c2_guard_done, c2_oath: DIALOG.c2_oath,
+  c3_rumor: DIALOG.c3_rumor, c3_bram: DIALOG.c3_bram, c3_crates: DIALOG.c3_crates_done, c3_gordon: DIALOG.c3_gordon, c3_camp: DIALOG.c3_camp_done, c3_cove: DIALOG.c3_cove, c3_captain: DIALOG.c3_captain_done, c3_end: DIALOG.c3_end,
 }
 let openEntry = ''
 export function journalHtml(c: ExtraCtx) {
