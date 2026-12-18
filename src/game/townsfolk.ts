@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { FOLK, TOWNS, TOWN_LINES, ROLE_TALK } from './realms'
+import type { RaceId } from '../data'
 import { Avatar, HAIR_COLORS, SKIN_TONES, OUTFIT_COLORS, type Anim } from '../char/avatar'
 import type { Look } from '../save'
 import type { World } from '../world/world'
@@ -63,7 +65,7 @@ const JOBS = ['짐꾼', '빵집', '여행자', '꽃 파는', '상인', '선원',
 
 interface Walker {
   avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement
-  town: 'city' | 'hazel' | 'post'; name: string; role: string; seed: number
+  town: string; name: string; role: string; seed: number; realm?: string
   // 걷는 사람: 길찾기 경로
   route: THREE.Vector3[]; wait: number; speed: number; stuckT: number; last: THREE.Vector3
   // 서 있는 사람
@@ -117,18 +119,34 @@ export class Townsfolk {
     }
   }
 
-  private add(o: { town: Walker['town']; name: string; role: string; body: 'm' | 'f'; x: number; z: number; kid?: boolean; still?: Walker['still']; outfit?: string; style?: 'peasant' | 'ranger'; hat?: number }) {
+  /** 맵 곳곳의 마을과 숨겨진 왕국 주민 */
+  addRealmFolk(quality: 'low' | 'high') {
+    for (const f of FOLK) {
+      const t = TOWNS.find((k) => k.id === f.town)!
+      if (!f.still && quality === 'low' && this.rand() < 0.4) continue
+      const a = this.rand() * Math.PI * 2, r = this.rand() * t.r
+      this.add({
+        town: f.town, name: f.name, role: f.role ?? '', body: f.body, kid: f.kid, race: f.race, skin: f.skin, realm: t.realm,
+        x: f.still ? f.still.x : t.x + Math.cos(a) * r, z: f.still ? f.still.z : t.z + Math.sin(a) * r,
+        still: f.still ? { yaw: f.still.yaw, anim: f.still.anim ?? 'idle' } : undefined, outfit: f.outfit, style: f.style, hat: f.hat,
+      })
+    }
+  }
+  /** 아직 열리지 않은 왕국의 주민은 숨겨요 */
+  hiddenRealm: (realm: string) => boolean = () => false
+
+  private add(o: { town: Walker['town']; name: string; role: string; body: 'm' | 'f'; x: number; z: number; kid?: boolean; still?: Walker['still']; outfit?: string; style?: 'peasant' | 'ranger'; hat?: number; race?: RaceId; skin?: string; realm?: string }) {
     const rand = this.rand
     const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)]
     const hatRoll = rand()
     const look: Look = {
       model: 0, body: o.body, style: o.style ?? (rand() < 0.6 ? 'peasant' : 'ranger'), hairStyle: Math.floor(rand() * (o.body === 'm' ? 6 : 5)),
-      beard: o.body === 'm' && !o.kid && rand() < 0.35, hair: pick(HAIR_COLORS), skin: pick(SKIN_TONES), outfit: o.outfit ?? pick(OUTFIT_COLORS),
-      height: o.kid ? 0.78 : 0.92 + rand() * 0.14,
+      beard: o.body === 'm' && !o.kid && (o.race === 'dwarf' ? rand() < 0.95 : rand() < 0.35), hair: pick(HAIR_COLORS), skin: o.skin ?? pick(SKIN_TONES), outfit: o.outfit ?? pick(OUTFIT_COLORS),
+      height: (o.kid ? 0.78 : 0.92 + rand() * 0.14) * (o.race === 'dwarf' ? 0.78 : o.race === 'elf' ? 1.06 : 1),
       acc: { hat: o.hat ?? (hatRoll < 0.12 ? 7 : hatRoll < 0.2 ? 4 : hatRoll < 0.26 ? 6 : 0), belt: rand() < 0.4 },
       colors: { legs: pick(OUTFIT_COLORS), feet: pick(['#3a2a1a', '#5a4030', '#2a2420']) },
     } as Look
-    const avatar = new Avatar(look, 'human')
+    const avatar = new Avatar(look, o.race ?? 'human')
     avatar.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = false })
     const pos = new THREE.Vector3(o.x, this.world.groundAt(o.x, o.z), o.z)
     avatar.root.position.copy(pos)
@@ -139,7 +157,7 @@ export class Townsfolk {
     label.textContent = o.name
     this.layer.appendChild(label)
     this.walkers.push({
-      avatar, pos, label, town: o.town, name: o.name, role: o.role, seed: this.walkers.length * 3,
+      avatar, pos, label, town: o.town, name: o.name, role: o.role, seed: this.walkers.length * 3, realm: o.realm,
       route: [], wait: rand() * 4, speed: (o.kid ? 1.7 : 1.15) + rand() * 0.35, stuckT: 0, last: pos.clone(), still: o.still,
     })
   }
@@ -153,6 +171,8 @@ export class Townsfolk {
   line(w: Walker, chapter: number) {
     let pool: string[]
     if (w.town === 'hazel') pool = LINES_HAZEL
+    else if (w.role && ROLE_TALK[w.role]) { const L = ROLE_TALK[w.role]; const i = Math.min(w.seed, L.length - 1); w.seed++; return L[i] }
+    else if (TOWN_LINES[w.town]) pool = TOWN_LINES[w.town]
     else if (w.role && ROLE_LINES[w.role]) pool = ROLE_LINES[w.role]
     else pool = chapter >= 4 ? [...LINES_CH4, ...LINES_CH3.slice(2), ...LINES_CH1.slice(5)] : chapter >= 3 ? [...LINES_CH3, ...LINES_CH1.slice(5)] : chapter >= 2 ? [...LINES_CH2, ...LINES_CH1.slice(4)] : LINES_CH1
     w.seed++
@@ -188,7 +208,7 @@ export class Townsfolk {
     const v = new THREE.Vector3()
     for (const w of this.walkers) {
       const d = w.pos.distanceTo(player)
-      const vis = d < 85
+      const vis = d < 85 && !(w.realm && this.hiddenRealm(w.realm))
       w.avatar.root.visible = vis
       if (!vis) { w.label.style.display = 'none'; if (!w.still && w.town === 'city' && d < 260) this.step(w, dt, false); continue }
       // 플레이어가 가까이 오면 멈춰서 쳐다봐요
@@ -223,6 +243,11 @@ export class Townsfolk {
     if (w.town === 'hazel' && !w.route.length) {
       const a = this.rand() * Math.PI * 2, r = 4 + this.rand() * 9
       w.route = [new THREE.Vector3(PLACES.border.x + Math.cos(a) * r, 0, PLACES.border.y + Math.sin(a) * r)]
+    }
+    const tw = w.town !== 'city' && w.town !== 'post' && w.town !== 'hazel' ? TOWNS.find((t) => t.id === w.town) : null
+    if (tw && !w.route.length) {
+      const a = this.rand() * Math.PI * 2, r = this.rand() * tw.r
+      w.route = [new THREE.Vector3(tw.x + Math.cos(a) * r, 0, tw.z + Math.sin(a) * r)]
     }
     if (!w.route.length) { this.plan(w); if (!w.route.length) { w.wait = 2; return } }
     const tgt = w.route[0]

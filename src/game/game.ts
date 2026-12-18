@@ -4,7 +4,7 @@ import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '
 import type { Renderer } from '../engine/renderer'
 import { Input } from '../engine/input'
 import { World, DUNGEON, CITY_SPAWN, DUNGEON_EXIT } from '../world/world'
-import { PLACES, CITY_R, WALL_R, KINGDOM_X, RUNE_STONES, seaD } from '../world/terrain'
+import { PLACES, CITY_R, WALL_R, KINGDOM_X, EMPIRE_X, RUNE_STONES, seaD } from '../world/terrain'
 import { SPOTS, CRATE_SPOTS } from '../world/city'
 import { Avatar, type Anim } from '../char/avatar'
 import { Effects } from './fx'
@@ -16,10 +16,13 @@ import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
 import { TouchControls } from '../ui/touch'
 import { dialogBox, inkTransition, menuScreen, radialMenu, esc } from '../ui/screens'
+import { RealmSys, REALM_SIDE, SHOPS, townZone } from './realms'
+import { SIDE } from './side'
 import { bagHtml, statsHtml, treeHtml, questHtml, shopHtml, panelAct, type PanelCtx } from '../ui/panels'
 import { gearHtml, achHtml, codexHtml, journalHtml, socialHtml, lifeHtml, mountHtml, extraAct, type ExtraCtx } from '../ui/panels2'
 import { Systems, HOME_DOOR } from './systems'
 import { Townsfolk } from './townsfolk'
+import { setNightGlow, tickAtmos, LampLights } from '../engine/atmos'
 import { titleName } from '../content'
 import { SideQuests } from './side'
 import { checkSecrets, EGGS, type Egg } from './secrets'
@@ -29,6 +32,8 @@ interface Npc { id: string; name: string; avatar: Avatar; pos: THREE.Vector3; la
 const QI = (id: string) => QUESTS.findIndex((q) => q.id === id)
 const DEN_OUTSIDE = new THREE.Vector3(PLACES.den.x + 9, 0, PLACES.den.y + 10)
 // 모험가 길드 문 옆의 의뢰 게시판
+const _sunDir = new THREE.Vector3()
+const mixC = (night: number, day: number, duskC: number, d: number, dusk: number) => new THREE.Color(night).lerp(new THREE.Color(day), d).lerp(new THREE.Color(duskC), dusk * 0.55).getHex()
 const BOARD_AT = { x: SPOTS.guildDoor.x - 4.6, z: SPOTS.guildDoor.z + 1.6, yaw: 0 }
 
 export class Game implements EnemyHost, PlayerHost {
@@ -43,7 +48,11 @@ export class Game implements EnemyHost, PlayerHost {
   touch: TouchControls | null = null
   npcs: Npc[] = []
   folk!: Townsfolk
+  lampLights: LampLights | null = null
   side!: SideQuests
+  realm?: RealmSys
+  private borderT = 0
+  shopStock?: string[]
   xpTable = XP_TABLE
   private npcLayer: HTMLDivElement
   private dialogOpen = false
@@ -60,6 +69,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.scene = renderer.scene
     this.camera = renderer.camera
     this.fx = new Effects(this.scene, this.camera)
+    if (save.settings.quality === 'high') { this.fx.flashLight = new THREE.PointLight(0xffffff, 0, 18, 1.5); this.scene.add(this.fx.flashLight) }
     this.input = new Input(renderer.renderer.domElement)
     this.enemies = new EnemyManager(this)
     this.player = new Player(save, this)
@@ -82,8 +92,16 @@ export class Game implements EnemyHost, PlayerHost {
       else if (id && save.quest > 0) { save.quest = Math.max(0, QI(id)); save.questCount = 0 }
       ;(save.flags ??= {}).qv2 = true
     }
+    // 4장에 숨 돌릴 퀘스트 셋이 들어가며 뒤쪽 순서가 셋 밀렸어요
+    if (!save.flags?.qv3) {
+      if (save.flags?.qv2 && save.quest > QI('c4_morg')) save.quest = Math.min(QUESTS.length, save.quest + 3)
+      ;(save.flags ??= {}).qv3 = true
+    }
     this.buildNpcs()
     this.folk = new Townsfolk(this.scene, this.world, this.npcLayer, save.settings.quality)
+    this.folk.addRealmFolk(save.settings.quality)
+    this.folk.hiddenRealm = (r) => !this.save.flags?.['realm_' + r]
+    if (!SIDE.some((d) => d.id === REALM_SIDE[0].id)) SIDE.push(...REALM_SIDE)
     this.setupSpawns()
     this.sys = new Systems(this)
     this.side = new SideQuests({
@@ -101,6 +119,14 @@ export class Game implements EnemyHost, PlayerHost {
       setDialogOpen: (on) => { this.dialogOpen = on },
     })
     this.buildBoard()
+    this.realm = new RealmSys({
+      save: this.save, world: this.world, scene: this.scene,
+      hour: () => this.hour(), isNight: () => this.isNight(), emote: () => this.player.emote, playerPos: () => this.player.pos,
+      give: (id, n, from) => this.give(id, n, from), talk: (l, d) => this.talk(l, d),
+      banner: (t, sub) => this.hud.banner(t, sub), log: (m) => this.hud.log(m, 'sys'),
+      ring: (pos, c) => this.fx.ring(pos, c, 8, 1.2), shake: (a) => this.shake(a), persist: () => { this.sys.checkAchievements(); this.persist() },
+    })
+    if (save.settings.quality === 'high') this.lampLights = new LampLights(this.scene, 6)
     if (vrm) this.player.avatar.loadVrm(vrm).catch(() => this.toast('VRM 모델을 불러오지 못했어요. 기본 모델로 할게요'))
 
     if (save.settings.online) {
@@ -149,6 +175,11 @@ export class Game implements EnemyHost, PlayerHost {
     mk('bram', '항구장 브람', { model: 0, body: 'm', style: 'peasant', hairStyle: 0, beard: true, hair: '#8a4a2a', skin: '#e8b898', outfit: '#2a4a6a', height: 1.08, acc: { hat: 7 } } as Look, SPOTS.bram.x, SPOTS.bram.z, Math.PI, undefined, 'fold')
     mk('gordon', '어부 고든', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#b0a898', skin: '#d8a888', outfit: '#5a6a4a', height: 0.98, acc: { hat: 2 } } as Look, PLACES.hut.x + 3, PLACES.hut.y + 4, 0.6, undefined, 'idle')
     mk('masked', '가면 쓴 손님', { model: 0, body: 'm', style: 'ranger', hairStyle: 5, hair: '#1a1820', skin: '#d8d2dc', outfit: '#3a3446', height: 1.06, acc: { hood: true, pauldron: true } } as Look, PLACES.portal.x, PLACES.portal.y - 7, 0, undefined, 'channel')
+    // 5장: 동쪽 제국 사람들
+    const C = PLACES.cheongha
+    mk('yeon', '연무진', { model: 0, body: 'm', style: 'ranger', hairStyle: 1, hair: '#141214', skin: '#f2d6c0', outfit: '#3a6a8a', height: 1.02, acc: { belt: true } } as Look, C.x + 4, C.y + 2, -1.2, { name: '청강검', kind: 'light', range: 2, speed: 1, power: 1 }, 'fold')
+    mk('baek', '백리환', { model: 0, body: 'm', style: 'peasant', hairStyle: 5, hair: '#1a1818', skin: '#ecd4c0', outfit: '#5a2a4a', height: 1.05, acc: { hat: 4 } } as Look, C.x - 24, C.y - 20, 0, undefined, 'fold')
+    mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     this.placeNpcs()
     mk('merchant', '상인', { model: 2, body: 'm', style: 'peasant', hairStyle: 2, hair: '#5a3424', skin: '#f2d2bc', outfit: '#ffe7b0', height: 0.97 }, 9.5, -10, 2.4, undefined, 'counter')
   }
@@ -181,6 +212,15 @@ export class Game implements EnemyHost, PlayerHost {
       set('sylvia', px + 11, pz + 4, -Math.PI / 2)
     }
     set('masked', px, pz - 7, 0, qi >= QI('c4_ruin') && qi <= QI('c4_colossus'))
+    // 5장
+    const C = PLACES.cheongha
+    const c5 = qi >= QI('c5_city')
+    if (qi === QI('c5_night')) set('yeon', C.x + 20, C.y + 12, Math.PI, true)
+    else set('yeon', C.x + 4, C.y + 2, -1.2, c5 && qi !== QI('c5_spar'))
+    set('baek', C.x - 24, C.y - 20, 0, c5 && qi <= QI('c5_night'))
+    if (qi <= QI('c5_road')) set('cheong', PLACES.egate.x - 7, PLACES.egate.y + 4, -Math.PI / 2, qi === QI('c5_road'))
+    else set('cheong', PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, true)
+    this.world.setEastGate(qi > QI('c5_road'))
   }
 
   private setupSpawns() {
@@ -210,7 +250,34 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.save.quest === QI('c4_morg')) this.wakeMorg(false)
     if (this.save.quest >= QI('c4_hold')) this.ruinWave()
     if (this.save.quest === QI('c4_colossus')) this.wakeColossus(false)
+    // 5장: 흑풍채 산적, 대련, 두목, 밤의 자객
+    const B = PLACES.bandit
+    for (const [dx, dz] of [[-10, 6], [8, 10], [-4, -12], [12, -6], [-14, -4], [4, 14], [16, 4], [-8, 14], [0, -20], [18, -14]]) this.enemies.addSpawn('bandit', B.x + dx, B.y + dz, true, 1)
+    if (this.save.quest === QI('c5_spar')) this.startSpar()
+    if (this.save.quest === QI('c5_chief')) this.wakeChief(false)
+    if (this.save.quest === QI('c5_night')) this.startNight(false)
     CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, this.save.quest < QI('c3_crates') ? 0 : this.save.quest > QI('c3_crates') || this.save.flags?.['crate' + i] ? 2 : 1))
+  }
+
+  private startSpar() {
+    this.enemies.removeSpawnsOf('duelist')
+    const C = PLACES.cheongha
+    this.enemies.addSpawn('duelist', C.x + 4, C.y + 2, false, 1)
+    this.hint('spar', '연무진은 빠르지만 체력이 낮아요. 붉은 표시를 보고 피한 뒤 반격하세요')
+  }
+  private wakeChief(fresh: boolean) {
+    if (this.enemies.boss()) return
+    this.enemies.removeSpawnsOf('banditchief')
+    this.enemies.addSpawn('banditchief', PLACES.bandit.x, PLACES.bandit.y, false, 1)
+    if (fresh) { this.shake(0.4); this.talk(DIALOG.c5_chief_wake) }
+  }
+  private startNight(talk = true) {
+    const C = PLACES.cheongha
+    this.enemies.removeSpawnsOf('assassin')
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; this.enemies.addSpawn('assassin', C.x + 24 + Math.cos(a) * 9, C.y + 10 + Math.sin(a) * 6, true, 1, 9) }
+    // 밤으로 (자객은 밤에 와요)
+    const h = this.hour(); if (h > 5 && h < 20) this.timeShift += (22 - h)
+    if (talk) setTimeout(() => this.talk(DIALOG.c5_night_start), 600)
   }
 
   private wakeCaptain(fresh: boolean) {
@@ -242,6 +309,14 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.enemies.boss()) return
     this.enemies.removeSpawnsOf('colossus')
     this.enemies.addSpawn('colossus', PLACES.portal.x, PLACES.portal.y - 2, false, 1)
+    if (fresh) {
+      const { x: ux, y: uz } = PLACES.portal, uy = this.world.groundAt(ux, uz)
+      this.shake(0.9); this.fx.ring(new THREE.Vector3(ux, uy, uz - 2), 0x9a4aff, 14, 1.4)
+      this.cine([
+        { from: [ux + 3, uy + 0.6, uz + 9], to: [ux + 2, uy + 0.8, uz + 7], look: [ux, uy + 2, uz - 2], look2: [ux, uy + 8, uz - 2], dur: 2.6 },
+        { from: [ux + 18, uy + 4, uz + 10], to: [ux + 12, uy + 3, uz + 14], look: [ux, uy + 5, uz - 2], dur: 2.2 },
+      ], () => this.shake(0.5))
+    }
     if (fresh) { this.shake(0.8); this.hint('colossus', '거신의 지진(큰 원)은 몸에서 멀리 떨어져야 피할 수 있어요. 체력이 절반 아래면 하늘에서 결정이 쏟아져요') }
   }
 
@@ -269,7 +344,31 @@ export class Game implements EnemyHost, PlayerHost {
   hitStop(t: number) { if (this.save.settings.hitFx === 'full') this.stopT = Math.max(this.stopT, t) }
   toast(msg: string) { this.hud.toast(msg) }
   hint(id: string, msg: string) { this.hud.hint(id, msg) }
-  canControl() { return !this.dialogOpen && !this.menuOpen && !this.sys?.photo }
+  canControl() { return !this.dialogOpen && !this.menuOpen && !this.sys?.photo && !this.cut }
+
+  // ───── 짧은 카메라 연출 (컷신) ─────
+  private cut: { shots: { from: THREE.Vector3; to: THREE.Vector3; look: THREE.Vector3; look2?: THREE.Vector3; dur: number }[]; i: number; t: number; last?: number; done?: () => void } | null = null
+  cine(shots: { from: [number, number, number]; to: [number, number, number]; look: [number, number, number]; look2?: [number, number, number]; dur: number }[], done?: () => void) {
+    const V = (a: [number, number, number]) => new THREE.Vector3(a[0], a[1], a[2])
+    this.cut = { shots: shots.map((s) => ({ from: V(s.from), to: V(s.to), look: V(s.look), look2: s.look2 && V(s.look2), dur: s.dur })), i: 0, t: 0, done }
+    document.body.classList.add('cine')
+  }
+  private updateCine(_dt: number) {
+    const c = this.cut
+    if (!c) return
+    // 느린 기기에서도 연출 길이가 같게 실제 시간으로 재요
+    const now = performance.now() / 1000
+    c.t += Math.min(0.5, now - (c.last ?? now)); c.last = now
+    let s = c.shots[c.i]
+    if (c.t >= s.dur) {
+      c.i++; c.t = 0
+      if (c.i >= c.shots.length || this.input.consume('interact')) { this.cut = null; document.body.classList.remove('cine'); c.done?.(); return }
+      s = c.shots[c.i]
+    }
+    const k = c.t / s.dur, e = k * k * (3 - 2 * k)
+    this.camera.position.lerpVectors(s.from, s.to, e)
+    this.camera.lookAt(s.look2 ? s.look.clone().lerp(s.look2, e) : s.look)
+  }
 
   onDeath() {
     this.hud.setDead(true)
@@ -375,7 +474,7 @@ export class Game implements EnemyHost, PlayerHost {
     const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45))
     if (q && match) {
       this.save.questCount++
-      if (this.save.questCount >= (q.count ?? 1)) {
+      if (this.save.questCount === (q.count ?? 1)) {
         if (q.id === 'wolves') this.talk(DIALOG.wolves_done, () => this.advance())
         else if (q.id === 'mutants') this.talk(DIALOG.mutants_done, () => this.advance())
         else if (q.id === 'c2_skel') this.talk(DIALOG.c2_skel_done, () => this.advance())
@@ -386,13 +485,22 @@ export class Game implements EnemyHost, PlayerHost {
         else if (q.id === 'c4_hold') this.talk(DIALOG.c4_hold_done, () => { this.advance(); this.wakeColossus(true) })
         else if (q.id === 'c4_colossus') {
           this.toast('변이 거신을 쓰러뜨렸어요!')
-          setTimeout(() => this.talk(DIALOG.c4_colossus_done, () => {
+          const mk = this.npcs.find((n) => n.id === 'masked')
+          const after = () => this.talk(DIALOG.c4_colossus_done, () => {
             const m = this.npcs.find((n) => n.id === 'masked')
             if (m) this.fx.burst(m.pos.clone().setY(m.pos.y + 1.2), 0x8a6aa0, 2)
             this.advance()
             this.give('c4_token', 1)
-          }), 1800)
+          })
+          setTimeout(() => {
+            if (!mk) return after()
+            this.cine([{ from: [mk.pos.x + 7, mk.pos.y + 2.5, mk.pos.z + 7], to: [mk.pos.x + 3.5, mk.pos.y + 1.9, mk.pos.z + 4], look: [mk.pos.x, mk.pos.y + 1.6, mk.pos.z], dur: 2.6 }], after)
+          }, 1800)
         }
+        else if (q.id === 'c5_spar') { this.toast('대련에서 이겼어요!'); setTimeout(() => { this.advance(); this.talk(DIALOG.c5_spar_done) }, 1400) }
+        else if (q.id === 'c5_bandits') { this.advance(); this.wakeChief(true) }
+        else if (q.id === 'c5_chief') { this.toast('흑풍채 두목 흑랑을 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c5_chief_done, () => this.advance()), 1800) }
+        else if (q.id === 'c5_night') setTimeout(() => this.talk(DIALOG.c5_night_done, () => { this.enemies.removeSpawnsOf('assassin'); this.advance() }), 1200)
         else if (q.id === 'c3_captain') { this.toast('검은 돛 선장 바르바로사를 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c3_captain_done, () => this.advance()), 1800) }
         else if (q.id === 'c2_guard') { this.world.setSeal(false); this.toast('고대 용 유적의 수호자를 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c2_guard_done, () => this.advance()), 1800) }
         else if (q.id === 'boss') {
@@ -465,7 +573,7 @@ export class Game implements EnemyHost, PlayerHost {
         this.hud.banner('4장 「가면 쓴 손님」', '완료 · 서쪽 이야기 끝')
         this.giveGold(1500)
         this.giveWeapon('전설', undefined, '오르반의 선물:')
-        setTimeout(() => this.toast('5장부터는 동쪽 이야기가 이어져요. 다음 업데이트를 기다려 주세요! 그동안 서브 퀘스트와 비밀을 찾아보세요.'), 3800)
+        setTimeout(() => { this.hud.banner('5장 「청하성의 그림자」', '동쪽 제국으로'); this.toast('새 목표: 동쪽 큰길을 따라 제국 국경 관문으로 가기') }, 4200)
       })
       if (this.side.talk('orban')) return
       return this.talk(DIALOG.orban_idle)
@@ -498,6 +606,27 @@ export class Game implements EnemyHost, PlayerHost {
       if (this.side.talk('sylvia')) return
       return this.talk(DIALOG.sylvia_idle)
     }
+    if (npc.id === 'yeon') {
+      if (q?.id === 'c5_end') return this.talk(DIALOG.c5_end, () => {
+        this.advance()
+        this.hud.banner('5장 「청하성의 그림자」', '완료')
+        this.giveGold(1800)
+        this.giveWeapon('전설', undefined, '연무진의 선물:')
+        setTimeout(() => this.toast('6장은 다음 업데이트에서 이어져요. 그동안 숨겨진 왕국과 서브 퀘스트를 찾아보세요!'), 3800)
+      })
+      if (this.side.talk('yeon')) return
+      return this.talk(DIALOG.yeon_idle)
+    }
+    if (npc.id === 'baek') {
+      if (q?.id === 'c5_baek') return this.talk(DIALOG.c5_baek, () => this.advance())
+      if (this.side.talk('baek')) return
+      return this.talk(DIALOG.baek_idle)
+    }
+    if (npc.id === 'cheong') {
+      if (q?.id === 'c5_cheong') return this.talk(DIALOG.c5_cheong, () => { this.advance(); this.startNight() })
+      if (this.side.talk('cheong')) return
+      return this.talk(DIALOG.cheong_idle)
+    }
     if (npc.id === 'masked') return this.talk(DIALOG.masked_idle)
     if (npc.id === 'bram') {
       if (q?.id === 'c3_bram') return this.talk(DIALOG.c3_bram, () => { this.advance(); CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, 1)); this.hint('crate', '보랏빛이 새는 상자 앞에서 상호작용(E)으로 살펴볼 수 있어요') })
@@ -521,9 +650,9 @@ export class Game implements EnemyHost, PlayerHost {
       tn.merchant = (tn.merchant ?? 0) + 1
       if (tn.merchant >= 30 && !this.save.eggs?.includes('e_regular')) return this.talk([`상인: ${this.save.name} 님! 이제 얼굴만 봐도 알겠네요. 오늘도 오셨군요, 우리 단골!`, '상인: 단골에게만 하는 얘긴데... 사실 저도 이 도시에 온 지 한 달밖에 안 됐어요. 쉿!'], () => this.findEgg('e_regular'))
       if (!this.save.flags?.merchantGift) {
-        return this.talk(DIALOG.merchant, () => { this.save.potions = Math.min(20, this.save.potions + 3); (this.save.flags ??= {}).merchantGift = true; this.persist(); this.openPanel('shop', true) })
+        return this.talk(DIALOG.merchant, () => { this.save.potions = Math.min(20, this.save.potions + 3); (this.save.flags ??= {}).merchantGift = true; this.persist(); this.shopStock = undefined; this.openPanel('shop', true) })
       }
-      return this.openPanel('shop', true)
+      this.shopStock = undefined; return this.openPanel('shop', true)
     }
   }
 
@@ -568,6 +697,8 @@ export class Game implements EnemyHost, PlayerHost {
       if (p.x > 40 && p.z < -40) return { name: '교역 도시 · 물빛 공원', sub: '연못가에 바람이 머무는 곳' }
       return { name: '교역 도시', sub: '두 나라의 길이 만나는 곳' }
     }
+    const tz = townZone(p, this.save)
+    if (tz) return tz
     if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 26) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
     if (Math.hypot(p.x - PLACES.altar.x, p.z - PLACES.altar.y) < 16) return { name: '고요한 숲 · 가면의 제단', sub: '선돌이 둘러선 검은 비석' }
     const near = (v: THREE.Vector2, r: number) => Math.hypot(p.x - v.x, p.z - v.y) < r
@@ -584,7 +715,19 @@ export class Game implements EnemyHost, PlayerHost {
     if (near(PLACES.dragon, 48)) return { name: '용의 무덤', sub: '봉인된 고대 용 유적' }
     if (near(PLACES.grave, 26)) return { name: '옛 전장 묘지', sub: '20년 전 쓰러진 병사들이 잠든 곳' }
     if (near(PLACES.yeti, 42)) return { name: '설산 기슭', sub: '설산의 찬 바람이 내려오는 곳' }
-    if (p.x > WALL_R) return { name: '동쪽 문 밖', sub: '동쪽 제국으로 가는 길 (아직 막혀 있어요)' }
+    const C5 = PLACES.cheongha
+    if (Math.abs(p.x - C5.x) < 56 && Math.abs(p.z - C5.y) < 46) {
+      if (Math.hypot(p.x - C5.x, p.z - C5.y) < 16) return { name: '청하성 · 향로 광장', sub: '홍등 아래 사람들이 모이는 곳' }
+      if (p.x < C5.x - 8 && p.z < C5.y - 16) return { name: '청하성 · 관아', sub: '국경을 다스리는 관청' }
+      if (p.z < C5.y - 20) return { name: '청하성 · 오층탑', sub: '도시를 굽어보는 탑과 연못' }
+      if (p.x > C5.x + 10 && p.z > C5.y + 8) return { name: '청하성 · 운래 객잔', sub: '구름처럼 손님이 오가는 객잔' }
+      return { name: '청하성', sub: '동쪽 제국의 국경 도시' }
+    }
+    if (near(PLACES.egate, 22)) return { name: '동쪽 제국 관문', sub: '붉은 문이 지키는 국경' }
+    if (near(PLACES.bandit, 30)) return { name: '흑풍채', sub: '검은 바람의 산적 소굴' }
+    if (near(PLACES.cpav, 14)) return { name: '청운 정자', sub: '언덕 위 늙은 도사의 쉼터' }
+    if (p.x > EMPIRE_X - 8) return { name: '동쪽 제국 · 국경', sub: '붉은 기둥의 나라, 무림의 땅' }
+    if (p.x > WALL_R) return p.z < -60 ? { name: '동쪽 구릉', sub: '풍차 언덕으로 가는 길' } : p.z > 60 ? { name: '동쪽 해안', sub: '작은 포구가 있는 바닷가' } : { name: '동쪽 큰길', sub: '동쪽 제국으로 가는 길' }
     if (p.x < KINGDOM_X) return p.z < -110 ? { name: '서쪽 왕국 · 북쪽 구릉', sub: '국경 마을로 가는 길' } : { name: '서쪽 왕국', sub: '기사와 마법의 나라' }
     if (p.z < -110) return { name: '북쪽 구릉', sub: '숲과 들 사이' }
     return { name: '서쪽 들판', sub: '교역 도시와 왕국 사이의 초원' }
@@ -638,7 +781,10 @@ export class Game implements EnemyHost, PlayerHost {
       if (!this.save.flags?.['crate' + i] && Math.hypot(p.x - c.x, p.z - c.z) < 2.8) return { text: '빛나는 상자 살펴보기', run: () => this.openCrate(i) }
     }
     for (const n of this.npcs) if (!(n as Npc & { hidden?: boolean }).hidden && n.pos.distanceTo(p) < 3.6) return { text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) }
+    const ri = this.realm?.interact(p)
+    if (ri) return ri
     const w = this.folk.near(p)
+    if (w && SHOPS[w.role]) return { text: `${w.name}의 가게 (말 걸기 · 물건 보기)`, run: () => { if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)], () => { this.shopStock = SHOPS[w.role]; this.openPanel('shop', true) }) } }
     if (w) return { text: `${w.name}에게 말 걸기`, run: () => { if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) } }
     if (Math.hypot(p.x - BOARD_AT.x, p.z - BOARD_AT.z) < 2.8) return { text: '의뢰 게시판 보기', run: () => this.side.openBoard() }
     if (Math.hypot(p.x - HOME_DOOR.x, p.z - HOME_DOOR.z) < 3) return { text: '내 집에 들어가기', run: () => this.fade(() => this.sys.enterHome()) }
@@ -680,9 +826,28 @@ export class Game implements EnemyHost, PlayerHost {
 
   private checkReach() {
     const q = this.quest
-    if (!q || q.kind !== 'reach' || !q.marker || this.dialogOpen) return
+    if (!q || q.kind !== 'reach' || !q.marker || this.dialogOpen || this.cut) return
     const p = this.player.pos
     if (Math.hypot(p.x - q.marker[0], p.z - q.marker[1]) > 10) return
+    if (q.id === 'c5_road') {
+      const { x: gx, y: gz } = PLACES.egate, gy = this.world.groundAt(gx, gz)
+      return this.talk(DIALOG.c5_road, () => {
+        this.world.setEastGate(true, true)
+        this.cine([{ from: [gx - 16, gy + 4, gz + 9], to: [gx - 9, gy + 6, gz + 5], look: [gx, gy + 4, gz], dur: 3 }], () => { this.advance(); this.shake(0.3) })
+      })
+    }
+    if (q.id === 'c5_city') {
+      const { x: cx, y: cz } = PLACES.cheongha, cy = this.world.groundAt(cx, cz)
+      return this.cine([
+        { from: [cx - 70, cy + 30, cz + 40], to: [cx - 40, cy + 22, cz + 30], look: [cx, cy + 6, cz - 20], dur: 3.4 },
+        { from: [cx - 8, cy + 3, cz + 10], to: [cx + 2, cy + 2.4, cz + 7], look: [cx + 4, cy + 1.6, cz + 2], dur: 2.4 },
+      ], () => this.talk(DIALOG.c5_city, () => { this.advance(); this.startSpar() }))
+    }
+    if (q.id === 'c5_tent') return this.talk(DIALOG.c5_tent, () => { this.give('c5_order', 1); this.advance() })
+    if (q.id === 'c4_trail' || q.id === 'c4_fork' || q.id === 'c4_note') {
+      this.fx.ring(new THREE.Vector3(q.marker[0], this.world.groundAt(q.marker[0], q.marker[1]), q.marker[1]), 0x8ad8ff, 5, 1)
+      return this.talk(DIALOG[q.id], () => { if (q.id === 'c4_note') this.give('c4_letter', 1); this.advance() })
+    }
     if (q.id === 'portal') {
       this.openPortalArea(true)
       this.talk(DIALOG.portal, () => this.advance())
@@ -699,7 +864,11 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (q.id === 'c3_cove') this.talk(DIALOG.c3_cove, () => { this.advance(); this.wakeCaptain(true) })
     if (q.id === 'c4_altar') { this.world.setAltar(true); this.talk(DIALOG.c4_altar, () => { this.advance(); this.wakeMorg(true) }) }
-    if (q.id === 'c4_ruin') { ;(this.save.flags ??= {}).met_masked = true; this.shake(0.6); this.talk(DIALOG.c4_ruin, () => { this.advance(); this.ruinWave(); this.hint('hold', '유적 둘레에서 쏟아지는 괴물을 쓰러뜨려 펠릭스를 지켜요') }) }
+    if (q.id === 'c4_ruin') { ;(this.save.flags ??= {}).met_masked = true; this.shake(0.6); const { x: ux, y: uz } = PLACES.portal, uy = this.world.groundAt(ux, uz); this.cine([
+      { from: [ux + 26, uy + 14, uz + 22], to: [ux + 14, uy + 6, uz + 16], look: [ux, uy + 3, uz], dur: 3.2 },
+      { from: [ux - 6, uy + 1.6, uz - 1], to: [ux - 2, uy + 2.2, uz - 3], look: [ux, uy + 2, uz - 7], dur: 2.6 },
+      { from: [ux + 4, uy + 1, uz + 8], to: [ux + 2, uy + 9, uz + 14], look: [ux, uy + 4, uz], look2: [ux, uy + 7, uz], dur: 2.8 },
+    ], () => this.talk(DIALOG.c4_ruin, () => { this.advance(); this.ruinWave(); this.hint('hold', '유적 둘레에서 쏟아지는 괴물을 쓰러뜨려 펠릭스를 지켜요') })) }
     if (q.id === 'c2_tomb') this.talk(DIALOG.c2_tomb, () => { this.advance(); this.wakeGuardian(true) })
     // 'den' 은 굴에 들어가면 진행돼요
   }
@@ -728,13 +897,16 @@ export class Game implements EnemyHost, PlayerHost {
     const el = Math.sin(((h - 6) / 12) * Math.PI) // 해의 높이 (-1 ~ 1)
     const d = THREE.MathUtils.smoothstep(el, -0.18, 0.3)
     const dusk = Math.max(0, 1 - Math.abs(el) / 0.28) * (h > 12 ? 1 : 0.7)
+    const ang = ((h - 6) / 12) * Math.PI
+    this.renderer.setSun(_sunDir.set(Math.cos(ang) * 0.85, Math.sin(ang), 0.38), 1 - d, dusk, mixC(0x9fb4ff, 0xfff1d6, 0xffa860, d, dusk))
+    setNightGlow(1 - d)
     if (!force && Math.abs(d - this.dayT) < 0.004 && dusk < 0.01) return
     this.dayT = d
     const C = (a: number, b: number, k: number) => new THREE.Color(a).lerp(new THREE.Color(b), k)
     const mix = (night: number, day: number, duskC: number) => C(night, day, d).lerp(new THREE.Color(duskC), dusk * 0.55).getHex()
     const r = this.renderer
     r.setSkyColors(mix(0x0b1430, 0x4b86d6, 0x4a4a8a), mix(0x1c2a52, 0xa9d0f2, 0xf09a6a), mix(0x151d34, 0xf3e3c8, 0xf0c090), mix(0x1a2442, 0xbfd8ee, 0xd8a088))
-    r.hemi.intensity = 0.32 + d * 1.08
+    r.hemi.intensity = 0.22 + d * 1.18
     r.hemi.color.set(mix(0x5a6aa8, 0xcfe6ff, 0xffd0b0))
     r.sun.intensity = 0.2 + d * 2.4
     r.sun.color.set(mix(0x9fb4ff, 0xfff1d6, 0xffa860))
@@ -797,6 +969,7 @@ export class Game implements EnemyHost, PlayerHost {
   // ───── 채팅, 파티 ─────
   sendChat(text: string, party: boolean) {
     if (text.startsWith('/')) return this.command(text.trim())
+    this.realm?.chat(text)
     if (/야호/.test(text) && this.player.pos.y > 30 && !this.save.eggs?.includes('e_echo')) {
       setTimeout(() => this.hud.log('...야호...', 'sys'), 900)
       setTimeout(() => this.hud.log('......호......', 'sys'), 1900)
@@ -868,6 +1041,7 @@ export class Game implements EnemyHost, PlayerHost {
   get inTown() { return Math.hypot(this.player.pos.x, this.player.pos.z) < WALL_R + 2 }
 
   openPanel(start: string, shop = false) {
+    if (!shop) this.shopStock = undefined
     if (this.menuOpen || this.dialogOpen) return
     this.menuOpen = true
     if (document.pointerLockElement) document.exitPointerLock()
@@ -875,6 +1049,7 @@ export class Game implements EnemyHost, PlayerHost {
     const ctx: ExtraCtx & PanelCtx = {
       save: this.save, player: this.player, toast: (t) => this.toast(t),
       sideHtml: () => this.side.listHtml(esc),
+      stock: shop ? this.shopStock : undefined,
       social: net ? {
         nearby: () => [...net.remotes.values()].filter((r) => r.state && r.avatar && r.avatar.root.position.distanceTo(this.player.pos) < 40).map((r) => ({ id: r.peerId, name: r.state!.n })),
         online: (n) => !!net.peerByName(n),
@@ -959,7 +1134,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * 0.15 }
 
     this.player.update(dt, rawDt)
-    this.enemies.update(dt, this.t, this.camera)
+    this.enemies.update(this.cut ? 0 : dt, this.t, this.camera)
     // 적과 겹치지 않게 밀어내기
     const pp = this.player.pos
     for (const e of this.enemies.enemies) {
@@ -988,6 +1163,13 @@ export class Game implements EnemyHost, PlayerHost {
       }
     }
 
+    this.updateCine(rawDt)
+    // 5장 전에는 제국 국경 수비대가 길을 막아요 (남쪽 바닷가는 예외)
+    if (this.save.quest <= QI('c5_road') && pp.x > EMPIRE_X + 0.5 && pp.z < 150 && !this.world.inDungeon(pp.x)) {
+      pp.x = EMPIRE_X + 0.5
+      if ((this.borderT -= rawDt) <= 0) { this.borderT = 4; this.toast(this.save.quest === QI('c5_road') ? '제국 국경이에요. 큰길의 관문으로 가 보세요' : '제국 국경 수비대가 길을 막아요. 아직은 넘어갈 수 없어요') }
+    }
+
     // 상호작용
     const target = this.canControl() && !this.player.dead ? this.interactTarget() : null
     this.hud.setPrompt(target?.text ?? null)
@@ -1012,6 +1194,7 @@ export class Game implements EnemyHost, PlayerHost {
     // NPC
     const v = new THREE.Vector3()
     this.folk.update(rawDt, this.player.pos, this.camera)
+    if (this.canControl() && !this.dialogOpen) this.realm?.update(rawDt)
     for (const n of this.npcs) {
       if ((n as Npc & { hidden?: boolean }).hidden) { n.label.style.display = 'none'; continue }
       n.avatar.update(rawDt)
@@ -1036,6 +1219,8 @@ export class Game implements EnemyHost, PlayerHost {
     this.hud.update(rawDt)
     this.touch?.setUltReady(this.player.ult >= 100)
     this.renderer.followSun(this.player.pos)
+    tickAtmos(rawDt)
+    this.lampLights?.update(rawDt, this.player.pos)
 
     this.saveT += rawDt
     if (this.saveT > 10) { this.saveT = 0; this.persist() }

@@ -205,6 +205,8 @@ QITEM('bell_clapper', '녹슨 종추', '서쪽 끝 난파선에서 찾은 쇠뭉
 QITEM('old_map', '오르반의 옛 지도', '20년 전 길잡이들이 쓰던 지도. 뒷면에 이름 셋이 적혀 있다')
 QITEM('c4_note', '제단의 쪽지', '「보름 밤. 첫 번째 문. 서쪽 왕국이 눈치채기 전에.」')
 QITEM('c4_token', '붉은 옻칠 패', '가면 쓴 손님이 떨어뜨린 동쪽 제국의 패')
+QITEM('c5_order', '관아의 밀서', '「패는 서쪽 손님에게 넘길 것. 값은 관아가 치른다.」 천룡위와 청하 관아의 인장이 찍혀 있다')
+QITEM('c4_letter', '반쯤 탄 편지', '「…천룡위께 올림. 서쪽의 문돌은 모두 모았사옵니다. 보름 밤, 유적에서…」')
 ITEMS.g_dawnbell = { id: 'g_dawnbell', name: '새벽 종 노리개', type: 'armor', gear: 'trinket', rarity: '전설', desc: '백 년 만에 울린 종에서 떨어진 노리개', price: 2000, hp: 10, atk: 8, crit: 4 }
 
 export interface SideHost {

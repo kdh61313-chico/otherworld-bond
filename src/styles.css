@@ -554,3 +554,9 @@ body.photo-on #hud, body.photo-on .name-layer, body.photo-on .touch-ui, body.pho
 .btn.gold { border-color: #ffd76a; color: #ffd76a; }
 ul.side { list-style: none; padding: 0; margin: 4px 0 0; }
 ul.side li { padding: 6px 0; border-top: 1px solid var(--line); }
+
+/* 컷신: 위아래 검은 띠, HUD 숨기기 */
+body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; right: 0; height: 11vh; background: #000; z-index: 50; animation: cineIn 0.6s ease both; pointer-events: none; }
+body.cine::before { top: 0; } body.cine::after { bottom: 0; }
+body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine .name-tag { opacity: 0 !important; transition: opacity 0.4s; }
+@keyframes cineIn { from { transform: scaleY(0); } to { transform: scaleY(1); } }

@@ -131,6 +131,18 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_e_owl', name: '밤을 지새운 길잡이', desc: '새벽에 조는 오르반을 만났어요', secret: true, title: '올빼미', check: (s) => !!s.eggs?.includes('e_owl') },
   { id: 'a_e_sunset', name: '노을의 끝자락', desc: '잔교 끝에 앉아 노을을 봤어요', secret: true, title: '노을 구경꾼', check: (s) => !!s.eggs?.includes('e_sunset') },
   { id: 'a_e_echo', name: '메아리', desc: '산이 대답했어요', secret: true, title: '산의 목소리', check: (s) => !!s.eggs?.includes('e_echo') },
+  { id: 'a_realm_elf', name: '안개 너머', desc: '숨겨진 엘프 왕국 실바레아를 찾았어요', secret: true, title: '안개를 걷은 자', check: (s) => !!s.flags?.realm_elf },
+  { id: 'a_realm_dwarf', name: '산의 이름', desc: '숨겨진 드워프 왕국 카락 둠바르를 찾았어요', secret: true, title: '산문을 연 자', check: (s) => !!s.flags?.realm_dwarf },
+  { id: 'a_realm_beast', name: '흰 늑대의 손님', desc: '숨겨진 수인 부족국 아르간을 찾았어요', secret: true, title: '흰 늑대의 벗', check: (s) => !!s.flags?.realm_beast },
+  { id: 'a_realm_mer', name: '바다의 노래', desc: '숨겨진 인어 왕국 코랄리스를 찾았어요', secret: true, title: '노래를 따라간 자', check: (s) => !!s.flags?.realm_mer },
+  { id: 'a_realm_all', name: '네 왕국의 손님', desc: '숨겨진 왕국 네 곳을 모두 찾았어요', secret: true, title: '네 왕국의 손님', titleBonus: { atk: 4, hp: 4, def: 4 }, check: (s) => ['elf', 'dwarf', 'beast', 'mer'].every((k) => s.flags?.['realm_' + k]) },
+  { id: 'a_realm_elf_friend', name: '숲의 손님', desc: '서브 퀘스트 「안개의 활」 완료', title: '실바레아의 벗', titleBonus: { crit: 2 }, check: (s) => !!s.sideDone?.includes('s_elf_bow') },
+  { id: 'a_realm_dwarf_friend', name: '산의 손님', desc: '서브 퀘스트 「술꾼의 귀향」 완료', title: '카락 둠바르의 벗', titleBonus: { def: 3 }, check: (s) => !!s.sideDone?.includes('s_dwarf_grim') },
+  { id: 'a_realm_beast_friend', name: '아르간의 사냥꾼', desc: '서브 퀘스트 「족장의 사냥」 완료', title: '아르간의 사냥꾼', titleBonus: { atk: 2 }, check: (s) => !!s.sideDone?.includes('s_beast_hunt') },
+  { id: 'a_realm_mer_friend', name: '석호의 노래', desc: '서브 퀘스트 「그친 노래」 완료', title: '코랄리스의 벗', titleBonus: { hp: 3 }, check: (s) => !!s.sideDone?.includes('s_mer_song') },
+  { id: 'a_ch_story', name: '이야기 속 손님', desc: '서브 퀘스트 「설서인의 새 이야기」 완료', title: '서쪽에서 온 손님', titleBonus: { atk: 2, crit: 2 }, check: (s) => !!s.sideDone?.includes('s_ch_story') },
+  { id: 'a_c5', name: '청하성의 그림자', desc: '5장을 끝냈어요', title: '청하성의 손님', check: (s) => s.quest > QUESTS.findIndex((q) => q.id === 'c5_end') },
+  { id: 'a_villages', name: '방랑자', desc: '오르솔, 바람언덕, 갈매기 포구, 서리재를 모두 둘러봤어요', title: '방랑자', check: (s) => ['밀밭 마을 오르솔', '바람언덕 마을', '갈매기 포구', '산골 마을 서리재'].every((z) => s.zones?.includes(z)) },
   { id: 'a_e_all', name: '비밀을 캐는 자', desc: '숨겨진 비밀을 모두 찾았어요. 몸에 별빛이 맴돌아요', secret: true, title: '비밀을 캐는 자', titleBonus: { atk: 5, hp: 5, crit: 3 }, check: (s) => (s.eggs?.length ?? 0) >= 8 },
 ]
 
@@ -150,6 +162,10 @@ export const CODEX_ENEMIES: { kind: string; name: string; desc: string; where: s
   { kind: 'wraith', name: '가면 망령', desc: '가면에 깃든 원념이 떠다니는 것. 갑자기 돌진해 와요.', where: '고요한 숲, 고대 유적' },
   { kind: 'morg', name: '가면 결사 부단장 모르그', desc: '숲속 제단을 지키던 거구. 가면 문양을 불러내 터뜨려요.', where: '고요한 숲 · 가면의 제단' },
   { kind: 'colossus', name: '변이 거신', desc: '활짝 열린 문에서 기어 나온 거대한 변이체. 등에 보랏빛 결정을 짊어졌어요.', where: '고대 유적' },
+  { kind: 'duelist', name: '연무진 (대련)', desc: '청풍문의 젊은 고수. 빠르고 가벼운 검을 써요. 진 건 인정하지만 다음엔 이긴대요.', where: '청하성 광장' },
+  { kind: 'bandit', name: '흑풍채 산적', desc: '동쪽 언덕을 주름잡는 산적. 관병도 쉽게 건드리지 못해요.', where: '흑풍채' },
+  { kind: 'banditchief', name: '흑풍채 두목 흑랑', desc: '검은 바람이라 불리는 산적 두목. 누군가와 은밀한 거래를 했어요.', where: '흑풍채' },
+  { kind: 'assassin', name: '검은 자객', desc: '밤에만 움직이는 자객. 목덜미에 낯익은 낙인이 있어요.', where: '청하성' },
 ]
 export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
   { id: 'orban', name: '오르반', desc: '교역 도시의 길잡이. 은퇴한 모험가로, 20년 전의 일을 무언가 알고 있어요.' },
@@ -160,8 +176,11 @@ export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
   { id: 'gordon', name: '어부 고든', desc: '서쪽 해안 오두막에 사는 늙은 어부. 바다 일이라면 모르는 게 없어요.' },
   { id: 'masked', name: '가면 쓴 손님', desc: '문돌을 모아 첫 번째 문을 억지로 연 자. 동쪽 제국 천룡위의 패를 지니고 있었어요.' },
   { id: 'sylvia', name: '실비아 녹턴', desc: '왕국 정보부의 첩보원. 레오나를 감시하라는 명령을 받았지만, 지금은 일행의 편이에요.' },
+  { id: 'yeon', name: '연무진', desc: '청풍문의 젊은 검객. 승부를 좋아하지만 지면 깨끗이 인정해요. 사라진 사부를 찾고 있어요.' },
+  { id: 'baek', name: '백리환', desc: '청하 관아의 관리. 미소가 눈까지 닿지 않는 사람이에요.' },
+  { id: 'cheong', name: '청운자', desc: '나귀를 타고 떠도는 늙은 도사. 20년 전 문에 대해 뭔가 알고 있어요.' },
 ]
-export const ZONES = ['교역 도시', '교역 도시 · 중앙 광장', '교역 도시 · 서문 시장', '교역 도시 · 창고 거리', '교역 도시 · 항구', '교역 도시 · 물빛 공원', '서쪽 들판', '고요한 숲', '남쪽 해안', '어부 오두막', '밀수꾼 야영지', '검은 돛 은신처', '왕국 국경 관문', '서쪽 왕국', '기사단 초소', '서쪽 왕국 · 북쪽 구릉', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '고요한 숲 · 가면의 제단', '동쪽 문 밖']
+export const ZONES = ['교역 도시', '교역 도시 · 중앙 광장', '교역 도시 · 서문 시장', '교역 도시 · 창고 거리', '교역 도시 · 항구', '교역 도시 · 물빛 공원', '서쪽 들판', '고요한 숲', '남쪽 해안', '어부 오두막', '밀수꾼 야영지', '검은 돛 은신처', '왕국 국경 관문', '서쪽 왕국', '기사단 초소', '서쪽 왕국 · 북쪽 구릉', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '고요한 숲 · 가면의 제단', '동쪽 큰길', '동쪽 구릉', '동쪽 해안', '동쪽 제국 · 국경', '밀밭 마을 오르솔', '바람언덕 마을', '갈매기 포구', '산골 마을 서리재', '안개 숲', '북쪽 산맥', '산문 골짜기', '붉은 협곡 어귀', '동쪽 바위섬', '실바레아', '카락 둠바르', '아르간', '코랄리스', '동쪽 제국 관문', '청하성', '청하성 · 향로 광장', '청하성 · 관아', '청하성 · 오층탑', '청하성 · 운래 객잔', '흑풍채', '청운 정자']
 
 // 방어구, 음식, 칭호에서 오는 능력치 (모두 +%)
 export function extraMods(s: SaveData) {

@@ -3,6 +3,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
 // 애니메이션 풍 툰 셰이딩에 쓰는 3단계 명암 텍스처
@@ -32,6 +33,8 @@ export function addOutline(mesh: THREE.Mesh, thickness = 0.04) {
   return o
 }
 
+const _v = new THREE.Vector3(), _moon = new THREE.Vector3()
+
 export class Renderer {
   renderer: THREE.WebGLRenderer
   scene = new THREE.Scene()
@@ -41,6 +44,10 @@ export class Renderer {
   composer: EffectComposer | null = null
   bloom: UnrealBloomPass | null = null
   sky: THREE.Mesh
+  sunDir = new THREE.Vector3(0.45, 0.8, 0.3).normalize()
+  rays: ShaderPass | null = null
+  grade: ShaderPass | null = null
+  private clock = 0
   quality: 'low' | 'high'
 
   constructor(container: HTMLElement, quality: 'low' | 'high') {
@@ -52,7 +59,7 @@ export class Renderer {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
     this.renderer.shadowMap.enabled = true
-    this.renderer.shadowMap.type = THREE.PCFShadowMap
+    this.renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap
     container.appendChild(this.renderer.domElement)
 
     this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 900)
@@ -65,7 +72,9 @@ export class Renderer {
     const s = quality === 'high' ? 2048 : 1024
     this.sun.shadow.mapSize.set(s, s)
     const c = this.sun.shadow.camera
-    c.left = -50; c.right = 50; c.top = 50; c.bottom = -50; c.near = 1; c.far = 220
+    const R = quality === 'high' ? 70 : 50
+    c.left = -R; c.right = R; c.top = R; c.bottom = -R; c.near = 1; c.far = 260
+    this.sun.shadow.normalBias = 0.04
     this.sun.shadow.bias = -0.0005
     this.scene.add(this.sun, this.sun.target)
 
@@ -83,7 +92,7 @@ export class Renderer {
   }
 
   private makeSky() {
-    const geo = new THREE.SphereGeometry(800, 32, 16)
+    const geo = new THREE.SphereGeometry(800, 48, 24)
     const mat = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -91,17 +100,70 @@ export class Renderer {
       uniforms: {
         top: { value: new THREE.Color(0x4b86d6) },
         mid: { value: new THREE.Color(0xa9d0f2) },
-        bottom: { value: new THREE.Color(0xf3e3c8) }
+        bottom: { value: new THREE.Color(0xf3e3c8) },
+        sunDir: { value: this.sunDir },
+        sunCol: { value: new THREE.Color(0xfff1d6) },
+        night: { value: 0 },
+        dusk: { value: 0 },
+        time: { value: 0 },
+        cloudy: { value: 1 },
       },
       vertexShader: `varying vec3 vPos; void main(){ vPos = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; varying vec3 vPos;
-        void main(){ float h = vPos.y; vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.6, h)) : mix(mid, bottom, smoothstep(0.0, -0.2, h));
-        gl_FragColor = vec4(c, 1.0); }`
+      fragmentShader: `uniform vec3 top; uniform vec3 mid; uniform vec3 bottom; uniform vec3 sunDir; uniform vec3 sunCol;
+        uniform float night; uniform float dusk; uniform float time; uniform float cloudy; varying vec3 vPos;
+        float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+        float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+          return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+        float fbm(vec2 p){ float v = 0.0, a = 0.5; for (int i = 0; i < 5; i++){ v += a * n2(p); p = p * 2.03 + 11.7; a *= 0.5; } return v; }
+        void main(){
+          vec3 d = normalize(vPos); float h = d.y;
+          vec3 c = h > 0.0 ? mix(mid, top, smoothstep(0.0, 0.6, h)) : mix(mid, bottom, smoothstep(0.0, -0.2, h));
+          float sd = max(dot(d, normalize(sunDir)), 0.0);
+          // 해 (원반 + 번짐 + 노을 띠)
+          float day = 1.0 - night;
+          c += sunCol * (pow(sd, 900.0) * 6.0 + pow(sd, 40.0) * 0.45 + pow(sd, 6.0) * 0.18) * day;
+          c += vec3(1.0, 0.55, 0.3) * dusk * pow(sd, 3.0) * smoothstep(0.35, -0.05, h) * 0.8;
+          // 달 (해 반대편)
+          float md = max(dot(d, -normalize(sunDir)), 0.0);
+          c += vec3(0.85, 0.9, 1.0) * (smoothstep(0.9993, 0.9996, md) * 1.6 + pow(md, 60.0) * 0.25) * night;
+          // 별
+          if (h > 0.0) {
+            vec2 sp = d.xz / (h + 0.25) * 140.0; vec2 cell = floor(sp);
+            float r = h21(cell); vec2 off = vec2(h21(cell + 3.1), h21(cell + 7.7)) - 0.5;
+            float st = smoothstep(0.08, 0.0, length(fract(sp) - 0.5 - off * 0.6)) * step(0.93, r);
+            st *= 0.6 + 0.4 * sin(time * 2.0 + r * 40.0);
+            c += vec3(0.9, 0.95, 1.0) * st * night * smoothstep(0.0, 0.25, h);
+          }
+          // 구름 (천천히 흘러요)
+          if (h > 0.0) {
+            vec2 uv = d.xz / (h + 0.18) * 0.9 + vec2(time * 0.006, time * 0.002);
+            float cl = fbm(uv * 1.6);
+            cl = smoothstep(0.48, 0.78, cl) * smoothstep(0.0, 0.18, h) * cloudy;
+            vec3 lit = mix(vec3(1.0), sunCol, 0.35) * (0.85 + 0.35 * pow(sd, 4.0));
+            vec3 cc = mix(lit, vec3(0.16, 0.2, 0.32), night * 0.9);
+            cc = mix(cc, vec3(1.0, 0.62, 0.42), dusk * 0.6);
+            float shade = fbm(uv * 1.6 + 0.35);
+            cc *= 0.82 + 0.25 * shade;
+            c = mix(c, cc, cl * 0.92);
+          }
+          gl_FragColor = vec4(c, 1.0);
+        }`
     })
     const m = new THREE.Mesh(geo, mat)
     m.renderOrder = -1
+    m.frustumCulled = false
     return m
   }
+
+  /** 해의 방향·밤·노을 (게임 시간에 따라 바뀌어요) */
+  setSun(dir: THREE.Vector3, night: number, dusk: number, sunCol: number) {
+    this.sunDir.copy(dir).normalize()
+    const u = (this.sky.material as THREE.ShaderMaterial).uniforms
+    u.night.value = night; u.dusk.value = dusk; u.sunCol.value.set(sunCol)
+    if (this.grade) { this.grade.uniforms.night.value = night; this.grade.uniforms.dusk.value = dusk }
+    if (this.rays) this.rays.uniforms.strength.value = (1 - night) * (0.55 + dusk * 0.6)
+  }
+  setCloudy(v: number) { (this.sky.material as THREE.ShaderMaterial).uniforms.cloudy.value = v }
 
   setSkyColors(top: number, mid: number, bottom: number, fog: number) {
     const u = (this.sky.material as THREE.ShaderMaterial).uniforms
@@ -112,9 +174,50 @@ export class Renderer {
   private setupPost() {
     this.composer = new EffectComposer(this.renderer)
     this.composer.addPass(new RenderPass(this.scene, this.camera))
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.35, 0.5, 0.88)
+    // 햇빛 줄기: 밝은 하늘을 해 쪽으로 번지게 (마인크래프트 셰이더 같은 느낌)
+    this.rays = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, sun: { value: new THREE.Vector2(0.5, 0.8) }, vis: { value: 1 }, strength: { value: 0.55 } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 sun; uniform float vis; uniform float strength; varying vec2 vUv;
+        void main(){
+          vec4 base = texture2D(tDiffuse, vUv);
+          vec2 dir = (vUv - sun) * (1.0 / 40.0) * 0.9;
+          vec2 uv = vUv; float decay = 1.0; vec3 acc = vec3(0.0);
+          for (int i = 0; i < 40; i++){
+            uv -= dir;
+            vec3 s = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
+            float l = dot(s, vec3(0.299, 0.587, 0.114));
+            acc += s * smoothstep(0.82, 1.15, l) * decay;
+            decay *= 0.955;
+          }
+          acc /= 40.0;
+          float fall = smoothstep(1.2, 0.0, distance(vUv, sun));
+          gl_FragColor = vec4(base.rgb + acc * vec3(1.0, 0.86, 0.62) * strength * vis * fall * 2.6, base.a);
+        }`,
+    })
+    this.composer.addPass(this.rays)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.36, 0.5, 0.86)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
+    // 색감: 따뜻한 빛, 짙은 채도, 부드러운 대비, 가장자리 어둡게
+    this.grade = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, night: { value: 0 }, dusk: { value: 0 } },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: `uniform sampler2D tDiffuse; uniform float night; uniform float dusk; varying vec2 vUv;
+        void main(){
+          vec3 c = texture2D(tDiffuse, vUv).rgb;
+          float l = dot(c, vec3(0.299, 0.587, 0.114));
+          c = mix(vec3(l), c, 1.16 - night * 0.25);
+          c = (c - 0.5) * 1.06 + 0.5;
+          vec3 warm = vec3(1.04, 1.0, 0.93), cool = vec3(0.86, 0.94, 1.12), dk = vec3(1.08, 0.94, 0.86);
+          c *= mix(mix(warm, cool, night), dk, dusk * 0.6);
+          c += vec3(0.012, 0.008, 0.02) * (1.0 - l);
+          float v = smoothstep(1.05, 0.35, length(vUv - 0.5) * 1.25);
+          c *= mix(0.72, 1.0, v);
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }`,
+    })
+    this.composer.addPass(this.grade)
   }
 
   resize() {
@@ -125,12 +228,23 @@ export class Renderer {
   }
 
   followSun(target: THREE.Vector3) {
-    this.sun.position.set(target.x + 40, target.y + 80, target.z + 25)
+    const d = this.sunDir.y > 0.08 ? this.sunDir : _moon.copy(this.sunDir).negate()
+    this.sun.position.set(target.x + d.x * 110, target.y + Math.max(25, d.y * 110), target.z + d.z * 110)
     this.sun.target.position.copy(target)
     this.sky.position.copy(this.camera.position)
   }
 
   render() {
+    this.clock += 1 / 60
+    ;(this.sky.material as THREE.ShaderMaterial).uniforms.time.value = this.clock
+    if (this.rays) {
+      _v.copy(this.camera.position).addScaledVector(this.sunDir, 500).project(this.camera)
+      const u = this.rays.uniforms
+      u.sun.value.set(_v.x * 0.5 + 0.5, _v.y * 0.5 + 0.5)
+      const ahead = _v.z < 1 && this.sunDir.y > -0.02
+      const edge = Math.max(Math.abs(_v.x), Math.abs(_v.y))
+      u.vis.value = ahead ? THREE.MathUtils.smoothstep(2.2, 0.6, edge) : 0
+    }
     if (this.composer) this.composer.render()
     else this.renderer.render(this.scene, this.camera)
   }

@@ -147,7 +147,7 @@ export class Player {
       this.save.statPts = (this.save.statPts ?? 0) + STAT_PER_LEVEL
       this.save.skillPts = (this.save.skillPts ?? 0) + SKILL_PER_LEVEL
       this.recalc(true)
-      this.host.fx.pillar(this.pos, 0xffe08a, 10, 1.2)
+      this.host.fx.pillar(this.pos, 0xffe08a, 6, 1.0, 0.35)
       this.host.toast(`레벨 업! Lv.${this.save.level} · 능력치 +${STAT_PER_LEVEL}, 스킬 포인트 +${SKILL_PER_LEVEL}`)
     }
   }
@@ -400,6 +400,19 @@ export class Player {
     this.skillWin = 1.8
     const fx = this.host.fx
     const fwd = () => this.forward()
+    // 직업마다 다른 곁들임 효과: 마법사는 룬 마법진, 도사는 팔괘진, 검객·권사는 먹물, 전사는 흙먼지, 궁수는 바람결
+    const feet = this.pos.clone()
+    const ACC: Record<string, () => void> = {
+      fireball: () => fx.sigil(feet, 0xff7a3a, 2.2, 0.7), icespear: () => fx.sigil(feet, 0x8fd8ff, 2.2, 0.7),
+      chain: () => fx.sigil(feet, 0xb8c8ff, 2.4, 0.8), meteor: () => fx.sigil(feet, 0xff5a2a, 3.4, 1.4),
+      firetalisman: () => fx.sigil(feet, 0xffb04a, 2.2, 0.8, 'bagua'), healcircle: () => fx.sigil(feet, 0x9affc0, 5, 4, 'bagua'),
+      barrier: () => fx.sigil(feet, 0xffe2a0, 3, 1.2, 'bagua'), thunder: () => fx.sigil(feet, 0xc8d8ff, 3, 1.2, 'bagua'),
+      iaido: () => fx.ink(this.chest(), 2.4, 0.8), swords: () => fx.ink(this.chest(), 3.5, 1), afterimage: () => fx.ink(this.chest(), 2, 0.7),
+      hundredfist: () => fx.ink(this.chest(), 2.6, 0.9), stomp: () => fx.puff(feet, 0xb8a080, 10, 2.2, 1.2, 0.55), counter: () => fx.ink(this.chest(), 1.8, 0.6),
+      charge: () => fx.puff(feet, 0xb8a080, 6, 1.2, 0.9, 0.5), cleave: () => fx.puff(feet, 0xb8a080, 5, 1.2, 0.8, 0.45), roar: () => fx.puff(feet, 0xc8b090, 10, 2.4, 1.2, 0.4),
+      arrowrain: () => fx.sigil(feet, 0x9affb0, 2, 0.8), pierce: () => fx.embers(this.chest(), 0xbfffd0, 8, 0.4, 1.5, 0.6), trap: () => fx.puff(feet, 0x9a8a6a, 4, 1, 0.8, 0.4),
+    }
+    ACC[s.id]?.()
     switch (s.id) {
       case 'charge':
         this.faceTarget(9)

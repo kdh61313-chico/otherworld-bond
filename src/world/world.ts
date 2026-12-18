@@ -1,7 +1,11 @@
+import { watery, windowPanes } from '../engine/atmos'
 import * as THREE from 'three'
-import { Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
+import { WINDOW_PANES, Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
 import { buildTerrain, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y, ISLE, isleStones } from './terrain'
-import { buildTradeCity, type Deck, type Bob } from './city'
+import { buildTradeCity, signBoard, type Deck, type Bob } from './city'
+import { buildRealms, type RealmOut, type RealmId } from './realms'
+import { buildEast, type EastOut } from './east'
+import { atmos } from '../engine/atmos'
 
 const UP = new THREE.Vector3(0, 1, 0)
 const ONE = new THREE.Vector3(1, 1, 1)
@@ -51,6 +55,11 @@ export class World {
     this.buildSecrets()
     this.exitPortal = this.buildDungeon()
     this.buildChapter2()
+    this.buildRoadside()
+    this.realms = buildRealms(this)
+    this.east = buildEast(this)
+    for (const gt of this.realms.gates) gt.inside.visible = false
+    if (WINDOW_PANES.length) { this.group.add(windowPanes(WINDOW_PANES)); WINDOW_PANES.length = 0 }
   }
 
   // ───── 교역 도시 (city.ts) ─────
@@ -93,6 +102,7 @@ export class World {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping
     tex.colorSpace = THREE.SRGBColorSpace
     const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xb8dcf0, roughness: 0.22, metalness: 0.08, transparent: true, opacity: 0.93 })
+    watery(mat)
     this.sea = new THREE.Mesh(geo, mat)
     this.sea.position.y = WATER_Y
     this.sea.receiveShadow = true
@@ -126,13 +136,14 @@ export class World {
       Math.hypot(x - PLACES.camp.x, z - PLACES.camp.y) > 16 && Math.hypot(x - PLACES.cove.x, z - PLACES.cove.y) > 36 && Math.hypot(x - PLACES.hut.x, z - PLACES.hut.y) > 10 && Math.hypot(x - PLACES.bgate.x, z - PLACES.bgate.y) > 14 &&
       Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) > 18 && Math.hypot(x - PLACES.den.x, z - PLACES.den.y) > 13 &&
       Math.hypot(x - PLACES.watch.x, z - PLACES.watch.y) > 24 && Math.hypot(x - PLACES.border.x, z - PLACES.border.y) > 34 && Math.hypot(x - PLACES.dragon.x, z - PLACES.dragon.y) > 30 && Math.hypot(x - PLACES.grave.x, z - PLACES.grave.y) > 18 && RUNE_STONES.every((r) => Math.hypot(x - r.x, z - r.y) > 5) &&
-      Math.hypot(x - PLACES.altar.x, z - PLACES.altar.y) > 13 && Math.hypot(x - PLACES.wreck.x, z - PLACES.wreck.y) > 12
+      Math.hypot(x - PLACES.altar.x, z - PLACES.altar.y) > 13 && Math.hypot(x - PLACES.wreck.x, z - PLACES.wreck.y) > 12 && !this.settled(x, z)
+    const area = ((BOUNDS.maxX - BOUNDS.minX) * (BOUNDS.maxZ - BOUNDS.minZ)) / 382800 // 맵이 넓어진 만큼 더 심어요
     const rx = () => BOUNDS.minX + 4 + rand() * (BOUNDS.maxX - BOUNDS.minX - 8)
     const rz = () => BOUNDS.minZ + 4 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 8)
 
     // 나무: 숲 지대에 모이고, 높은 언덕엔 소나무, 차원문 근처는 죽은 나무
-    const trees = hi ? 900 : 450
-    for (let n = 0, tries = 0; n < trees && tries < 30000; tries++) {
+    const trees = Math.round((hi ? 900 : 450) * area)
+    for (let n = 0, tries = 0; n < trees && tries < 60000; tries++) {
       const x = rx(), z = rz()
       if (!free(x, z, 7)) continue
       const forest = fbm(x * 0.02 + 3, z * 0.02)
@@ -160,8 +171,8 @@ export class World {
       n++
     }
     // 덤불, 고사리, 버섯은 나무 곁에
-    const under = hi ? 1200 : 500
-    for (let n = 0, tries = 0; n < under && tries < 26000; tries++) {
+    const under = Math.round((hi ? 1200 : 500) * area)
+    for (let n = 0, tries = 0; n < under && tries < 50000; tries++) {
       const x = rx(), z = rz()
       if (!free(x, z, 3.5) || fbm(x * 0.02 + 3, z * 0.02) < 0.42) continue
       const p = rand()
@@ -170,7 +181,7 @@ export class World {
       n++
     }
     // 바위
-    for (let n = 0, tries = 0; n < (hi ? 300 : 170) && tries < 12000; tries++) {
+    for (let n = 0, tries = 0; n < Math.round((hi ? 300 : 170) * area) && tries < 20000; tries++) {
       const x = rx(), z = rz()
       if (!free(x, z, 5)) continue
       const big = rand() < 0.25
@@ -180,11 +191,11 @@ export class World {
       n++
     }
     // 들판 꽃과 풀: 가까이에서만 보여요
-    const grass = hi ? 13000 : 4500
+    const grass = Math.round((hi ? 13000 : 4500) * area)
     for (let n = 0, tries = 0; n < grass && tries < grass * 3; tries++) {
       const x = rx(), z = rz()
       if (Math.hypot(x, z) < WALL_R + 2 || seaD(x, z) > -3 || pathDist(x, z) < 2.6 || Math.hypot(x - PLACES.border.x, z - PLACES.border.y) < 24) continue
-      if (Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) < 11) continue
+      if (Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) < 11 || this.settled(x, z, 0.75)) continue
       const meadow = fbm(x * 0.05 + 9, z * 0.05)
       const p = rand()
       const kind = p < 0.42 ? 'Grass_Common_Short' : p < 0.62 ? 'Grass_Wide_Short' : p < 0.74 ? 'Grass_Common_Tall' : p < 0.8 ? 'Clover_1' : meadow > 0.55 ? `Flower_${[1, 2, 3, 4, 7][(rand() * 5) | 0]}_Group` : p < 0.92 ? 'Grass_Wispy_Short' : 'Pebble_Round_' + (1 + ((rand() * 3) | 0))
@@ -206,6 +217,90 @@ export class World {
     for (const [name, x, z] of this.deco) sc.add(name, mat(x, z, /Tree|Birch/.test(name) ? 0.8 : 0.9), /Tree|Birch/.test(name) ? 420 : 200)
 
     this.group.add(sc.build(this.chunks, (n) => !/Grass|Clover|Pebble|Flower|Plant|Fern|RockPath|Mushroom/.test(n)))
+  }
+
+
+  /** 마을과 숨겨진 왕국 자리 (나무와 풀을 심지 않아요) */
+  settled(x: number, z: number, k = 1) {
+    const S: [THREE.Vector2, number][] = [[PLACES.orsol, 30], [PLACES.windmere, 30], [PLACES.gull, 24], [PLACES.frost, 22], [PLACES.egate, 18], [PLACES.cheongha, 70], [PLACES.cpav, 10], [PLACES.bandit, 26],
+      [PLACES.elf, 54], [PLACES.dwarf, 52], [PLACES.beast, 52], [PLACES.mer, 30]]
+    for (const [p, r] of S) if (Math.hypot(x - p.x, z - p.y) < r * k) return true
+    const gs = [[-112, -342], [-322, -326], [205, -300]]
+    for (const [gx, gz] of gs) if (Math.abs(x - gx) < 9 && z < gz + 26 && z > gz - 4) return true
+    return false
+  }
+
+  // ───── 길가: 울타리, 짐수레, 상자, 이정표 ─────
+  private buildRoadside() {
+    const b = new Batcher()
+    let seed = 41
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const at = (x: number, z: number, ry: number, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z), z), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(s, s, s))
+    const busy = (x: number, z: number) => Math.hypot(x, z) < WALL_R + 8 || seaD(x, z) > -4 ||
+      [PLACES.portal, PLACES.camp, PLACES.border, PLACES.watch, PLACES.bgate, PLACES.hut, PLACES.altar, PLACES.den].some((p) => Math.hypot(x - p.x, z - p.y) < 20) || this.settled(x, z)
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.9 })
+    const markM = this.tileMat('Floor_UnevenBrick', 0x9a958a, 0.08), markG = new THREE.BoxGeometry(0.45, 1.1, 0.3)
+    const post = (x: number, z: number, arms: [string, number][]) => {
+      const g = new THREE.Group()
+      const p = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.2, 7), wood)
+      p.position.y = 1.6; p.castShadow = true
+      g.add(p)
+      arms.forEach(([text, yaw], i) => {
+        const sg = signBoard(text, undefined, 1.9)
+        sg.scale.setScalar(0.8)
+        const arm = new THREE.Group()
+        sg.position.x = 0.85
+        arm.add(sg)
+        arm.position.y = 2.7 - i * 0.55
+        arm.rotation.y = yaw
+        g.add(arm)
+      })
+      g.position.set(x, heightAt(x, z), z)
+      this.group.add(g)
+      this.colliders.push({ x, z, r: 0.3 })
+    }
+    const toward = (ax: number, az: number, bx: number, bz: number) => Math.atan2(-(bz - az), bx - ax)
+    // 갈림길마다 이정표
+    post(-157, -24, [['교역 도시', toward(-157, -24, -104, 0)], ['왕국 국경', toward(-157, -24, -205, -28)], ['늑대 언덕', toward(-157, -24, -180, 25)]])
+    post(-201, -33, [['기사단 초소', toward(-201, -33, -215, -30)], ['북쪽 국경 마을', toward(-201, -33, -190, -90)], ['고대 유적', toward(-201, -33, -265, -55)]])
+    post(-118, -2, [['서쪽 해안', toward(-118, -2, -118, 30)], ['교역 도시', toward(-118, -2, -104, 0)]])
+    post(4, -110, [['고요한 숲', toward(4, -110, 0, -140)], ['교역 도시', toward(4, -110, 0, -104)]])
+    post(-4, -136, [['오르솔 · 서리재', toward(-4, -136, -40, -134)], ['고요한 숲', toward(-4, -136, -8, -190)]])
+    post(165, -8, [['바람언덕 마을', toward(165, -8, 158, -60)], ['동쪽 제국', toward(165, -8, 234, -8)], ['교역 도시', toward(165, -8, 104, 0)]])
+    post(196, -2, [['갈매기 포구', toward(196, -2, 205, 50)], ['동쪽 제국', toward(196, -2, 234, -8)]])
+    post(-82, -138, [['서리재', toward(-82, -138, -92, -190)], ['교역 도시', toward(-82, -138, -40, -134)]])
+    // 길을 따라 띄엄띄엄 소품
+    for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
+      const a = path[i], c = path[i + 1]
+      const len = a.distanceTo(c), dx = (c.x - a.x) / len, dz = (c.y - a.y) / len
+      const yaw = Math.atan2(dx, dz)
+      for (let t = 8; t < len - 6; t += 16 + rand() * 18) {
+        const side = rand() < 0.5 ? 1 : -1
+        const x = a.x + dx * t + dz * side * 4.6, z = a.y + dz * t - dx * side * 4.6
+        if (busy(x, z)) continue
+        const k = rand()
+        if (k < 0.34) {
+          // 길 따라 낮은 울타리
+          const n = 2 + ((rand() * 3) | 0)
+          for (let j = 0; j < n; j++) {
+            const fx = x + dx * j * 2.3, fz = z + dz * j * 2.3
+            if (rand() < 0.15) continue
+            b.add('village.glb', 'Prop_WoodenFence_Single', at(fx, fz, yaw + Math.PI / 2 + (rand() - 0.5) * 0.12))
+          }
+        } else if (k < 0.5) {
+          b.add('village.glb', 'Prop_Crate', at(x, z, rand() * 6, 0.9)); this.colliders.push({ x, z, r: 0.7 })
+          if (rand() < 0.6) b.add('harbor.glb', 'Prop_Barrel', at(x + 1.1, z + 0.4, rand() * 6, 1.2))
+        } else if (k < 0.58) {
+          b.add('village.glb', 'Prop_Wagon', at(x, z, yaw + (rand() - 0.5) * 0.5)); this.colliders.push({ x, z, r: 1.6 })
+        } else if (k < 0.8) {
+          // 돌무더기 이정석
+          const st = new THREE.Mesh(markG, markM)
+          st.position.set(x, heightAt(x, z) + 0.5, z); st.rotation.y = yaw; st.castShadow = true
+          this.group.add(st); this.colliders.push({ x, z, r: 0.35 })
+        }
+      }
+    }
+    this.group.add(b.build())
   }
 
   // ───── 고대 유적과 차원문 ─────
@@ -259,7 +354,7 @@ export class World {
   }
 
   // 벽돌 바닥 재질을 반복 무늬로 (repeat: 1m당 반복 횟수)
-  private tileMat(name: string, tint: number, repeat: number) {
+  tileMat(name: string, tint: number, repeat: number) {
     const srcMat = (src('village.glb', name).getObjectByProperty('isMesh', true) as THREE.Mesh).material as THREE.MeshStandardMaterial
     const m = srcMat.clone()
     m.map = srcMat.map!.clone()
@@ -600,6 +695,9 @@ export class World {
 
   // ───── 4장 제단, 서쪽 끝 난파선, 바다 위 숨은 섬 ─────
   altarLight!: THREE.PointLight
+  private woodMist: THREE.Mesh[] = []
+  private flies?: THREE.Points
+  private fliesBase?: Float32Array
   private altarGlow: THREE.MeshStandardMaterial[] = []
   private buildSecrets() {
     const g = new THREE.Group()
@@ -645,6 +743,82 @@ export class World {
       }
       this.altarLight = new THREE.PointLight(0xa060ff, 0, 22)
       this.altarLight.position.set(x, y + 3.5, z); g.add(this.altarLight)
+    }
+    // 고요한 숲 깊은 곳: 쓰러진 고목, 이끼 바위, 버섯, 낮게 깔린 안개, 푸른 반딧불이
+    {
+      const b = new Batcher()
+      const R = (x: number, z: number, yRot: number, sc: number, name: string, lay = false) => {
+        const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(lay ? Math.PI / 2 - 0.05 : 0, yRot, 0, 'YXZ'))
+        b.add('nature.glb', name, new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) + (lay ? 0.5 : -0.1), z), q, new THREE.Vector3(sc, sc, sc)))
+      }
+      let sd = 91
+      const rr = () => ((sd = (sd * 16807) % 2147483647) / 2147483647)
+      // 쓰러진 고목 (퀘스트의 고목 포함)
+      for (const [x, z, ry] of [[44, -189, 0.3], [6, -236, 1.4], [-30, -210, 2.2], [36, -228, 0.9], [-4, -176, 2.8], [62, -240, 1.9]] as const) { R(x, z, ry, 1.5, 'DeadTree_' + (1 + (Math.round(x) & 1)), true); this.colliders.push({ x, z, r: 1.2 }) }
+      const mossM = new THREE.MeshStandardMaterial({ color: 0x4a6a30, roughness: 1 })
+      for (let k = 0; k < 40; k++) {
+        const a = rr() * Math.PI * 2, d = 14 + rr() * 60, x = PLACES.altar.x + 30 + Math.cos(a) * d, z = PLACES.altar.y + 10 + Math.sin(a) * d * 0.7
+        if (pathDist(x, z) < 4 || Math.hypot(x - PLACES.altar.x, z - PLACES.altar.y) < 10) continue
+        const pick = rr()
+        if (pick < 0.3) {
+          const sc = 0.8 + rr() * 0.8
+          R(x, z, rr() * 6, sc, rr() < 0.5 ? 'Rock_Medium_' + (1 + Math.floor(rr() * 4)) : 'Rock_Big_1')
+          const cap = new THREE.Mesh(new THREE.SphereGeometry(1.1 * sc, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2.4), mossM)
+          cap.scale.set(1, 0.35, 1); cap.position.set(x, heightAt(x, z) + 0.9 * sc, z); g.add(cap)
+        } else if (pick < 0.65) for (let m = 0; m < 4; m++) R(x + rr() * 2 - 1, z + rr() * 2 - 1, rr() * 6, 0.8 + rr() * 0.8, ['Mushroom_RedCap', 'Mushroom_Common', 'Mushroom_Laetiporus'][m % 3])
+        else for (let m = 0; m < 3; m++) R(x + rr() * 3 - 1.5, z + rr() * 3 - 1.5, rr() * 6, 1 + rr() * 0.6, rr() < 0.5 ? 'Fern_1' : 'Fern_2')
+      }
+      // 제단 둘레 촛불과 가면 걸린 막대
+      const candleM = new THREE.MeshStandardMaterial({ color: 0xf2e8d0, roughness: 0.8 })
+      const flameM = new THREE.MeshStandardMaterial({ color: 0xffd080, emissive: 0xff9a30, emissiveIntensity: 2.4 })
+      const { x: ax, y: az } = PLACES.altar
+      for (let k = 0; k < 14; k++) {
+        const a = (k / 14) * Math.PI * 2, d = 4.4 + (k % 2) * 0.6, x = ax + Math.cos(a) * d, z = az + Math.sin(a) * d, y = heightAt(ax, az) + 0.3
+        const h = 0.25 + (k % 3) * 0.12
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, h, 6), candleM); c.position.set(x, y + h / 2, z); g.add(c)
+        const f = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 5), flameM); f.position.set(x, y + h + 0.07, z); g.add(f)
+      }
+      const poleM = new THREE.MeshStandardMaterial({ color: 0x2a2018, roughness: 1 })
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.6, x = ax + Math.cos(a) * 9.5, z = az + Math.sin(a) * 9.5, y = heightAt(x, z)
+        const p = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 5), poleM); p.position.set(x, y + 1.6, z); p.rotation.z = (k % 2 - 0.5) * 0.12; g.add(p)
+        const cv = document.createElement('canvas'); cv.width = 64; cv.height = 80
+        const c2 = cv.getContext('2d')!; c2.fillStyle = '#d8d2c8'; c2.beginPath(); c2.ellipse(32, 40, 25, 35, 0, 0, 7); c2.fill(); c2.fillStyle = '#140e18'; c2.beginPath(); c2.ellipse(21, 33, 7, 4, 0.3, 0, 7); c2.ellipse(43, 33, 7, 4, -0.3, 0, 7); c2.fill()
+        const t2 = new THREE.CanvasTexture(cv); t2.colorSpace = THREE.SRGBColorSpace
+        const mk = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.62), new THREE.MeshStandardMaterial({ map: t2, transparent: true, side: THREE.DoubleSide }))
+        mk.position.set(x, y + 2.7, z); mk.rotation.y = Math.atan2(ax - x, az - z); g.add(mk)
+        this.colliders.push({ x, z, r: 0.3 })
+      }
+      const built = b.build(); shade(built); g.add(built)
+      // 낮게 깔린 안개 (천천히 흘러요)
+      const cv = document.createElement('canvas'); cv.width = cv.height = 128
+      const c3 = cv.getContext('2d')!
+      const gr = c3.createRadialGradient(64, 64, 4, 64, 64, 64); gr.addColorStop(0, 'rgba(220,230,240,0.4)'); gr.addColorStop(1, 'rgba(220,230,240,0)')
+      c3.fillStyle = gr; c3.fillRect(0, 0, 128, 128)
+      const mt = new THREE.CanvasTexture(cv)
+      for (let k = 0; k < 26; k++) {
+        const x = ax + 20 + (rr() - 0.4) * 110, z = az + 10 + (rr() - 0.5) * 80
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(18 + rr() * 14, 18 + rr() * 14), new THREE.MeshBasicMaterial({ map: mt, transparent: true, depthWrite: false, opacity: 0.5 + rr() * 0.3 }))
+        m.rotation.x = -Math.PI / 2; m.rotation.z = rr() * 6; m.position.set(x, heightAt(x, z) + 0.9 + rr() * 0.8, z); m.renderOrder = 3
+        g.add(m); this.woodMist.push(m)
+      }
+      // 푸른 반딧불이: 갈림길에서 옳은 길을 따라 떠 있어요
+      const N = 70, pos = new Float32Array(N * 3)
+      const path = [[26, -246], [36, -236], [44, -226], [52, -220], [58, -214], [52, -200], [44, -190]]
+      for (let i = 0; i < N; i++) {
+        const t = rr() * (path.length - 1), i0 = Math.floor(t), f = t - i0
+        const p0 = path[i0], p1 = path[Math.min(path.length - 1, i0 + 1)]
+        const x = p0[0] + (p1[0] - p0[0]) * f + (rr() - 0.5) * 5, z = p0[1] + (p1[1] - p0[1]) * f + (rr() - 0.5) * 5
+        pos[i * 3] = x; pos[i * 3 + 1] = heightAt(x, z) + 0.6 + rr() * 2; pos[i * 3 + 2] = z
+      }
+      const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+      const dc = document.createElement('canvas'); dc.width = dc.height = 32
+      const dx = dc.getContext('2d')!, dgr = dx.createRadialGradient(16, 16, 0, 16, 16, 16)
+      dgr.addColorStop(0, 'rgba(255,255,255,1)'); dgr.addColorStop(0.25, 'rgba(160,230,255,0.8)'); dgr.addColorStop(1, 'rgba(80,180,255,0)')
+      dx.fillStyle = dgr; dx.fillRect(0, 0, 32, 32)
+      this.flies = new THREE.Points(fg, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(dc), color: 0x7ad0ff, size: 0.35, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }))
+      this.fliesBase = pos.slice()
+      g.add(this.flies)
     }
     // 서쪽 끝 해변: 반쯤 묻힌 오래된 배
     {
@@ -764,6 +938,40 @@ export class World {
 
   /** 바다 위 숨은 섬과 징검돌 */
   isles: { x: number; z: number; r: number; y: number }[] = []
+  realms!: RealmOut
+  east!: EastOut
+  private eastOpen = false
+  private eastT = 1
+  /** 동쪽 제국 관문 열기 (anim=false면 바로) */
+  setEastGate(open: boolean, anim = false) {
+    if (open === this.eastOpen) return
+    this.eastOpen = open
+    this.eastT = anim ? 0 : 1
+    if (!anim) this.eastDoor(open ? 1 : 0)
+  }
+  private eastDoor(k: number) {
+    const { x, y: z } = PLACES.egate
+    this.east.doors.forEach((d, i) => { const s = i ? 1 : -1; d.rotation.y = s * k * 1.35; d.position.z = z + s * (2 + k * 0.6); d.position.x = x - k * 1.8 })
+  }
+  realmOpenT: Partial<Record<RealmId, number>> = {}
+  /** 숨겨진 왕국 문 열기 (anim=false면 바로 열린 상태로) */
+  openRealm(id: RealmId, anim = true) {
+    const gt = this.realms.gates.find((g) => g.id === id)
+    if (!gt || !gt.active) return
+    gt.active = false
+    gt.inside.visible = true
+    if (gt.isles) for (const i of gt.isles) this.isles.push(i)
+    this.realmOpenT[id] = anim ? 0 : 1
+    if (!anim) this.realmDoor(id, 1)
+  }
+  private realmDoor(id: RealmId, k: number) {
+    const gt = this.realms.gates.find((g) => g.id === id)!
+    const e = k * k * (3 - 2 * k)
+    if (id === 'dwarf') gt.door.forEach((d, i) => { d.userData.x0 ??= d.position.x; d.position.x = d.userData.x0 + (i ? 1 : -1) * e * 4.6 })
+    if (id === 'beast') gt.door.forEach((d) => { d.position.y = -e * 9; d.visible = e < 0.99 })
+    if (id === 'elf') { gt.door.forEach((d) => { ((d as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = 0.95 * (1 - e); d.visible = e < 0.99 }); if (this.realms.mist) (this.realms.mist.material as THREE.MeshBasicMaterial).opacity = 0.9 - e * 0.6 }
+    if (id === 'mer') gt.door.forEach((d) => { d.position.y = (1 - e) * -1.4 })
+  }
   isleAt(x: number, z: number, pad = 0) {
     for (const i of this.isles) if (Math.hypot(x - i.x, z - i.z) < i.r + pad) return i
     return null
@@ -781,6 +989,11 @@ export class World {
       const d = Math.hypot(dx, dz)
       if (d > DUNGEON.r) { pos.x = DUNGEON.x + (dx / d) * DUNGEON.r; pos.z = DUNGEON.z + (dz / d) * DUNGEON.r }
       return
+    }
+    if (!this.eastOpen) for (const c of this.east.doorCols) { const dx = pos.x - c.x, dz = pos.z - c.z, d = Math.hypot(dx, dz); if (d < c.r + radius && d > 1e-4) { pos.x = c.x + (dx / d) * (c.r + radius); pos.z = c.z + (dz / d) * (c.r + radius) } }
+    for (const gt of this.realms.gates) if (gt.active) for (const c of gt.cols) {
+      const dx = pos.x - c.x, dz = pos.z - c.z, min = c.r + radius, d2 = dx * dx + dz * dz
+      if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2); pos.x = c.x + (dx / d) * min; pos.z = c.z + (dz / d) * min }
     }
     for (const c of this.colliders) {
       const dx = pos.x - c.x, dz = pos.z - c.z
@@ -849,6 +1062,16 @@ export class World {
     if (cam) this.cull(cam)
     ;(this.water.material as THREE.MeshStandardMaterial).emissive.setHSL(0.56, 0.6, 0.08 + Math.sin(t * 2) * 0.03)
     if (this.spin) this.spin.rotation.y += dt * 0.6
+    this.realms.tick(dt, t)
+    if (this.eastT < 1) { this.eastT = Math.min(1, this.eastT + dt / 2.5); const e = this.eastT; this.eastDoor(this.eastOpen ? e * e * (3 - 2 * e) : 1 - e) }
+    this.east.lanterns.emissiveIntensity = 0.35 + atmos.night.value * 1.3
+    for (let i = 0; i < this.woodMist.length; i++) { const m = this.woodMist[i]; m.rotation.z += dt * 0.02 * (i % 2 ? 1 : -1); (m.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(t * 0.3 + i) * 0.08 }
+    if (this.flies && this.fliesBase && cam && Math.hypot(cam.x - 40, cam.z + 220) < 120) {
+      const a = this.flies.geometry.getAttribute('position') as THREE.BufferAttribute, b = this.fliesBase
+      for (let i = 0; i < a.count; i++) { a.array[i * 3] = b[i * 3] + Math.sin(t * 0.7 + i) * 0.6; a.array[i * 3 + 1] = b[i * 3 + 1] + Math.sin(t * 1.3 + i * 2.1) * 0.4; a.array[i * 3 + 2] = b[i * 3 + 2] + Math.cos(t * 0.6 + i) * 0.6 }
+      a.needsUpdate = true
+    }
+    for (const id in this.realmOpenT) { const k = this.realmOpenT[id as RealmId]!; if (k < 1) { const n = Math.min(1, k + dt / 3); this.realmOpenT[id as RealmId] = n; this.realmDoor(id as RealmId, n) } }
     for (const b of this.bob) { b.obj.position.y = b.y + Math.sin(t * 1.1 + b.ph) * b.amp; b.obj.rotation.z = Math.sin(t * 0.9 + b.ph * 1.7) * b.roll; b.obj.rotation.x = Math.sin(t * 0.7 + b.ph) * b.roll * 0.6 }
     if (this.beam) this.beam.rotation.y += dt * 0.5
     for (const f of this.fires) f.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.7

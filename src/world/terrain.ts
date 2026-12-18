@@ -1,3 +1,4 @@
+import { earthy } from '../engine/atmos'
 import * as THREE from 'three'
 
 // 값 노이즈 (외부 라이브러리 없이)
@@ -38,8 +39,33 @@ export const PLACES = {
   hut: new THREE.Vector2(-112, 56), // 어부 고든의 오두막 (3장)
   camp: new THREE.Vector2(-140, 72), // 밀수꾼 해변 야영지 (3장)
   cove: new THREE.Vector2(-180, 106), // 검은 돛 은신처 (3장)
-  dungeon: new THREE.Vector2(900, 0)
+  dungeon: new THREE.Vector2(900, 0),
+  // ── 맵 곳곳의 작은 마을 ──
+  orsol: new THREE.Vector2(-78, -128), // 밀밭 마을 오르솔
+  windmere: new THREE.Vector2(150, -122), // 바람언덕 마을
+  gull: new THREE.Vector2(215, 126), // 갈매기 포구 (어촌)
+  frost: new THREE.Vector2(-100, -292), // 산골 마을 서리재
+  egate: new THREE.Vector2(300, -14), // 동쪽 제국 국경 관문 (5장)
+  cheongha: new THREE.Vector2(432, -24), // 동쪽 국경 도시 청하성 (5장)
+  cpav: new THREE.Vector2(396, -104), // 5장: 청운자의 정자
+  bandit: new THREE.Vector2(492, -116), // 5장: 흑풍채 산채
+  // ── 숨겨진 왕국 ──
+  elf: new THREE.Vector2(205, -352), // 엘프 왕국 실바레아 (북동쪽 깊은 숲, 안개 너머)
+  dwarf: new THREE.Vector2(-112, -388), // 드워프 왕국 카락 둠바르 (북쪽 산속 분지)
+  beast: new THREE.Vector2(-322, -372), // 수인 부족국 아르간 (북서쪽 붉은 협곡)
+  mer: new THREE.Vector2(322, 240) // 인어 왕국 코랄리스 (남동쪽 바다 바위섬 안쪽 석호)
 }
+// 숨겨진 왕국 테두리 (이 반지름 안이 왕국, 문으로만 들어가요)
+export const REALM_R = { elf: 50, dwarf: 44, beast: 44, mer: 24 } as const
+// 왕국으로 들어가는 문 자리
+export const REALM_GATE = {
+  elf: new THREE.Vector2(205, -300),
+  dwarf: new THREE.Vector2(-112, -342),
+  beast: new THREE.Vector2(-322, -326),
+  mer: new THREE.Vector2(322, 214),
+}
+// 동쪽 제국 국경선 (이 선보다 동쪽이 제국 땅)
+export const EMPIRE_X = 300
 // 교역 도시: 성벽 안쪽 반지름. 남쪽은 바다에 맞닿은 항구예요
 export const CITY_R = 104
 export const WALL_R = CITY_R + 3
@@ -49,7 +75,7 @@ export const WATER_Y = -0.55
 export const KINGDOM_X = -150
 // 2장: 들판의 선돌 세 개
 export const RUNE_STONES = [new THREE.Vector2(-205, -250), new THREE.Vector2(-232, -176), new THREE.Vector2(-318, -264)]
-export const BOUNDS = { minX: -420, maxX: 240, minZ: -290, maxZ: 270 }
+export const BOUNDS = { minX: -420, maxX: 560, minZ: -440, maxZ: 270 }
 
 // 해안선: 이 z보다 남쪽은 바다. 도시 앞은 반듯한 부두, 양옆으로 갈수록 남쪽으로 물러나요
 export function coastZ(x: number) {
@@ -73,8 +99,16 @@ export const PATHS: THREE.Vector2[][] = [
   [V(-122, -6), V(-118, 30), V(-112, 50), V(-140, 72), V(-150, 98), V(-178, 106)],
   // 북문에서 고요한 숲으로
   [V(0, -104), V(0, -140), V(-8, -190), V(6, -250)],
-  // 동문 밖 (동쪽 제국으로 가는 길, 아직 막혀 있어요)
-  [V(104, 0), V(160, -4), V(234, -8)]
+  // 동문 밖 → 동쪽 제국 국경 관문 → 청하성
+  [V(104, 0), V(160, -4), V(234, -8), V(300, -14), V(360, -20), V(432, -24)],
+  // 북문 숲길에서 갈라져 밀밭 마을 오르솔, 산골 마을 서리재, 드워프의 산문으로
+  [V(0, -140), V(-40, -134), V(-78, -128), V(-92, -190), V(-96, -250), V(-100, -292), V(-110, -330)],
+  // 동쪽 큰길에서 북쪽 바람언덕 마을, 그 너머 안개 숲 가장자리까지
+  [V(160, -4), V(158, -60), V(150, -122), V(170, -200), V(198, -280)],
+  // 동쪽 큰길에서 남쪽 갈매기 포구로
+  [V(190, -6), V(205, 50), V(215, 112)],
+  // 용의 무덤 북쪽 붉은 협곡 어귀 (수인 부족국)
+  [V(-360, -225), V(-345, -275), V(-322, -318)]
 ]
 
 function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
@@ -83,12 +117,37 @@ function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
   return p.distanceTo(a.clone().add(ab.multiplyScalar(t)))
 }
 export function pathDist(x: number, z: number) {
-  const p = new THREE.Vector2(x, z)
-  let d = Infinity
-  for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) d = Math.min(d, distToSeg(p, path[i], path[i + 1]))
-  return d
+  let d2 = Infinity
+  for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i], b = path[i + 1]
+    const abx = b.x - a.x, abz = b.y - a.y
+    // 먼 선분은 건너뛰어요
+    if (Math.min(a.x, b.x) - x > 40 || x - Math.max(a.x, b.x) > 40 || Math.min(a.y, b.y) - z > 40 || z - Math.max(a.y, b.y) > 40) continue
+    const t = Math.max(0, Math.min(1, ((x - a.x) * abx + (z - a.y) * abz) / (abx * abx + abz * abz)))
+    const dx = x - a.x - abx * t, dz = z - a.y - abz * t
+    d2 = Math.min(d2, dx * dx + dz * dz)
+  }
+  return Math.sqrt(d2)
 }
 
+function distToSegXY(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+  const abx = bx - ax, abz = bz - az
+  const t = Math.max(0, Math.min(1, ((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz || 1)))
+  return Math.hypot(x - ax - abx * t, z - az - abz * t)
+}
+function realmBowl(h: number, x: number, z: number, c: THREE.Vector2, r: number, floor: number, rim: number) {
+  const d = Math.hypot(x - c.x, z - c.y)
+  if (d < r) return floor
+  if (d < r + 6) return floor + (rim - floor) * smooth((d - r) / 6)
+  if (d < r + 30) return Math.max(h, rim * (1 - smooth((d - r - 6) / 24) * 0.4))
+  return h
+}
+
+const FLAT_TOWNS: [keyof typeof PLACES, number][] = [['orsol', 24], ['windmere', 22], ['gull', 16], ['frost', 20], ['egate', 14], ['cheongha', 62], ['bandit', 22], ['border', 30], ['portal', 14], ['bgate', 12], ['watch', 16]]
+function inFlatTown(x: number, z: number) {
+  for (const [k, r] of FLAT_TOWNS) { const p = PLACES[k]; if (Math.hypot(x - p.x, z - p.y) < r + 2) return true }
+  return false
+}
 function flatten(h: number, x: number, z: number, cx: number, cz: number, r: number, level: number) {
   const d = Math.hypot(x - cx, z - cz)
   if (d < r) return level
@@ -113,8 +172,35 @@ export function heightAt(x: number, z: number): number {
   h = flatten(h, x, z, PLACES.border.x, PLACES.border.y, 30, 1)
   h = flatten(h, x, z, PLACES.dragon.x, PLACES.dragon.y, 28, 3)
   h = flatten(h, x, z, PLACES.grave.x, PLACES.grave.y, 16, 1.2)
+  // 북쪽 산맥: 서쪽은 높은 바위산, 동쪽(엘프의 숲)은 낮은 숲 언덕
+  if (z < -270) {
+    const k = smooth(Math.min(1, (-270 - z) / 60))
+    const east = smooth(Math.max(0, Math.min(1, (x - 90) / 60)))
+    h += k * ((1 - east) * (26 + fbm(x * 0.03, z * 0.03) * 22) + east * 4)
+  }
+  // 동쪽 제국: 완만한 구릉
+  if (x > 250) h += smooth(Math.min(1, (x - 250) / 60)) * (fbm(x * 0.02 + 5, z * 0.02) - 0.4) * 10
+  // 작은 마을들
+  h = flatten(h, x, z, PLACES.orsol.x, PLACES.orsol.y, 24, 1)
+  h = flatten(h, x, z, PLACES.windmere.x, PLACES.windmere.y, 22, 3)
+  h = flatten(h, x, z, PLACES.gull.x, PLACES.gull.y, 16, 0.9)
+  h = flatten(h, x, z, PLACES.frost.x, PLACES.frost.y, 20, 9)
+  h = flatten(h, x, z, PLACES.egate.x, PLACES.egate.y, 14, 1)
+  h = flatten(h, x, z, PLACES.cheongha.x, PLACES.cheongha.y, 62, 1.5)
+  h = flatten(h, x, z, PLACES.cpav.x, PLACES.cpav.y, 7, 6)
+  h = flatten(h, x, z, PLACES.bandit.x, PLACES.bandit.y, 22, 4)
+  // 숨겨진 왕국: 테두리 밖은 높이 솟고 안은 평평한 분지예요
+  h = realmBowl(h, x, z, PLACES.dwarf, REALM_R.dwarf, 10, 34)
+  h = realmBowl(h, x, z, PLACES.beast, REALM_R.beast, 6, 28)
+  h = flatten(h, x, z, PLACES.elf.x, PLACES.elf.y, REALM_R.elf, 3)
+  // 왕국 문까지 이어진 골짜기
+  for (const k of ['dwarf', 'beast'] as const) {
+    const g = REALM_GATE[k], c = PLACES[k]
+    const d = distToSegXY(x, z, g.x, g.y + 22, g.x, c.y)
+    if (d < 7) { const lv = k === 'dwarf' ? 10 : 6; h = lv + (h - lv) * smooth(d / 7) }
+  }
   const pd = pathDist(x, z)
-  if (pd < 6) h = h * (0.55 + 0.45 * smooth(pd / 6))
+  if (pd < 6 && !inFlatTown(x, z)) h = h * (0.55 + 0.45 * smooth(pd / 6))
   // 바닷가: 모래사장으로 낮아지다가 물속으로 들어가요. 도시 앞은 깎아지른 부두 벽
   const sd = seaD(x, z)
   if (sd > -20) {
@@ -154,7 +240,7 @@ function groundDetail() {
 
 export function buildTerrain(quality: 'low' | 'high') {
   const w = BOUNDS.maxX - BOUNDS.minX + 20, d = BOUNDS.maxZ - BOUNDS.minZ + 20
-  const seg = quality === 'high' ? 470 : 270
+  const seg = quality === 'high' ? 700 : 400
   const geo = new THREE.PlaneGeometry(w, d, seg, Math.round(seg * d / w))
   geo.rotateX(-Math.PI / 2)
   geo.translate((BOUNDS.minX + BOUNDS.maxX) / 2, 0, (BOUNDS.minZ + BOUNDS.maxZ) / 2)
@@ -183,6 +269,7 @@ export function buildTerrain(quality: 'low' | 'high') {
   for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 7, pos.getZ(i) / 7)
   geo.computeVertexNormals()
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundDetail() })
+  earthy(mat)
   const mesh = new THREE.Mesh(geo, mat)
   mesh.receiveShadow = true
   return mesh

@@ -1,3 +1,4 @@
+import { windy, glowGlass } from '../engine/atmos'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { getSync } from '../engine/assets'
@@ -51,7 +52,9 @@ function fixMat(m: THREE.Material) {
     sm.alphaTest = 0.45
     sm.transparent = false
     sm.side = THREE.DoubleSide
+    windy(sm, /Leaves|Leaf/i.test(sm.name) ? 0.18 : 1)
   }
+  if (/WindowGlass/i.test(sm.name)) glowGlass(sm)
   if (sm.roughness !== undefined) sm.roughness = Math.max(0.55, sm.roughness)
   if (sm.metalness !== undefined) sm.metalness = Math.min(0.2, sm.metalness)
   return m
@@ -219,12 +222,19 @@ export interface HouseOpts { w: 4 | 6 | 8; l: number; floors: 1 | 2 | 3; brick?:
 
 export function houseSizes(w: 4 | 6 | 8) { return ROOFS[w] }
 
+/** 집 창문 안쪽 유리판 자리 (밤에 불이 켜져요) */
+export const WINDOW_PANES: THREE.Matrix4[] = []
+
 export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
   let seed = o.seed ?? 1
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   const put = (name: string, x: number, y: number, z: number, ry = 0) => {
     const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)
     b.add('village.glb', name, new THREE.Matrix4().multiplyMatrices(base, m))
+  }
+  const pane = (x: number, y: number, z: number, ry: number, w: number) => {
+    const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(w, 2.0, 1))
+    WINDOW_PANES.push(new THREE.Matrix4().multiplyMatrices(base, m))
   }
   const W = o.w, L = o.l
   const lower = o.brick ? 'UnevenBrick' : 'Plaster'
@@ -247,9 +257,10 @@ export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
       const nx = Math.sin(ry), nz = Math.cos(ry)
       if (name.includes('Door')) put('Door_1_Round', x - Math.cos(ry) * 0.53 - nx * 0.1, y, z + Math.sin(ry) * 0.53 - nz * 0.1, ry)
       else if (name.includes('Window_Wide')) {
+        pane(x - nx * 0.2, y + 1.6, z - nz * 0.2, ry, 1.7)
         put('Window_Wide_Round1', x - nx * 0.11, y, z - nz * 0.11, ry)
         if (f > 0 && rand() < 0.4) put('WindowShutters_Wide_Round_Open', x, y + 1.0, z, ry)
-      } else if (name.includes('Window_Thin')) put('Window_Thin_Round1', x - nx * 0.11, y, z - nz * 0.11, ry)
+      } else if (name.includes('Window_Thin')) { pane(x - nx * 0.2, y + 1.6, z - nz * 0.2, ry, 1.0); put('Window_Thin_Round1', x - nx * 0.11, y, z - nz * 0.11, ry) }
     }
     const doorAt = f === 0 ? Math.floor((W / 2 - 1) / 2) : -1
     // 앞(+z), 뒤(-z)

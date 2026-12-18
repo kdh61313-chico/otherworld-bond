@@ -241,12 +241,26 @@ export const QUESTS: QuestDef[] = [
   { id: 'c4_forest', chapter: 4, title: '고요한 숲의 가면들', goal: '북쪽 고요한 숲의 가면 결사원과 가면 망령 처치', kind: 'kill', target: 'mask', count: 8, marker: [10, -190] },
   { id: 'c4_altar', chapter: 4, title: '숲속 제단', goal: '고요한 숲 남서쪽 깊은 곳의 제단 찾기', kind: 'reach', marker: [-10, -224] },
   { id: 'c4_morg', chapter: 4, title: '가면 결사 부단장', goal: '제단을 지키는 부단장 모르그 쓰러뜨리기', kind: 'kill', target: 'morg', marker: [-10, -224] },
+  { id: 'c4_trail', chapter: 4, title: '숲길의 발자국', goal: '제단 동쪽으로 이어진 진흙 발자국 따라가기', kind: 'reach', marker: [26, -246] },
+  { id: 'c4_fork', chapter: 4, title: '안개 속 갈림길', goal: '푸른 반딧불이가 모인 쪽 길로 숲을 빠져나가기', kind: 'reach', marker: [58, -214] },
+  { id: 'c4_note', chapter: 4, title: '쓰러진 나무 밑', goal: '쓰러진 고목 밑에 숨겨진 것 살펴보기', kind: 'reach', marker: [44, -186] },
   { id: 'c4_sylvia', chapter: 4, title: '그림자의 보고', goal: '하젤의 실비아에게 제단에서 찾은 쪽지 보여 주기', kind: 'talk', target: 'sylvia', marker: [-140, -213] },
   { id: 'c4_ruin', chapter: 4, title: '보름 밤의 문', goal: '서쪽 들판의 고대 유적으로 가기', kind: 'reach', marker: [-315, -75] },
   { id: 'c4_hold', chapter: 4, title: '문을 지켜라', goal: '펠릭스가 봉인을 버티는 동안 쏟아지는 괴물 처치', kind: 'kill', target: 'ruin', count: 12, marker: [-315, -75] },
   { id: 'c4_colossus', chapter: 4, title: '문에서 나온 거신', goal: '변이 거신 쓰러뜨리기', kind: 'kill', target: 'colossus', marker: [-315, -75] },
   { id: 'c4_after', chapter: 4, title: '떨어진 패', goal: '유적에 남은 레오나와 이야기하기', kind: 'talk', target: 'leona', marker: [-309, -64] },
   { id: 'c4_end', chapter: 4, title: '4장 끝', goal: '교역 도시 광장의 오르반에게 패 보여 주기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  // ── 5장 「청하성의 그림자」 ──
+  { id: 'c5_road', chapter: 5, title: '동쪽 큰길', goal: '동쪽 큰길을 따라 제국 국경 관문으로 가기', kind: 'reach', marker: [292, -14] },
+  { id: 'c5_city', chapter: 5, title: '국경 도시 청하성', goal: '큰길 끝 청하성 광장에 들어가기', kind: 'reach', marker: [430, -24] },
+  { id: 'c5_spar', chapter: 5, title: '광장의 대련', goal: '광장에서 연무진과 대련하기', kind: 'kill', target: 'duelist', count: 1, marker: [436, -22] },
+  { id: 'c5_baek', chapter: 5, title: '관아의 관리', goal: '청하 관아의 백리환에게 붉은 패 보여 주기', kind: 'talk', target: 'baek', marker: [408, -50] },
+  { id: 'c5_bandits', chapter: 5, title: '흑풍채', goal: '동쪽 언덕 흑풍채의 산적 8명 처치', kind: 'kill', target: 'bandit', count: 8, marker: [480, -112] },
+  { id: 'c5_chief', chapter: 5, title: '검은 바람의 두목', goal: '흑풍채 두목 흑랑 쓰러뜨리기', kind: 'kill', target: 'banditchief', count: 1, marker: [492, -118] },
+  { id: 'c5_tent', chapter: 5, title: '두목의 천막', goal: '흑풍채 두목의 천막 뒤지기', kind: 'reach', marker: [492, -122] },
+  { id: 'c5_cheong', chapter: 5, title: '언덕의 정자', goal: '청하성 북서쪽 언덕 정자의 청운자 찾아가기', kind: 'talk', target: 'cheong', marker: [396, -104] },
+  { id: 'c5_night', chapter: 5, title: '객잔의 밤', goal: '운래 객잔을 노리는 검은 자객 5명 처치', kind: 'kill', target: 'assassin', count: 5, marker: [456, -6] },
+  { id: 'c5_end', chapter: 5, title: '5장 끝', goal: '광장의 연무진과 이야기하기', kind: 'talk', target: 'yeon', marker: [436, -20] },
 ]
 
 export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」', 4: '4장 「가면 쓴 손님」' }
@@ -426,8 +440,21 @@ export const DIALOG: Record<string, string[]> = {
     '(모르그의 품에서 접힌 쪽지가 떨어진다. 낯선 글씨에 동쪽 제국의 붉은 인장이 찍혀 있다.)',
     '(쪽지에는 짧은 글뿐이다. 「보름 밤. 첫 번째 문. 서쪽 왕국이 눈치채기 전에.」)',
   ],
+  c4_trail: [
+    '(제단 둘레 진흙에 발자국이 찍혀 있다. 모르그의 것보다 작고 가볍다. 누군가 싸움을 지켜보다 동쪽으로 빠져나갔다.)',
+    '(발자국은 이끼 낀 바위 사이로 이어지다 안개 속에서 두 갈래로 갈라진다.)',
+  ],
+  c4_fork: [
+    '(오른쪽 길엔 반딧불이 한 마리 없다. 왼쪽 길로 들어서자 푸른 반딧불이가 길을 따라 하나둘 떠오른다.)',
+    '(안개가 옅어지며 숲 가장자리가 보인다. 쓰러진 고목 아래 무언가 반짝인다.)',
+  ],
+  c4_note: [
+    '(쓰러진 고목 밑 구멍에 기름 먹인 천 꾸러미가 숨겨져 있다.)',
+    '(안에는 은화 몇 닢, 그리고 반쯤 탄 편지. 「…천룡위께 올림. 서쪽의 문돌은 모두 모았사옵니다. 보름 밤, 유적에서…」)',
+    '(편지 끝에 그려진 문양이 모르그의 쪽지와 같다. 실비아에게 둘 다 보여 줘야겠다.)',
+  ],
   c4_sylvia: [
-    '실비아: 숲에서 살아 돌아왔네. 제단까지 찾아냈다고? ...보여 줘.',
+    '실비아: 숲에서 살아 돌아왔네. 제단에 숨은 편지까지 찾아냈다고? ...둘 다 보여 줘.',
     '실비아: 이 인장... 제국 상단이 아니야. 제국 황궁 밀정이 쓰는 인장이야. 정보부 서고에서 딱 한 번 본 적 있어.',
     '실비아: 보름 밤이면 바로 오늘 밤이야. 레오나는 이미 기사들을 이끌고 유적으로 출발했어. 펠릭스도 봉인 도구를 챙겨서 따라갔고.',
     '실비아: 나도 먼저 간다. 유적에서 보자. ...늦지 마.',
@@ -466,6 +493,69 @@ export const DIALOG: Record<string, string[]> = {
     '오르반: 동쪽 성문 밖으로 큰길이 이어지네. 무협의 땅, 제국의 땅이지. 준비가 되면... 함께 가 보세.',
     '— 4장 「가면 쓴 손님」 끝 · 서쪽 이야기 끝 —'
   ],
+  c5_road: [
+    '(국경 관문의 붉은 문이 굳게 닫혀 있다. 성벽 위에서 창을 든 병사들이 내려다본다.)',
+    '제국 수문장: 멈춰라! 서쪽에서 온 자는 관문을 지날 수 없다. 천룡위의 명이다.',
+    '???: 허허, 그 명은 사흘 전에 거둬졌다네. 공문을 못 받았나?',
+    '(삿갓을 쓴 늙은 도사가 나귀 등에서 내려선다. 소매에서 누런 공문을 꺼내 흔든다.)',
+    '청운자: 빈도는 청운자라 하네. 이 젊은이는 빈도의 손님이야. ...문을 열어 주게.',
+    '제국 수문장: ...청운 도장님이시라면. 문을 열어라!',
+    '청운자: (작게) 공문은 가짜일세. 쉿. 청하성에서 다시 보세. 관아의 백리환을 조심하게.',
+  ],
+  c5_city: [
+    '(붉은 기둥과 검은 기와가 끝없이 이어진다. 홍등 아래로 무사와 상인과 아이들이 오간다.)',
+    '???: 거기, 서쪽 옷차림! 서쪽 모험가가 거신을 쓰러뜨렸다는 소문이 여기까지 왔어.',
+    '연무진: 나는 청풍문 제자 연무진. 소문이 진짜인지 칼로 확인해 보고 싶은데... 받아 주겠어?',
+    '연무진: 걱정 마. 대련이야. 피는 안 봐. ...아마도.',
+  ],
+  c5_spar_done: [
+    '연무진: 크윽... 졌다! 하하, 소문 그대로군.',
+    '연무진: 좋아, 이제 친구다. 그런데 그 허리춤의 붉은 패... 천룡위 패잖아. 그걸 어디서?',
+    '연무진: ...가면 쓴 자가 떨어뜨렸다고? 그럼 관아에 가 봐. 청하 관아의 백리환 나리가 국경의 일을 맡고 있어.',
+  ],
+  c5_baek: [
+    '백리환: 서쪽 모험가라. ...앉게. 그 패를 보여 주겠나.',
+    '백리환: 흠. 천룡위의 패가 맞군. 하지만 이건 석 달 전 흑풍채 산적들에게 빼앗긴 호송 행렬의 것이네.',
+    '백리환: 산적이 패를 팔았고, 누군가 그걸 샀겠지. 흑풍채를 치면 산 자가 누군지 알 수 있을 걸세.',
+    '백리환: 관병은 국경을 지키느라 움직일 수 없어. 자네가 해 주게. 보상은 넉넉히 하지.',
+    '(백리환의 미소는 끝까지 눈까지 닿지 않는다.)',
+  ],
+  c5_chief_wake: ['흑랑: 관아 개가 또 왔군! 흑풍채의 칼맛을 보여 주마!'],
+  c5_chief_done: [
+    '흑랑: 크헉... 이, 이럴 리가... 나리가... 약속을...',
+    '(흑랑이 쓰러진다. 두목의 천막 안쪽에 쇠 상자가 보인다.)',
+  ],
+  c5_tent: [
+    '(쇠 상자 안에 비단에 싼 문서 한 장. 붉은 인장이 두 개 찍혀 있다.)',
+    '(하나는 천룡위의 용 인장. 다른 하나는... 청하 관아의 인장이다.)',
+    '(「패는 서쪽 손님에게 넘길 것. 값은 관아가 치른다.」)',
+    '(관아가 산적에게 패를 넘기게 시켰다? 청운자가 말한 "백리환을 조심하라"는 이 뜻이었을까.)',
+  ],
+  c5_cheong: [
+    '청운자: 왔는가. 차 한 잔 하게. ...그 문서, 빈도도 짐작은 했네.',
+    '청운자: 20년 전 첫 번째 문이 열렸을 때, 천룡위는 둘로 갈라졌지. 문을 닫으려는 자들과, 문 너머를 탐내는 자들.',
+    '청운자: 가면 쓴 손님은 뒤쪽이야. 그리고 백리환은... 그 둘 사이에서 줄을 타는 자지.',
+    '청운자: 오늘 밤, 누군가 그 문서를 되찾으러 올 걸세. 자네가 묵는 운래 객잔으로.',
+    '청운자: 연무진 그 녀석을 데려가게. 청풍문 검이 밤에는 더 빛나니까.',
+  ],
+  c5_night_start: [
+    '(객잔 지붕 위로 검은 그림자들이 미끄러진다. 홍등이 하나씩 꺼진다.)',
+    '연무진: 왔다! 등 뒤는 내가 맡지!',
+  ],
+  c5_night_done: [
+    '(마지막 자객이 쓰러지며 얼굴의 검은 천이 벗겨진다. 목덜미에 관아 포졸의 낙인이 있다.)',
+    '연무진: ...관아 사람이야. 백리환이 보낸 거라고?',
+  ],
+  c5_end: [
+    '연무진: 백리환은 오늘 새벽 청하성을 떠났대. "황도에 보고하러" 간다면서.',
+    '연무진: 우리 청풍문 사부님도 석 달 전에 황도로 불려 간 뒤로 소식이 끊겼어. 우연이 아닌 것 같아.',
+    '연무진: 같이 가자. 황도로 가는 길엔 무림 문파들이 버티고 있지만... 너랑이라면 뚫을 수 있을 것 같아.',
+    '청운자: (멀리서) 서두르지 말게, 젊은이들. 문은 도망가지 않아. 다만 사람이 도망갈 뿐이지.',
+    '— 5장 「청하성의 그림자」 끝 —',
+  ],
+  yeon_idle: ['연무진: 칼은 매일 닦아야 녹이 안 슬어. 마음도 마찬가지고. ...사부님 말씀이야.'],
+  baek_idle: ['백리환: 바쁘네. 용건이 있으면 짧게 하게.'],
+  cheong_idle: ['청운자: 차가 식기 전에 마시게. 세상일은 찻잔 속 찻잎처럼 가라앉기 마련이지.'],
   masked_idle: ['가면 쓴 손님: ...(가면 너머의 눈이 당신을 지그시 바라볼 뿐, 아무 말도 하지 않는다.)'],
   bram_idle: ['브람: 항구는 이제 조용하네. 그래도 밤바다는 늘 조심하게.'],
   gordon_idle: ['고든: 그물은 새로 짰어. 다음엔 고기 잡는 법이라도 알려 줄까?'],
@@ -476,8 +566,8 @@ export const DIALOG: Record<string, string[]> = {
   merchant: ['상인: 어서 오세요! 처음 오신 모험가께는 회복약을 공짜로 드려요. (회복약 3개를 받았다)']
 }
 
-export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain' | 'cultist' | 'wraith' | 'morg' | 'colossus'
-export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus']
+export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain' | 'cultist' | 'wraith' | 'morg' | 'colossus' | 'duelist' | 'bandit' | 'banditchief' | 'assassin'
+export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus', 'banditchief']
 export interface EnemyDef {
   kind: EnemyKind
   name: string
@@ -507,9 +597,14 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wraith: { kind: 'wraith', name: '가면 망령', hp: 1300, atk: 88, speed: 5.6, range: 3, xp: 440, scale: 1.1 },
   morg: { kind: 'morg', name: '가면 결사 부단장 모르그', hp: 13000, atk: 100, speed: 5.4, range: 3.4, xp: 3800, scale: 1.45 },
   colossus: { kind: 'colossus', name: '변이 거신', hp: 22000, atk: 112, speed: 4.6, range: 6.5, xp: 6500, scale: 3 },
+  // ── 5장 ──
+  duelist: { kind: 'duelist', name: '청풍문 연무진 (대련)', hp: 5200, atk: 55, speed: 6.2, range: 2.6, xp: 900, scale: 1 },
+  bandit: { kind: 'bandit', name: '흑풍채 산적', hp: 2100, atk: 96, speed: 5.4, range: 2.6, xp: 560, scale: 1 },
+  banditchief: { kind: 'banditchief', name: '흑풍채 두목 흑랑', hp: 17000, atk: 116, speed: 5.4, range: 3.4, xp: 5200, scale: 1.5 },
+  assassin: { kind: 'assassin', name: '검은 자객', hp: 1900, atk: 108, speed: 6.6, range: 2.4, xp: 600, scale: 1 },
 }
 
-// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19, 4장은 Lv 21~23 정도에서 끝나요)
+// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19, 4장은 Lv 21~23, 5장은 Lv 25~27 정도에서 끝나요)
 export const XP_TABLE = [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200, 2800, 3500, 4300, 5200, 6200, 7400, 8800, 10400, 12200, 14200, 16500, 19000, 21800, 24900, 28300, 32000, 36000, 40500, 45500, 51000]
 export const MAX_LEVEL = 30
 export const JOB_ORDER: JobId[] = ['warrior', 'mage', 'archer', 'swordsman', 'taoist', 'monk']

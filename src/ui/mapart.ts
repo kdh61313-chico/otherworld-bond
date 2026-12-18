@@ -26,8 +26,25 @@ export const MAP_LABELS: Label[] = [
   { name: '검은 돛 은신처', x: PLACES.cove.x - 4, z: PLACES.cove.y + 30 },
   { name: '등대', x: 98, z: 140 },
   { name: '서쪽 들판', x: -105, z: -95, big: true },
-  { name: '동쪽 제국 ▸', x: 196, z: -22, locked: true },
+  { name: '동쪽 제국', x: 440, z: -120, region: true },
+  { name: '동쪽 제국 관문', x: PLACES.egate.x, z: PLACES.egate.y - 26 },
+  { name: '청하성', x: PLACES.cheongha.x, z: PLACES.cheongha.y - 70, big: true },
+  { name: '밀밭 마을 오르솔', x: PLACES.orsol.x, z: PLACES.orsol.y - 30 },
+  { name: '바람언덕 마을', x: PLACES.windmere.x, z: PLACES.windmere.y - 30 },
+  { name: '갈매기 포구', x: PLACES.gull.x, z: PLACES.gull.y - 22 },
+  { name: '산골 마을 서리재', x: PLACES.frost.x, z: PLACES.frost.y + 28 },
+  { name: '북쪽 산맥', x: -40, z: -400, region: true },
+  { name: '안개 숲', x: PLACES.elf.x + 70, z: PLACES.elf.y + 40, big: true },
 ]
+const REALM_LABELS: Record<string, Label> = {
+  elf: { name: '실바레아', x: PLACES.elf.x, z: PLACES.elf.y - 58, big: true },
+  dwarf: { name: '카락 둠바르', x: PLACES.dwarf.x, z: PLACES.dwarf.y - 52, big: true },
+  beast: { name: '아르간', x: PLACES.beast.x, z: PLACES.beast.y - 52, big: true },
+  mer: { name: '코랄리스', x: PLACES.mer.x, z: PLACES.mer.y + 34, big: true },
+}
+let realmsShown = ''
+/** 찾은 숨겨진 왕국만 지도에 그려요 */
+export function setMapRealms(ids: string[]) { const k = ids.slice().sort().join(','); if (k !== realmsShown) { realmsShown = k; cache = null } }
 
 let cache: HTMLCanvasElement | null = null
 
@@ -219,6 +236,11 @@ export function paintMap(): HTMLCanvasElement {
     if (kind === 'camp') { tent(-8, 0, '#3a3430'); tent(8, 2, '#4a3a30'); x.beginPath(); x.arc(0, 10, 3, 0, 7); x.fillStyle = '#e07a30'; x.fill() }
     if (kind === 'cove') { x.fillStyle = '#8a7a6a'; x.beginPath(); x.arc(0, 0, 16, Math.PI * 1.05, Math.PI * 1.95); x.lineTo(0, 0); x.closePath(); x.fill(); x.stroke(); flag(4, 4, '#1a1a1a'); x.fillStyle = '#f2ead6'; x.beginPath(); x.arc(9, -13, 2, 0, 7); x.fill() }
     if (kind === 'light') { x.fillStyle = '#f2e8d0'; x.beginPath(); x.moveTo(-4, 10); x.lineTo(-2.6, -12); x.lineTo(2.6, -12); x.lineTo(4, 10); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#b83a2a'; x.fillRect(-3.2, -4, 6.4, 3); x.fillRect(-3.6, 3, 7.2, 3); x.beginPath(); x.arc(0, -15, 3.5, 0, 7); x.fillStyle = '#ffd060'; x.fill(); x.stroke() }
+    if (kind === 'pagoda') { for (let i = 0; i < 3; i++) { const w = 22 - i * 6, y = 6 - i * 9; x.fillStyle = '#b83a2a'; x.fillRect(-w / 2 + 3, y - 6, w - 6, 7); x.strokeRect(-w / 2 + 3, y - 6, w - 6, 7); x.beginPath(); x.moveTo(-w / 2 - 3, y - 6); x.quadraticCurveTo(0, y - 12, w / 2 + 3, y - 6); x.fillStyle = '#2a3a3a'; x.fill(); x.stroke() } }
+    if (kind === 'realm_elf') { x.fillStyle = '#4a7a4a'; x.beginPath(); x.arc(0, -10, 16, 0, 7); x.fill(); x.stroke(); x.fillStyle = '#6a4a2a'; x.fillRect(-3, 0, 6, 14); x.strokeRect(-3, 0, 6, 14); x.fillStyle = '#bfefff'; for (const [a, b] of [[-7, -12], [6, -6], [2, -18]]) { x.beginPath(); x.arc(a, b, 2, 0, 7); x.fill() } }
+    if (kind === 'realm_dwarf') { x.fillStyle = '#8a8478'; x.beginPath(); x.moveTo(-20, 12); x.lineTo(0, -18); x.lineTo(20, 12); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#2a2420'; x.fillRect(-5, 0, 10, 12); x.fillStyle = '#6ab8ff'; x.fillRect(-1, -6, 2, 4) }
+    if (kind === 'realm_beast') { x.fillStyle = '#a8603a'; x.fillRect(-3, -16, 6, 28); x.strokeRect(-3, -16, 6, 28); x.beginPath(); x.moveTo(-9, -16); x.lineTo(0, -24); x.lineTo(9, -16); x.closePath(); x.fillStyle = '#e8d8b8'; x.fill(); x.stroke(); tent(-14, 8, '#c8a070'); tent(14, 8, '#c8a070') }
+    if (kind === 'realm_mer') { x.fillStyle = '#f2e0e8'; x.beginPath(); x.moveTo(0, 10); for (let i = 0; i <= 6; i++) { const a = Math.PI + (i / 6) * Math.PI; x.lineTo(Math.cos(a) * 14, Math.sin(a) * 14 + 4) } x.closePath(); x.fill(); x.stroke(); for (let i = 1; i < 6; i++) { const a = Math.PI + (i / 6) * Math.PI; x.beginPath(); x.moveTo(0, 10); x.lineTo(Math.cos(a) * 14, Math.sin(a) * 14 + 4); x.stroke() } }
     if (kind === 'wolf') { x.fillStyle = '#6a5a4a'; x.beginPath(); x.moveTo(-10, 6); x.lineTo(-6, -4); x.lineTo(-2, -10); x.lineTo(0, -4); x.lineTo(8, -2); x.lineTo(12, 6); x.closePath(); x.fill(); x.stroke() }
     x.restore()
   }
@@ -226,10 +248,14 @@ export function paintMap(): HTMLCanvasElement {
   icon(PLACES.dragon, 'dragon'); icon(PLACES.grave, 'grave'); icon(PLACES.hut, 'hut'); icon(PLACES.camp, 'camp'); icon(PLACES.cove, 'cove')
   icon({ x: 98, y: 122 }, 'light'); icon(PLACES.wolves, 'wolf')
   for (const r of RUNE_STONES) icon(r, 'rune')
+  for (const v of [PLACES.orsol, PLACES.windmere, PLACES.gull, PLACES.frost]) icon(v, 'village')
+  icon(PLACES.egate, 'bgate'); icon(PLACES.cheongha, 'pagoda')
+  const shown = realmsShown ? realmsShown.split(',') : []
+  for (const id of shown) icon(PLACES[id as 'elf'], 'realm_' + id)
 
   // 10) 이름: 붓글씨 느낌 글자
   x.textAlign = 'center'; x.textBaseline = 'middle'
-  for (const l of MAP_LABELS) {
+  for (const l of [...MAP_LABELS, ...shown.map((id) => REALM_LABELS[id])]) {
     const size = l.region ? 44 : l.big ? 30 : 20
     x.font = `${l.region ? 'italic ' : ''}${size}px 'Song Myung', 'Nanum Myeongjo', serif`
     const text = l.region ? l.name.split('').join(' ') : l.name

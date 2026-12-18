@@ -11,6 +11,7 @@ export interface PanelCtx {
   player: Player
   toast(t: string): void
   sideHtml?: () => string
+  stock?: string[]
 }
 
 const RANK: Record<string, number> = { 일반: 0, 고급: 1, 희귀: 2, 영웅: 3, 전설: 4 }
@@ -243,9 +244,9 @@ export function panelAct(c: PanelCtx, a: string, v: string, inTown: boolean, nea
 export function shopHtml(c: PanelCtx) {
   const s = c.save
   const sell = Object.keys(s.inv).filter((id) => ITEMS[id] && !s.equip.includes(id) && (ITEMS[id].type === 'material' || ITEMS[id].job !== s.job))
-  const stock = ['potion', `${s.job}.1.0`, `${s.job}.0.1`, `${s.job}.1.1`].filter((id) => ITEMS[id])
+  const stock = (c.stock ?? ['potion', `${s.job}.1.0`, `${s.job}.0.1`, `${s.job}.1.1`]).filter((id) => ITEMS[id])
   return `<div class="shop"><div class="gold">금화 <b>${s.gold}</b> · 회복약 <b>${s.potions}</b>/20</div>
-    <h4>사기</h4>${stock.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</span><small class="note">${esc(it.desc)}${it.atk ? ` · 공격력 +${it.atk}%` : ''}</small><button class="btn" data-act="buy" data-v="${id}">${it.price} 금화</button></div>` }).join('')}
+    <h4>사기</h4>${stock.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</span><small class="note">${esc(it.desc)}${it.atk ? ` · 공격력 +${it.atk}%` : ''}${it.def ? ` · 방어 +${it.def}%` : ''}${it.hp ? ` · 체력 +${it.hp}%` : ''}</small><button class="btn" data-act="buy" data-v="${id}">${it.price} 금화</button></div>` }).join('')}
     <h4>팔기</h4>${sell.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</span><small class="note">${s.inv[id]}개</small><button class="btn" data-act="sell" data-v="${id}">${Math.round((it.price ?? 0) / 2)} 금화</button></div>` }).join('') || '<p class="note">팔 만한 물건이 없어요. (지금 들고 있는 무기와 자기 직업 무기는 여기 안 나와요)</p>'}
   </div>`
 }

@@ -41,9 +41,13 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   cultist: { file: 'enemies/Henry.glb', height: 1.86, tint: 0x8e8aa6, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
   wraith: { file: 'enemies/Tribal.glb', height: 2.3, tint: 0xc4b8e8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   morg: { file: 'enemies/Henry.glb', height: 2.7, tint: 0x5a5470, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  duelist: { file: 'enemies/Henry.glb', height: 1.84, tint: 0xd8e4ff, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  bandit: { file: 'enemies/Henry.glb', height: 1.86, tint: 0x7a6250, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  banditchief: { file: 'enemies/Henry.glb', height: 2.75, tint: 0x4a3a30, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  assassin: { file: 'enemies/Anne.glb', height: 1.78, tint: 0x2c2a34, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
   colossus: { file: 'enemies/Orc.glb', height: 7.4, tint: 0x9a7ae6, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
 }
-const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain', 'cultist', 'morg']
+const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain', 'cultist', 'morg', 'duelist', 'bandit', 'banditchief', 'assassin']
 // 회색 가면 (결사원과 부단장 얼굴에 씌워요)
 function maskMesh(size: number) {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 80
@@ -56,6 +60,37 @@ function maskMesh(size: number) {
   return m
 }
 type EAnim = 'idle' | 'walk' | 'run' | 'attack' | 'heavy' | 'hit' | 'dead' | 'roar'
+
+// 몬스터 가장자리 빛: 어두운 배경에서도 윤곽이 또렷해요
+function rimLight(m: THREE.MeshStandardMaterial, k: number) {
+  m.onBeforeCompile = (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+        totalEmissiveRadiance += vec3(1.0, 0.92, 0.82) * rim * ${k.toFixed(2)}; }`)
+  }
+  m.customProgramCacheKey = () => 'rim' + k
+}
+// 바위 살갗: 세계 좌표 잡음으로 금이 가고, 금 사이가 빛나요
+function rockSkin(m: THREE.MeshStandardMaterial) {
+  const sc = (m.userData.rockScale = { value: 1 })
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRockS = sc
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nuniform float uRockS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockP = position * uRockS;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockP;
+        float rk_h(vec3 p){ p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float rk_n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+          return mix(mix(mix(rk_h(i), rk_h(i+vec3(1,0,0)), f.x), mix(rk_h(i+vec3(0,1,0)), rk_h(i+vec3(1,1,0)), f.x), f.y),
+                     mix(mix(rk_h(i+vec3(0,0,1)), rk_h(i+vec3(1,0,1)), f.x), mix(rk_h(i+vec3(0,1,1)), rk_h(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float rk = rk_n(vRockP * 3.0) * 0.6 + rk_n(vRockP * 9.0) * 0.4;
+        diffuseColor.rgb *= 0.65 + rk * 0.6;
+        float crack = 1.0 - smoothstep(0.0, 0.05, abs(rk_n(vRockP * 4.5) - 0.5));`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= crack * 0.9;')
+  }
+  m.customProgramCacheKey = () => 'rock'
+}
 
 function buildModel(kind: EnemyKind) {
   const spec = MODEL[kind]
@@ -74,6 +109,9 @@ function buildModel(kind: EnemyKind) {
       // 환경맵이 없어서 금속 재질은 까맣게 보여요: 금속감은 조금만
       c.metalness = Math.min(c.metalness, isBoss(kind) && /Main/.test(c.name) ? 0.25 : 0.1)
       c.roughness = Math.max(c.roughness, 0.5)
+      // 거신: 살갗을 금 간 바위로, 틈새로 보랏빛 결정 기운이 새어 나와요
+      if (kind === 'colossus' && !/Eye/.test(c.name)) { c.color.set(0x6a625a); c.roughness = 0.95; c.metalness = 0; c.emissive = new THREE.Color(0x9a4aff); c.emissiveIntensity = 1; rockSkin(c) }
+      else rimLight(c, isBoss(kind) ? 0.55 : 0.35)
       mats.push(c)
       return c
     }
@@ -94,6 +132,10 @@ function buildModel(kind: EnemyKind) {
   const g = new THREE.Group()
   const k = spec.height / Math.max(0.01, h)
   model.scale.multiplyScalar(k)
+  if (kind === 'colossus') {
+    model.updateMatrixWorld(true)
+    model.traverse((o) => { const me = o as THREE.Mesh; if (!me.isMesh) return; const ws = me.getWorldScale(new THREE.Vector3()).x; for (const mt of [me.material].flat() as THREE.MeshStandardMaterial[]) if (mt.userData.rockScale) mt.userData.rockScale.value = ws })
+  }
   model.position.y = -box.min.y * k
   g.add(model)
   // 차원문 기운을 받은 적은 몸에 보랏빛 결정이 돋아요
@@ -119,7 +161,7 @@ function buildModel(kind: EnemyKind) {
       const len = Math.max(size.x, size.y, size.z)
       g.updateMatrixWorld(true)
       const ws = h.getWorldScale(new THREE.Vector3()).x
-      const want = kind === 'captain' || kind === 'morg' ? 1.6 : 0.95
+      const want = kind === 'captain' || kind === 'morg' || kind === 'banditchief' ? 1.6 : 0.95
       blade.scale.setScalar(want / Math.max(0.01, len * ws))
       // 칼자루가 손에, 칼날은 손등 쪽 앞을 향하게
       blade.rotation.set(Math.PI / 2, 0, 0)
@@ -127,7 +169,7 @@ function buildModel(kind: EnemyKind) {
       h.add(blade)
     }
     // 가면 결사: 머리뼈에 회색 가면을 씌워요
-    if (kind === 'cultist' || kind === 'morg') {
+    if (kind === 'cultist' || kind === 'morg' || kind === 'assassin') {
       let head: THREE.Object3D | null = null
       model.traverse((o) => { if (!head && /^Head$|Head$/i.test(o.name) && !/Top|End/.test(o.name)) head = o })
       if (head) {
@@ -152,6 +194,30 @@ function buildModel(kind: EnemyKind) {
       c.castShadow = true
       g.add(c)
     }
+  }
+  // 거신: 어깨와 팔, 등에 큰 바윗덩이가 붙어 있어요
+  if (kind === 'colossus') {
+    const rockM = new THREE.MeshStandardMaterial({ color: 0x5a544e, roughness: 1, flatShading: true })
+    const glow = new THREE.MeshStandardMaterial({ color: 0xc58cff, emissive: 0x8a3aff, emissiveIntensity: 2, roughness: 0.2 })
+    const bones: Record<string, THREE.Object3D> = {}
+    model.traverse((o) => { if ((o as THREE.Bone).isBone) bones[o.name] = o })
+    const find = (re: RegExp) => Object.values(bones).find((b) => re.test(b.name))
+    const stick = (bone: THREE.Object3D | undefined, size: number, off: THREE.Vector3, gem = false) => {
+      if (!bone) return
+      const ws = bone.getWorldScale(new THREE.Vector3()).x || 1
+      const r = new THREE.Mesh(new THREE.DodecahedronGeometry(size / ws, 0), rockM)
+      r.position.copy(off).divideScalar(ws); r.rotation.set(Math.random() * 3, Math.random() * 3, 0); r.scale.y = 0.8
+      r.castShadow = true; r.frustumCulled = false
+      bone.add(r)
+      if (gem) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(size * 0.5 / ws, 0), glow); c.scale.y = 2.6; c.position.copy(r.position).add(new THREE.Vector3(0, size * 0.7 / ws, 0)); c.frustumCulled = false; bone.add(c) }
+    }
+    model.updateMatrixWorld(true)
+    stick(find(/Shoulder\.?L|UpperArm\.?L|LeftShoulder|Arm\.?L/i), 0.9, new THREE.Vector3(0, 0.3, 0), true)
+    stick(find(/Shoulder\.?R|UpperArm\.?R|RightShoulder|Arm\.?R/i), 0.9, new THREE.Vector3(0, 0.3, 0), true)
+    stick(find(/LowerArm\.?L|Forearm\.?L|LeftForeArm/i), 0.7, new THREE.Vector3(0, 0.2, 0))
+    stick(find(/LowerArm\.?R|Forearm\.?R|RightForeArm/i), 0.7, new THREE.Vector3(0, 0.2, 0))
+    stick(find(/Spine2|Chest|Spine1/i), 1.1, new THREE.Vector3(0, 0.2, -0.5), true)
+    stick(find(/^Head$|Head$/i), 0.55, new THREE.Vector3(0, 0.35, 0), true)
   }
   const mixer = new THREE.AnimationMixer(model)
   const actions = new Map<EAnim, THREE.AnimationAction>()
@@ -371,7 +437,22 @@ export class Enemy {
         for (let i = 0; i < 8; i++) { const a = Math.random() * Math.PI * 2, d = i === 0 ? 0 : 3 + Math.random() * 10; shapes.push({ kind: 'circle', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: 2.8 }) }
         return this.startAttack('crystals', 1.3 * sp, atk * 1.15, shapes)
       }
+      if (this.phase2 && r < 0.46) {
+        // 결정 고리: 몸 바깥으로 결정 기둥이 둥글게 솟아요 (몸 가까이가 안전)
+        const shapes: Shape[] = []
+        for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; shapes.push({ kind: 'circle', x: this.pos.x + Math.cos(a) * 12, z: this.pos.z + Math.sin(a) * 12, r: 3.4 }) }
+        return this.startAttack('crystals', 1.4 * sp, atk * 1.2, shapes)
+      }
+      if (dist > 11 && r < 0.45) {
+        // 바위 던지기: 플레이어 쪽으로 부채꼴 세 줄
+        return this.startAttack('rocks', 1.15 * sp, atk * 1.1, [-0.32, 0, 0.32].map((d) => ({ kind: 'rect' as const, x: this.pos.x, z: this.pos.z, yaw: yaw + d, len: 30, w: 3 })))
+      }
       if (dist > 11 || r < 0.2) return this.startAttack('charge', 1.1 * sp, atk * 1.3, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 26, w: 6 }])
+      if (r < 0.3) {
+        // 두 주먹 내려찍기: 왼쪽, 오른쪽
+        const side = (d: number) => ({ kind: 'circle' as const, x: this.pos.x + Math.sin(yaw + d) * 5, z: this.pos.z + Math.cos(yaw + d) * 5, r: 4.2 })
+        return this.startAttack('slam', 1.05 * sp, atk * 1.25, [side(0.6), side(-0.6)])
+      }
       if (r < 0.5) return this.startAttack('swipe', 0.95 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 10, yaw, arc: 2 }])
       if (r < 0.75) return this.startAttack('slam', 1.25 * sp, atk * 1.4, [{ kind: 'circle', x: fx(4), z: fz(4), r: 7 }])
       // 지진: 몸 둘레와 바깥 고리가 차례로

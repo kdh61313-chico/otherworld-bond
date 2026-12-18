@@ -1,3 +1,4 @@
+import { LAMP_MAT, LAMPS, beamMaterial, watery } from '../engine/atmos'
 // 교역 도시: 반듯한 거리와 구역(시장, 여관, 길드 회관, 신전, 대장간, 공원, 마구간, 창고, 부두)을 지어요
 import * as THREE from 'three'
 import { Batcher, buildHouse, buildTower, houseSizes, src, type Box } from './kit'
@@ -132,7 +133,7 @@ function drawSign(s: (typeof signs)[number]) {
   s.tex.needsUpdate = true
 }
 if (typeof document !== 'undefined') document.fonts?.ready.then(() => signs.forEach(drawSign))
-function signBoard(text: string, sub?: string, w = 2.6) {
+export function signBoard(text: string, sub?: string, w = 2.6) {
   const cv = document.createElement('canvas')
   cv.width = 512; cv.height = sub ? 220 : 180
   const tex = new THREE.CanvasTexture(cv)
@@ -166,6 +167,7 @@ function planarUV(geo: THREE.BufferGeometry, s: number) {
 }
 
 export function buildTradeCity(ctx: Ctx): CityOut {
+  LAMPS.length = 0
   const g = new THREE.Group()
   const b = new Batcher()
   const out: CityOut = { water: null!, spin: null!, bob: [], beam: null!, fires: [], decks: [], crates: [], smoke: [] }
@@ -213,13 +215,15 @@ export function buildTradeCity(ctx: Ctx): CityOut {
 
   // ── 분수 ──
   {
-    const fstone = new THREE.MeshStandardMaterial({ color: 0xe2dccd, roughness: 0.75 })
+    const fstone = ctx.tileMat('Floor_UnevenBrick', 0xcfc6b4, 0.6)
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 0.9, 40, 1, true), fstone)
     basin.position.y = 0.45
     const rim = new THREE.Mesh(new THREE.TorusGeometry(5.05, 0.28, 10, 48), fstone)
     rim.rotation.x = Math.PI / 2
     rim.position.y = 0.92
-    const water = new THREE.Mesh(new THREE.CircleGeometry(4.9, 40), new THREE.MeshStandardMaterial({ color: 0x3f8fc0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88, emissive: 0x0c2a40 }))
+    const fwm = new THREE.MeshStandardMaterial({ color: 0x3f8fc0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88, emissive: 0x0c2a40 })
+    watery(fwm)
+    const water = new THREE.Mesh(new THREE.CircleGeometry(4.9, 40), fwm)
     water.rotation.x = -Math.PI / 2
     water.position.y = 0.78
     const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, 2.6, 16), fstone)
@@ -277,7 +281,8 @@ export function buildTradeCity(ctx: Ctx): CityOut {
   const lamp = (x: number, z: number) => {
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.1, 3.4, 8), new THREE.MeshStandardMaterial({ color: 0x2c2a28, roughness: 0.6, metalness: 0.4 }))
     post.position.set(x, heightAt(x, z) + 1.7, z)
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.34), new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb44a, emissiveIntensity: 0.9 }))
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.44, 0.34), LAMP_MAT)
+    LAMPS.push(new THREE.Vector3(x, heightAt(x, z) + 3.3, z))
     head.position.set(x, heightAt(x, z) + 3.55, z)
     const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.3, 4), new THREE.MeshStandardMaterial({ color: 0x2c2a28 }))
     cap.position.set(x, heightAt(x, z) + 3.92, z)
@@ -402,7 +407,7 @@ export function buildTradeCity(ctx: Ctx): CityOut {
     g.add(bell)
     hangSign('빛의 신전', -24, -17.1, 0, 4.1)
     // 신전 앞 화단과 석상
-    const statue = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 1.2, 8), new THREE.MeshStandardMaterial({ color: 0xd8d2c4, roughness: 0.8 }))
+    const statue = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 1.2, 8), ctx.tileMat('Floor_UnevenBrick', 0xc8c0b0, 0.4))
     statue.position.set(-30, 0.6, -12)
     const fig = new THREE.Mesh(new THREE.CapsuleGeometry(0.35, 1.4, 4, 10), statue.material)
     fig.position.set(-30, 2.1, -12)
@@ -633,7 +638,7 @@ export function buildTradeCity(ctx: Ctx): CityOut {
     const stone = ctx.tileMat('Floor_UnevenBrick', 0xb0a898, 0.12)
     const wall = new THREE.Mesh(new THREE.BoxGeometry(166, 4.6, 1.4), stone)
     wall.position.set(0, -2.1, QUAY_Z - 0.1)
-    const coping = new THREE.Mesh(new THREE.BoxGeometry(166, 0.3, 1.6), new THREE.MeshStandardMaterial({ color: 0xc8c0b0, roughness: 0.85 }))
+    const coping = new THREE.Mesh(new THREE.BoxGeometry(166, 0.3, 1.6), ctx.tileMat('Floor_UnevenBrick', 0xa8a090, 0.35))
     coping.position.set(0, 0.12, QUAY_Z - 0.2)
     wall.receiveShadow = coping.receiveShadow = true
     g.add(wall, coping)
@@ -741,7 +746,7 @@ export function buildTradeCity(ctx: Ctx): CityOut {
     const capm = new THREE.Mesh(new THREE.ConeGeometry(1.9, 2.2, 16), new THREE.MeshStandardMaterial({ color: 0x8a2a24, roughness: 0.6 }))
     capm.position.y = 28
     const beam = new THREE.Group()
-    const bm = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide })
+    const bm = beamMaterial()
     for (const s of [1, -1]) { const c = new THREE.Mesh(new THREE.ConeGeometry(4, 60, 16, 1, true), bm); c.rotation.z = (s * Math.PI) / 2; c.position.x = s * 30; beam.add(c) }
     beam.position.y = 26
     lg.add(tower, room, capm, beam)
