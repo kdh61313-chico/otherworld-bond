@@ -4,7 +4,7 @@ import * as THREE from 'three'
 
 export const HATS = ['없음', '여행자 두건', '삿갓', '마법사 모자', '머리띠', '금관', '꽃 장식', '깃털 모자', '비녀']
 export const EARRINGS = ['없음', '금 고리', '옥 구슬', '깃털', '은 귀걸이']
-export const DECOS = ['없음', '목도리', '짧은 망토', '목걸이', '어깨 두름']
+export const DECOS = ['없음', '목도리', '짧은 망토', '목걸이', '어깨 두름', '기사 망토']
 export const TIES = ['없음', '뒤로 묶음', '상투', '양갈래', '땋은 머리']
 
 const mat = (color: number | string, o: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
@@ -113,12 +113,32 @@ export function buildEarrings(i: number, accent: THREE.Color) {
 export function buildDeco(i: number, accent: THREE.Color, f: boolean) {
   const g = new THREE.Group()
   const ac = accent.getHex()
-  if (i === 1) { // 목도리
-    const t = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.035, 10, 24), mat(ac, { roughness: 0.95 }))
-    t.rotation.x = Math.PI / 2 - 0.15; t.scale.set(1, 1.1, 1); t.position.set(0, 0.2, 0.0)
-    const end = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.025), mat(ac, { roughness: 0.95 }))
-    end.position.set(0.05, 0.08, 0.1); end.rotation.set(0.15, 0, 0.12)
-    g.add(t, end)
+  if (i === 1) { // 목도리: 목을 두 번 감고, 앞쪽에서 매듭을 지어 두 끝이 늘어져요
+    const c = document.createElement('canvas'); c.width = 32; c.height = 64
+    const x = c.getContext('2d')!
+    const base = '#' + accent.getHexString(), dark = '#' + accent.clone().multiplyScalar(0.7).getHexString()
+    for (let y = 0; y < 64; y += 4) { x.fillStyle = (y / 4) % 2 ? base : dark; x.fillRect(0, y, 32, 4) } // 뜨개 줄무늬
+    for (let y = 0; y < 64; y += 2) for (let k = 0; k < 32; k += 4) { x.fillStyle = 'rgba(0,0,0,0.08)'; x.fillRect(k + (y % 4 ? 2 : 0), y, 1, 2) }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping
+    const knit = mat(0xffffff, { roughness: 1, side: THREE.DoubleSide }); (knit as THREE.MeshStandardMaterial).map = tex
+    // 감긴 부분: 목둘레 타원을 따라 두 겹
+    for (const [y, r, tilt] of [[0.19, 0.088, 0.12], [0.225, 0.08, -0.05]] as const) {
+      const pts: THREE.Vector3[] = []
+      for (let k = 0; k <= 24; k++) { const a = (k / 24) * Math.PI * 2; pts.push(new THREE.Vector3(Math.sin(a) * r * 1.08, y + Math.cos(a) * tilt * 0.12 - (Math.cos(a) > 0 ? 0.012 : 0), Math.cos(a) * r)) }
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 32, 0.03, 8, true), knit)
+      tube.scale.set(1, 0.85, 1); g.add(tube)
+    }
+    // 매듭과 늘어진 두 끝 (조금씩 휘어져요)
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 8), knit); knot.scale.set(1.1, 0.9, 0.8); knot.position.set(0.045, 0.18, 0.085); g.add(knot)
+    for (const [dx, len, sway] of [[0.035, 0.24, 0.1], [0.07, 0.19, 0.22]] as const) {
+      const pts = [0, 1, 2, 3].map((k) => new THREE.Vector3(dx + Math.sin(k * 0.6) * 0.012 * sway * 10, 0.17 - (k / 3) * len, 0.1 + Math.sin((k / 3) * 1.4) * 0.03))
+      const strip = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.026, 6), knit)
+      strip.scale.set(1, 1, 0.45); strip.position.z = 0.055
+      g.add(strip)
+      // 술 장식
+      for (let k = 0; k < 4; k++) { const fr = new THREE.Mesh(new THREE.CylinderGeometry(0.003, 0.003, 0.04, 4), mat(accent.clone().multiplyScalar(0.8).getHex())); fr.position.set(pts[3].x - 0.018 + k * 0.012, pts[3].y - 0.03, pts[3].z * 0.45 + 0.055); g.add(fr) }
+    }
+    g.position.set(0, 0.045, -0.012) // 목에 바짝 감기게
   } else if (i === 2) { // 짧은 망토 (등 뒤, 허리까지)
     const shape = new THREE.Shape()
     shape.moveTo(-0.16, 0); shape.quadraticCurveTo(0, 0.03, 0.16, 0)
@@ -143,6 +163,56 @@ export function buildDeco(i: number, accent: THREE.Color, f: boolean) {
     const tilt = new THREE.Group(); tilt.add(sash)
     tilt.rotation.z = 0.75; tilt.position.set(0, 0.0, 0.0)
     g.add(tilt)
+  } else if (i === 5) { // 기사 망토: 무릎까지 늘어지는 긴 망토, 금테와 문장, 양 어깨 걸쇠
+    const c = document.createElement('canvas'); c.width = 128; c.height = 256
+    const x = c.getContext('2d')!
+    const base = '#' + accent.getHexString()
+    const grd = x.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, base); grd.addColorStop(1, '#' + accent.clone().multiplyScalar(0.55).getHexString())
+    x.fillStyle = grd; x.fillRect(0, 0, 128, 256)
+    for (let k = 0; k < 128; k += 6) { x.fillStyle = 'rgba(0,0,0,0.07)'; x.fillRect(k, 0, 2, 256) } // 주름결
+    x.strokeStyle = '#e8c45a'; x.lineWidth = 6; x.strokeRect(5, -10, 118, 260) // 금테
+    // 문장: 방패 안 검과 별
+    x.save(); x.translate(64, 96)
+    x.fillStyle = '#e8c45a'
+    x.beginPath(); x.moveTo(-26, -30); x.lineTo(26, -30); x.lineTo(26, 4); x.quadraticCurveTo(24, 26, 0, 38); x.quadraticCurveTo(-24, 26, -26, 4); x.closePath(); x.fill()
+    x.fillStyle = '#f4f1ea'
+    x.beginPath(); x.moveTo(-20, -24); x.lineTo(20, -24); x.lineTo(20, 3); x.quadraticCurveTo(18, 21, 0, 31); x.quadraticCurveTo(-18, 21, -20, 3); x.closePath(); x.fill()
+    x.fillStyle = base; x.fillRect(-3, -20, 6, 40); x.fillRect(-12, -8, 24, 5) // 검
+    x.fillStyle = '#e8c45a'; x.beginPath(); x.arc(0, 24, 3, 0, Math.PI * 2); x.fill()
+    x.restore()
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace
+    // 위는 좁고 아래로 넓게 퍼지며, 몸을 감싸듯 휘어진 판
+    const W = 10, H = 16
+    const geo = new THREE.PlaneGeometry(1, 1, W, H)
+    const pos = geo.attributes.position as THREE.BufferAttribute
+    for (let k = 0; k < pos.count; k++) {
+      const u = pos.getX(k) + 0.5, v = 0.5 - pos.getY(k) // v: 0 위 → 1 아래
+      const half = 0.15 + v * 0.13
+      const xx = (u - 0.5) * 2 * half
+      const wrap = -Math.cos((u - 0.5) * 2.2) * 0.05 + 0.05 // 양 끝이 앞쪽으로 감김
+      const fold = Math.sin(u * Math.PI * 5) * 0.012 * v // 아래로 갈수록 주름
+      const back = -v * 0.11 - v * v * 0.04 // 아래로 갈수록 뒤로 흘러내림
+      pos.setXYZ(k, xx, -v * 0.98, wrap + fold + back)
+    }
+    geo.computeVertexNormals()
+    const cm = mat(0xffffff, { roughness: 0.85, side: THREE.DoubleSide }); (cm as THREE.MeshStandardMaterial).map = tex
+    const cape = new THREE.Mesh(geo, cm)
+    cape.position.set(0, 0.22, -0.11)
+    // 어깨를 덮는 망토 깃
+    const col = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.016, 8, 26, Math.PI * 1.15), mat(ac, { roughness: 0.8 }))
+    col.rotation.set(-Math.PI / 2 + 0.15, 0, Math.PI - Math.PI * 0.075); col.position.set(0, 0.215, -0.025)
+    const gold = mat(0xe8c45a, { metalness: 0.85, roughness: 0.3 })
+    for (const sx of [-1, 1]) {
+      const cl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.01, 16), gold)
+      cl.rotation.x = Math.PI / 2; cl.position.set(sx * 0.1, 0.2, 0.055)
+      const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.01), mat(0xc03040, { roughness: 0.15, emissive: 0x601018, emissiveIntensity: 0.5 }))
+      gem.position.set(sx * 0.1, 0.2, 0.063)
+      g.add(cl, gem)
+    }
+    const chainM = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.004, 6, 20, Math.PI), gold)
+    chainM.position.set(0, 0.2, 0.058); chainM.rotation.z = Math.PI
+    g.add(cape, col, chainM)
+    g.userData.cape = cape
   }
   return shade(g)
 }

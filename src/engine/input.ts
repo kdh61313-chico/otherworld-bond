@@ -16,11 +16,8 @@ const KEYMAP: Record<string, Action> = {
   KeyH: 'potion',
   Enter: 'chat',
   Escape: 'menu',
-  KeyP: 'party',
-  KeyI: 'bag',
-  KeyC: 'charsheet',
-  KeyK: 'tree',
-  KeyM: 'map',
+  KeyJ: 'map',
+  KeyM: 'menu',
   KeyG: 'mount',
   KeyB: 'build'
 }

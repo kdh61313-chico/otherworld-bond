@@ -313,20 +313,28 @@ export function gachaScreen(rerolls: number, onDone: (race: RaceDef, rerollsLeft
 // ───── 대화창 ─────
 export function dialogBox(lines: string[], onDone: () => void) {
   const el = h(`<div class="dialog panel"><div class="who"></div><div class="text"></div><div class="next">클릭 / F / Enter 로 넘기기</div></div>`)
-  let i = 0
+  let i = 0, done = false
+  const opened = performance.now()
   const render = () => {
     const line = lines[i]
     const m = line.match(/^([^:()—]{1,8}):\s*(.*)$/)
     ;(el.querySelector('.who') as HTMLElement).textContent = m ? m[1] : ''
     ;(el.querySelector('.text') as HTMLElement).textContent = m ? m[2] : line
   }
+  // 한 번 닫힌 대화는 다시 끝나지 않아요 (연타해도 퀘스트가 여러 번 넘어가지 않게)
+  let lastAt = 0
   const next = () => {
+    if (done) return
+    const now = performance.now()
+    if (now - opened < 180 || now - lastAt < 120) return // 너무 빠른 연타는 무시
+    lastAt = now
     i++
-    if (i >= lines.length) { el.remove(); removeEventListener('keydown', onKey); onDone() }
+    if (i >= lines.length) { done = true; el.remove(); removeEventListener('keydown', onKey, true); onDone() }
     else render()
   }
   const onKey = (e: KeyboardEvent) => {
-    if (['KeyF', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); e.stopPropagation(); next() }
+    if (done) return
+    if (['KeyF', 'Enter', 'Space'].includes(e.code)) { e.preventDefault(); e.stopPropagation(); if (!e.repeat) next() }
   }
   el.addEventListener('click', next)
   addEventListener('keydown', onKey, true)
@@ -347,11 +355,15 @@ export interface MenuHooks {
   extra?: { id: string; label: string; html(): string }[]
   act?(a: string, v: string): boolean
   start?: string
+  only?: string[] // 이 화면들만 보여요 (다른 메뉴로 못 넘어가요)
+  redeem?(code: string): Promise<string>
 }
 
 export function menuScreen(hooks: MenuHooks) {
+  const all = [...(hooks.extra ?? [{ id: 'char', label: '캐릭터' }]), { id: 'set', label: '설정' }, { id: 'keys', label: '조작법' }, { id: 'about', label: '게임 정보' }]
+  const shown = hooks.only ? all.filter((x) => hooks.only!.includes(x.id)) : all
   const el = h(`<div class="menu"><div class="win panel">
-    <div class="tabs">${(hooks.extra ?? [{ id: 'char', label: '캐릭터' }]).map((x) => `<button data-t="${x.id}">${x.label}</button>`).join('')}<button data-t="set">설정</button><button data-t="keys">조작법</button><button data-t="about">게임 정보</button></div>
+    <div class="mhead"><h2 class="mtitle" data-k="title"></h2>${shown.length > 1 ? `<div class="tabs">${shown.map((x) => `<button data-t="${x.id}">${x.label}</button>`).join('')}</div>` : ''}<button class="mclose" data-a="close" aria-label="닫기">✕</button></div>
     <div class="body" data-k="body"></div>
     <div class="foot"><button class="btn" data-a="save">저장</button><button class="btn" data-a="title">저장하고 타이틀로</button><button class="btn" data-a="wipe">데이터 지우기</button><button class="btn primary" data-a="close">계속하기</button></div>
   </div></div>`)
@@ -377,7 +389,11 @@ export function menuScreen(hooks: MenuHooks) {
       <div class="opt"><span>미니맵</span>${tog('hud.minimap', s.hud.minimap)}</div>
       <div class="opt"><span>퀘스트</span>${tog('hud.quest', s.hud.quest)}</div>
       <div class="opt"><span>채팅창</span>${tog('hud.chat', s.hud.chat)}</div>
-      <div class="opt"><span>파티 정보</span>${tog('hud.party', s.hud.party)}</div>`,
+      <div class="opt"><span>파티 정보</span>${tog('hud.party', s.hud.party)}</div>
+      <h3>코드 입력</h3>
+      <p class="note">업데이트 선물 코드를 넣으면 선물을 받아요. 패치 노트에서 코드를 확인할 수 있어요.</p>
+      <div class="codebox"><input data-k="code" maxlength="24" placeholder="코드를 입력하세요" autocomplete="off" /><button class="btn" data-a="code">확인</button></div>
+      <p class="note" data-k="codemsg"></p>`,
     keys: () => `<table>
       <tr><td>이동</td><td>WASD / 방향키 · 왼쪽 조이스틱</td></tr>
       <tr><td>카메라</td><td>화면 클릭 후 마우스 · 오른쪽 스틱 · 화면 오른쪽 드래그</td></tr>
@@ -391,9 +407,8 @@ export function menuScreen(hooks: MenuHooks) {
       <tr><td>회복약</td><td>H · 패드 십자키 아래</td></tr>
       <tr><td>채팅 · 파티</td><td>Enter · P</td></tr>
       <tr><td>음성 채팅 말하기</td><td>V (누르고 있는 동안) · 화면의 말하기 버튼</td></tr>
-      <tr><td>원형 메뉴</td><td>Esc · 패드 Start · 화면의 메뉴 버튼</td></tr>
-      <tr><td>가방 · 능력치 · 스킬 트리</td><td>I · C · K</td></tr>
-      <tr><td>큰 지도</td><td>M</td></tr></table>`,
+      <tr><td>원형 메뉴</td><td>M · Esc · 패드 Start · 화면의 메뉴 버튼</td></tr>
+      <tr><td>큰 지도</td><td>J (끌어서 움직이기, 휠로 확대)</td></tr></table>`,
     about: () => `<p><b>이계연(異界緣)</b> 본편 · 시즌 1 「서쪽 왕국과 동쪽 제국」</p>
       <p class="note">지금은 1장 「첫 번째 문」까지 할 수 있어요. 교역 도시, 서쪽 들판, 늑대 언덕, 고대 유적, 철갑 짐승의 굴이 열려 있고, 다음 장은 차례로 이어져요.</p>
       <p class="note">온라인은 서버 없이 기기끼리 직접 연결돼요. 근처 플레이어가 보이고 채팅, 파티, 근접 음성 채팅을 할 수 있어요. 몬스터와 퀘스트 진행은 각자 따로예요.</p>
@@ -403,8 +418,10 @@ export function menuScreen(hooks: MenuHooks) {
   }
   for (const x of hooks.extra ?? []) tabs[x.id] = x.html
   let tab = hooks.start ?? hooks.extra?.[0]?.id ?? 'char'
+  const titleEl = el.querySelector('[data-k="title"]') as HTMLElement
   const render = () => {
     body.innerHTML = tabs[tab]()
+    titleEl.textContent = all.find((x) => x.id === tab)?.label ?? ''
     el.querySelectorAll<HTMLButtonElement>('[data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === tab))
   }
   let reload = false
@@ -424,6 +441,11 @@ export function menuScreen(hooks: MenuHooks) {
     }
     const a = t.closest<HTMLButtonElement>('[data-a]')?.dataset.a
     if (a === 'save') { hooks.save(); (t as HTMLButtonElement).textContent = '저장했어요' }
+    if (a === 'code' && hooks.redeem) {
+      const inp = el.querySelector('[data-k="code"]') as HTMLInputElement
+      const msg = el.querySelector('[data-k="codemsg"]') as HTMLElement
+      void hooks.redeem(inp.value).then((m) => { if (m === 'reload') { tab = 'admin'; render(); return } msg.textContent = m; inp.value = '' })
+    }
     if (a === 'title') { el.remove(); hooks.save(); hooks.toTitle() }
     if (a === 'wipe' && confirm('저장 데이터를 모두 지울까요? 되돌릴 수 없어요.')) { el.remove(); hooks.wipe() }
     if (a === 'close' || t === el) { el.remove(); hooks.applySettings(reload); hooks.close() }

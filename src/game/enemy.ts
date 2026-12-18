@@ -4,6 +4,7 @@ import { getSync } from '../engine/assets'
 import { src as kitSrc } from '../world/kit'
 import { ENEMIES, BOSS_KINDS, type EnemyDef, type EnemyKind } from '../data'
 const isBoss = (k: EnemyKind) => BOSS_KINDS.includes(k)
+import { safeZoneAt } from '../world/terrain'
 import type { World } from '../world/world'
 import type { Effects } from './fx'
 
@@ -31,7 +32,7 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   boss: { file: 'enemies/Bull.glb', height: 3.4, tint: 0xb0b6c4, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack_Headbutt', heavy: 'Attack_Kick', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
   skeleton: { file: 'enemies/Skeleton_Minion.glb', height: 1.85, tint: 0xe6dccb, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt' } },
   skknight: { file: 'enemies/Skeleton_Warrior.glb', height: 2.1, tint: 0xd8d0c4, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt' } },
-  yeti: { file: 'enemies/Yeti.glb', height: 2.7, tint: 0xe4dcff, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  yeti: { file: 'enemies/Orc.glb', height: 2.9, tint: 0xe8eef8, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   guardian: { file: 'enemies/Demon.glb', height: 4.6, tint: 0xd8bf86, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   // 3장: 검은 돛 밀수꾼들
   smuggler: { file: 'enemies/Henry.glb', height: 1.85, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
@@ -92,7 +93,40 @@ function rockSkin(m: THREE.MeshStandardMaterial) {
   m.customProgramCacheKey = () => 'rock'
 }
 
-function buildModel(kind: EnemyKind) {
+// 변이 핏줄: 살갗 위로 맥박치듯 빛나는 보랏빛 핏줄이 퍼져 있어요
+const veinTime = { value: 0 }
+export function tickEnemyFx(t: number) { veinTime.value = t }
+function veinSkin(m: THREE.MeshStandardMaterial, color: number, k: number, gray = false) {
+  const sc = (m.userData.rockScale = { value: 1 })
+  m.emissive = new THREE.Color(color); m.emissiveIntensity = 1
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRockS = sc; sh.uniforms.uT = veinTime
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRockP;\nuniform float uRockS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRockP = position * uRockS;')
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vRockP; uniform float uT;
+        float vn_h(vec3 p){ p = fract(p * 0.3183 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float vn_n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f*f*(3.0-2.0*f);
+          return mix(mix(mix(vn_h(i), vn_h(i+vec3(1,0,0)), f.x), mix(vn_h(i+vec3(0,1,0)), vn_h(i+vec3(1,1,0)), f.x), f.y),
+                     mix(mix(vn_h(i+vec3(0,0,1)), vn_h(i+vec3(1,0,1)), f.x), mix(vn_h(i+vec3(0,1,1)), vn_h(i+vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        ${gray ? 'diffuseColor.rgb = vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * 1.45 * vec3(0.8, 0.86, 0.96);' : ''}
+        float vn = vn_n(vRockP * 5.0) * 0.65 + vn_n(vRockP * 13.0) * 0.35;
+        float vein = 1.0 - smoothstep(0.0, 0.045, abs(vn - 0.5));
+        diffuseColor.rgb *= 0.75 + vn_n(vRockP * 2.0) * 0.4;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.35, vein);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        { float pulse = 0.55 + 0.45 * sin(uT * 3.0 + vRockP.y * 4.0);
+          float rim = pow(1.0 - clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0), 3.0);
+          totalEmissiveRadiance = totalEmissiveRadiance * vein * pulse * ${k.toFixed(2)} + vec3(0.6, 0.45, 0.9) * rim * 0.3; }`)
+  }
+  m.customProgramCacheKey = () => 'vein' + color + k + gray
+}
+// 무서운 눈: 흰자는 검붉게, 눈동자는 빛나게
+const EYES: Partial<Record<EnemyKind, number>> = { mutant: 0xff3a5a, yeti: 0x6ad8ff, wolf: 0xffb020, colossus: 0xff40ff, guardian: 0xffc040, wraith: 0xb070ff, skeleton: 0x50ffd0, skknight: 0x60b0ff, boss: 0xff5020 }
+const VEINS: Partial<Record<EnemyKind, [number, number, number]>> = { mutant: [0xb050ff, 2.2, 0x5a4a68], yeti: [0x60c8ff, 1.8, 0xd8e0ee], boss: [0xff6a30, 1.4, 0x8a8a96] }
+
+export function buildModel(kind: EnemyKind) {
   const spec = MODEL[kind]
   const gltf = getSync(spec.file)
   const model = SkeletonUtils.clone(gltf.scene)
@@ -110,7 +144,14 @@ function buildModel(kind: EnemyKind) {
       c.metalness = Math.min(c.metalness, isBoss(kind) && /Main/.test(c.name) ? 0.25 : 0.1)
       c.roughness = Math.max(c.roughness, 0.5)
       // 거신: 살갗을 금 간 바위로, 틈새로 보랏빛 결정 기운이 새어 나와요
-      if (kind === 'colossus' && !/Eye/.test(c.name)) { c.color.set(0x6a625a); c.roughness = 0.95; c.metalness = 0; c.emissive = new THREE.Color(0x9a4aff); c.emissiveIntensity = 1; rockSkin(c) }
+      const eye = EYES[kind]
+      if (eye !== undefined && /Eye_White/.test(c.name)) { c.color.set(0x14060a); c.roughness = 0.3; c.emissive = new THREE.Color(eye).multiplyScalar(0.25); c.emissiveIntensity = 1 }
+      else if (eye !== undefined && /Eye_Black|Eyes_Black/.test(c.name)) { c.color.set(eye); c.emissive = new THREE.Color(eye); c.emissiveIntensity = 3.5 }
+      else if (eye !== undefined && /^Glow$/.test(c.name)) { c.color.set(eye); c.emissive = new THREE.Color(eye); c.emissiveIntensity = 3 }
+      else if (kind === 'colossus' && !/Eye/.test(c.name)) { c.color.set(0x6a625a); c.roughness = 0.95; c.metalness = 0; c.emissive = new THREE.Color(0x9a4aff); c.emissiveIntensity = 1; rockSkin(c) }
+      else if (VEINS[kind] && /Hair/.test(c.name)) c.color.set(kind === 'yeti' ? 0xdfe6f0 : 0x1a1420)
+      else if (VEINS[kind] && /Main|Secondary/.test(c.name)) { const [vc, vk, base] = VEINS[kind]!; if (kind === 'yeti') c.color.set(0xffffff); else c.color.multiply(new THREE.Color(base)); veinSkin(c, vc, vk, kind === 'yeti') }
+      else if (kind === 'wolf' && /Main/.test(c.name)) { c.color.multiplyScalar(0.55); rimLight(c, 0.25) }
       else rimLight(c, isBoss(kind) ? 0.55 : 0.35)
       mats.push(c)
       return c
@@ -132,9 +173,14 @@ function buildModel(kind: EnemyKind) {
   const g = new THREE.Group()
   const k = spec.height / Math.max(0.01, h)
   model.scale.multiplyScalar(k)
-  if (kind === 'colossus') {
+  {
     model.updateMatrixWorld(true)
-    model.traverse((o) => { const me = o as THREE.Mesh; if (!me.isMesh) return; const ws = me.getWorldScale(new THREE.Vector3()).x; for (const mt of [me.material].flat() as THREE.MeshStandardMaterial[]) if (mt.userData.rockScale) mt.userData.rockScale.value = ws })
+    model.traverse((o) => {
+      const me = o as THREE.Mesh; if (!me.isMesh) return
+      let ws = me.getWorldScale(new THREE.Vector3()).x
+      if (kind !== 'colossus') { me.geometry.computeBoundingBox(); const gh = me.geometry.boundingBox!.max.y - me.geometry.boundingBox!.min.y; ws = spec.height / Math.max(0.001, gh) }
+      for (const mt of [me.material].flat() as THREE.MeshStandardMaterial[]) if (mt.userData.rockScale) mt.userData.rockScale.value = ws
+    })
   }
   model.position.y = -box.min.y * k
   g.add(model)
@@ -180,9 +226,38 @@ function buildModel(kind: EnemyKind) {
         hd.add(mk)
       }
     }
-  } else if (kind !== 'wolf') {
+  } else if (kind === 'mutant' || kind === 'yeti') {
+    // 변이체·설인: 등뼈와 어깨, 팔을 뚫고 결정 가시가 돋아요 (뼈에 붙어서 같이 움직여요)
+    const crystal = new THREE.MeshStandardMaterial({ color: kind === 'yeti' ? 0xa8e4ff : 0xc58cff, emissive: kind === 'yeti' ? 0x2a8ad0 : 0x7a2fd0, emissiveIntensity: 1.6, roughness: 0.2, metalness: 0.1, flatShading: true })
+    const bones: THREE.Object3D[] = []
+    model.traverse((o) => { if ((o as THREE.Bone).isBone) bones.push(o) })
+    const find = (re: RegExp) => bones.find((b) => re.test(b.name))
+    model.updateMatrixWorld(true)
+    const spike = (bone: THREE.Object3D | undefined, n: number, len: number, dir: THREE.Vector3, spread: number) => {
+      if (!bone) return
+      const ws = bone.getWorldScale(new THREE.Vector3()).x || 1
+      for (let i = 0; i < n; i++) {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(len * 0.22 / ws, len / ws, 5), crystal)
+        c.geometry.translate(0, len / ws / 2, 0)
+        const d = dir.clone().add(new THREE.Vector3((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread * 0.5, (Math.random() - 0.5) * spread)).normalize()
+        c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d)
+        c.position.set((Math.random() - 0.5) * 0.12 / ws, (i / n) * 0.18 / ws, (Math.random() - 0.5) * 0.1 / ws)
+        c.scale.multiplyScalar(0.7 + Math.random() * 0.6)
+        c.castShadow = true; c.frustumCulled = false
+        bone.add(c)
+      }
+    }
+    const big = kind === 'yeti' ? 2.2 : 1.6
+    spike(find(/Spine2|Chest|UpperChest/i) ?? find(/Spine1/i), 5, 0.38 * big, new THREE.Vector3(0, 0.4, -1), 0.9)
+    spike(find(/^Spine$|Spine1/i), 3, 0.28 * big, new THREE.Vector3(0, 0.2, -1), 0.8)
+    spike(find(/Shoulder\.?L|UpperArm\.?L|Arm\.?L/i), 2, 0.3 * big, new THREE.Vector3(0, 1, -0.3), 0.7)
+    spike(find(/Shoulder\.?R|UpperArm\.?R|Arm\.?R/i), 2, 0.3 * big, new THREE.Vector3(0, 1, -0.3), 0.7)
+    spike(find(/LowerArm\.?L|Forearm\.?L/i), 2, 0.2 * big, new THREE.Vector3(0, 0.3, -1), 0.8)
+    spike(find(/LowerArm\.?R|Forearm\.?R/i), 2, 0.2 * big, new THREE.Vector3(0, 0.3, -1), 0.8)
+    spike(find(/^Head$|Head$/i), 2, 0.22 * big, new THREE.Vector3(0, 1, -0.5), 0.6)
+  } else if (kind === 'boss' || kind === 'colossus') {
     const crystal = new THREE.MeshStandardMaterial({ color: 0xc58cff, emissive: 0x7a2fd0, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 })
-    const n = kind === 'boss' ? 7 : kind === 'yeti' ? 6 : kind === 'colossus' ? 9 : 4
+    const n = kind === 'boss' ? 7 : 9
     for (let i = 0; i < n; i++) {
       const c = new THREE.Mesh(new THREE.OctahedronGeometry(kind === 'boss' ? 0.22 : kind === 'colossus' ? 0.4 : 0.1, 0), crystal)
       const a = (i / n) * Math.PI - Math.PI / 2
@@ -241,6 +316,7 @@ export class Enemy {
   maxHp: number
   pos: THREE.Vector3
   home: THREE.Vector3
+  homeSafe = false
   yaw = 0
   state: 'idle' | 'chase' | 'windup' | 'recover' | 'charge' | 'dead' | 'roar' = 'idle'
   private timer = 0
@@ -269,6 +345,7 @@ export class Enemy {
     this.maxHp = this.hp = Math.round(this.def.hp * (1 + (level - 1) * 0.15))
     this.pos = pos.clone()
     this.home = pos.clone()
+    this.homeSafe = !!safeZoneAt(pos.x, pos.z)
     const { g, mats, mixer, actions } = buildModel(kind)
     this.model = g
     this.mats = mats
@@ -608,7 +685,7 @@ export class Enemy {
           this.yaw = Math.atan2(d.x, d.z)
           moveSpeed = this.def.speed * 0.3
         }
-        if (sameZone && host.playerAlive() && dist < aggro) this.state = 'chase'
+        if (sameZone && host.playerAlive() && dist < aggro && (this.homeSafe || !safeZoneAt(p.x, p.z))) this.state = 'chase'
         break
       }
       case 'chase': {
@@ -663,6 +740,15 @@ export class Enemy {
     if (this.knock.lengthSq() > 0.01) {
       this.pos.addScaledVector(this.knock, dt)
       this.knock.multiplyScalar(Math.max(0, 1 - dt * 8))
+    }
+    // 마을 안으로는 못 들어가요 (원래 마을 안에서 나온 적은 예외: 대련 상대, 자객 등)
+    if (!this.homeSafe) {
+      const z = safeZoneAt(this.pos.x, this.pos.z)
+      if (z) {
+        const dx = this.pos.x - z.x, dz = this.pos.z - z.z, l = Math.hypot(dx, dz) || 1
+        this.pos.x = z.x + (dx / l) * z.r; this.pos.z = z.z + (dz / l) * z.r
+        if (this.state === 'chase' && safeZoneAt(host.playerPos.x, host.playerPos.z)) { this.state = 'idle'; this.wanderTarget.copy(this.home); this.timer = 3 }
+      }
     }
     host.world.resolve(this.pos, this.radius)
     this.pos.y = host.world.groundAt(this.pos.x, this.pos.z)

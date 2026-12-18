@@ -1,8 +1,9 @@
+import { makeCampfire } from './props'
 // 맵 곳곳의 작은 마을과 숨겨진 왕국 네 곳 (엘프·드워프·수인·인어)
 import * as THREE from 'three'
 import { watery } from '../engine/atmos'
-import { Batcher, Scatter, buildHouse, buildTower, src, WINDOW_PANES, type Box } from './kit'
-import { windowPanes } from '../engine/atmos'
+import { Batcher, Scatter, buildHouse, buildTower, src, WINDOW_PANES, INTERIORS, type Box } from './kit'
+import { interiors, windowPanes } from '../engine/atmos'
 import { heightAt, coastZ, pathDist, PLACES, REALM_R, REALM_GATE, WATER_Y } from './terrain'
 import { signBoard } from './city'
 
@@ -256,9 +257,7 @@ export function buildRealms(h: RealmHost): RealmOut {
     houseRing(h, b, cx, cz, 7, 11, 14, (a) => Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.4 || Math.abs(Math.atan2(Math.sin(a + Math.PI / 2), Math.cos(a + Math.PI / 2))) < 0.4, { brick: 0.8, two: 0.5 })
     buildTower(b, at(cx + 14, cz + 10), 2); h.boxes.push({ x: cx + 14, z: cz + 10, hw: 2.3, hd: 2.3, rot: 0 })
     for (let k = 0; k < 40; k++) { const a = rand() * 6.28, r = 20 + rand() * 18, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; if (Math.abs(x - cx + 6) < 6 || pathDist(x, z) < 6) continue; sc.add(`Pine_${1 + ((rand() * 5) | 0)}`, at(x, z, rand() * 6, 1 + rand() * 0.5, -0.2), 420); h.colliders.push({ x, z, r: 0.7 }) }
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1, 7), new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff6010, emissiveIntensity: 2.2 }))
-    fire.position.set(cx, heightAt(cx, cz) + 0.5, cz); g.add(fire); h.colliders.push({ x: cx, z: cz, r: 0.9 })
-    tickers.push((_, t) => { fire.scale.set(1 + Math.sin(t * 9) * 0.08, 1 + Math.sin(t * 13) * 0.15, 1) })
+    const fire = makeCampfire(1.2); fire.position.set(cx, heightAt(cx, cz), cz); g.add(fire); h.colliders.push({ x: cx, z: cz, r: 0.9 })
     nameSign(g, cx + 5, cz + 16, 0, '산골 마을 서리재', '북쪽 산맥 아래')
   }
 
@@ -288,7 +287,7 @@ export function buildRealms(h: RealmHost): RealmOut {
     floor.rotation.x = -Math.PI / 2; floor.position.set(cx, 10.05, cz); floor.receiveShadow = true
     inside.add(floor)
     // 돌집들과 큰 회당 (창문도 왕국 안쪽 그룹에 넣어요: 열리기 전엔 안 보이게)
-    const pane0 = WINDOW_PANES.length
+    const pane0 = WINDOW_PANES.length, in0 = INTERIORS.length
     houseRing(h, ib, cx, cz, 10, 24, 30, (a) => Math.abs(Math.atan2(Math.sin(a - Math.PI / 2), Math.cos(a - Math.PI / 2))) < 0.35, { brick: 1, two: 0.6 })
     house(h, ib, cx, cz - 22, 0, 8, 14, 3, true, true)
     buildTower(ib, at(cx - 8, cz - 26), 4); buildTower(ib, at(cx + 8, cz - 26), 4)
@@ -333,6 +332,8 @@ export function buildRealms(h: RealmHost): RealmOut {
     inside.add(shade(ib.build()))
     const panes = WINDOW_PANES.splice(pane0)
     if (panes.length) inside.add(windowPanes(panes))
+    const ins = INTERIORS.splice(in0)
+    if (ins.length) inside.add(interiors(ins))
     // 산문: 거대한 돌문 두 짝과 룬
     const doorM = h.tileMat('Floor_UnevenBrick', 0x6a645c, 0.2)
     const runeM = new THREE.MeshStandardMaterial({ color: 0x3a3a3a, emissive: 0x6ab8ff, emissiveIntensity: 0.4 })
@@ -386,12 +387,8 @@ export function buildRealms(h: RealmHost): RealmOut {
     const big = yurt(6, 0x9a6a40); big.position.set(cx, 6, cz - 18); inside.add(big); h.colliders.push({ x: cx, z: cz - 18, r: 6.6 })
     for (const [dx, dz] of [[-6, -6], [6, -6], [-12, 8], [12, 8]]) { const t = totem(5); t.position.set(cx + dx, 6, cz + dz); inside.add(t); h.colliders.push({ x: cx + dx, z: cz + dz, r: 0.9 }) }
     // 큰 모닥불
-    const fireM = new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff6010, emissiveIntensity: 2.2 })
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(1.2, 2.6, 8), fireM); fire.position.set(cx, 7.2, cz + 2); inside.add(fire)
-    const stones = std(0x6a5a50)
-    for (let k = 0; k < 10; k++) { const a = (k / 10) * 6.28; const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.4), stones); s.position.set(cx + Math.cos(a) * 1.8, 6.2, cz + 2 + Math.sin(a) * 1.8); inside.add(s) }
+    const fire = makeCampfire(2.6); fire.position.set(cx, 6.05, cz + 2); inside.add(fire)
     h.colliders.push({ x: cx, z: cz + 2, r: 2.2 })
-    tickers.push((_, t) => { fire.scale.set(1 + Math.sin(t * 8) * 0.07, 1 + Math.sin(t * 11) * 0.14, 1) })
     // 뼈 아치 (입구)
     const bone = std(0xeadfca)
     for (const s of [-1, 1]) { const tusk = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.35, 8, 16, Math.PI * 0.55), bone); tusk.position.set(gate.x + s * 2.5, 6, gate.y - 8); tusk.rotation.set(0, Math.PI / 2, s > 0 ? 0 : Math.PI - Math.PI * 0.55); inside.add(shade(tusk)) }

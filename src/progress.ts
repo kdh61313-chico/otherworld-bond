@@ -16,6 +16,7 @@ export interface Mods {
   atk?: number; hp?: number; def?: number; crit?: number; aspd?: number; mp?: number; regen?: number
   cdr?: number; move?: number; dodgeCd?: number; ultGain?: number; skillDmg?: number; heal?: number
   // 핵심 노드: 플레이 방식이 바뀐다
+  advCore?: string // 전직 핵심 능력 (classes.ts)
   core?: 'dodgeCounter' | 'lifesteal' | 'echo' | 'execute' | 'cleaveAll' | 'chain' | 'bloodRage' | 'twin' | 'overload'
 }
 export interface TreeNode { id: string; name: string; desc: string; mods: Mods; req?: string }
@@ -95,21 +96,29 @@ export function allBranches(job: JobId, race: string): Branch[] {
   return [...JOB_TREES[job], ...COMMON_TREE, RACE_TREE[race] ?? RACE_TREE.human]
 }
 
+// 전직 가지는 classes.ts가 채워 넣어요 (순환 참조를 피하려고 등록 방식)
+const ADV_BRANCHES: Branch[] = []
+export function registerAdvBranches(b: Branch[]) { ADV_BRANCHES.push(...b) }
 export function nodeById(job: JobId, race: string, id: string) {
   for (const b of allBranches(job, race)) for (const n of b.nodes) if (n.id === id) return n
+  for (const b of ADV_BRANCHES) for (const n of b.nodes) if (n.id === id) return n
   return null
 }
 
 // 찍은 노드와 능력치를 합친 효과
-export function totalMods(job: JobId, race: string, learned: string[], stats: Record<StatKey, number>) {
-  const m: Required<Omit<Mods, 'core'>> & { cores: Set<string> } = { atk: 0, hp: 0, def: 0, crit: 0, aspd: 0, mp: 0, regen: 0, cdr: 0, move: 0, dodgeCd: 0, ultGain: 0, skillDmg: 0, heal: 0, cores: new Set() }
+export function totalMods(job: JobId, race: string, learned: string[], stats: Record<StatKey, number>, extra: Mods[] = []) {
+  const m: Required<Omit<Mods, 'core' | 'advCore'>> & { cores: Set<string> } = { atk: 0, hp: 0, def: 0, crit: 0, aspd: 0, mp: 0, regen: 0, cdr: 0, move: 0, dodgeCd: 0, ultGain: 0, skillDmg: 0, heal: 0, cores: new Set() }
   for (const id of learned) {
     const n = nodeById(job, race, id)
     if (!n) continue
     for (const [k, v] of Object.entries(n.mods)) {
-      if (k === 'core') m.cores.add(v as string)
+      if (k === 'core' || k === 'advCore') m.cores.add(v as string)
       else (m as unknown as Record<string, number>)[k] += v as number
     }
+  }
+  for (const e of extra) for (const [k, v] of Object.entries(e)) {
+    if (k === 'core' || k === 'advCore') m.cores.add(v as string)
+    else (m as unknown as Record<string, number>)[k] += v as number
   }
   m.atk += stats.str * 2
   m.hp += stats.vit * 3; m.def += stats.vit

@@ -1,3 +1,4 @@
+import { makeTent, makeCommandTent, makeCampfire } from './props'
 // 동쪽 제국: 국경 관문, 국경 도시 청하성, 흑풍채 산채, 청운자의 정자
 // 붉은 기둥과 끝이 들린 검은 기와지붕을 코드로 지어요
 import * as THREE from 'three'
@@ -262,11 +263,11 @@ export function buildEast(h: EastHost): EastOut {
     const tentM = new THREE.MeshStandardMaterial({ color: 0x3a2e26, roughness: 1, side: THREE.DoubleSide })
     for (let k = 0; k < 6; k++) {
       const a = (k / 6) * 6.28 + 0.3, tx = x + Math.cos(a) * 11, tz = z + Math.sin(a) * 11
-      mg.add(new THREE.ConeGeometry(2.6, 3.4, 6, 1, true), tentM, M(tx, heightAt(tx, tz) + 1.7, tz, a))
+      const tn = makeTent({ color: 0x3a2e26, trim: 0x1a1410, w: 3.2, l: 4 }); tn.position.set(tx, heightAt(tx, tz), tz); tn.rotation.y = Math.atan2(x - tx, z - tz); g.add(tn)
       h.colliders.push({ x: tx, z: tz, r: 2.2 })
     }
     // 두목 천막 (크게)
-    mg.add(new THREE.ConeGeometry(4.2, 5.2, 8, 1, true), tentM, M(x, gy + 2.6, z - 4))
+    { const ct = makeCommandTent({ color: 0x3a2e26, trim: 0x8a1a14, flag: 0x141414, r: 4 }); ct.position.set(x, gy, z - 4); g.add(ct) }
     h.colliders.push({ x, z: z - 4, r: 3.6 })
     // 목책
     for (let k = 0; k < 44; k++) {
@@ -281,8 +282,7 @@ export function buildEast(h: EastHost): EastOut {
     const flagM = new THREE.MeshStandardMaterial({ color: 0x141414, side: THREE.DoubleSide, roughness: 1 })
     for (const s of [-1, 1]) { col(x - 18, gy, z + s * 4.5, 0.1, 6, wood); mg.add(new THREE.PlaneGeometry(1.8, 1.2), flagM, M(x - 18, gy + 5.2, z + s * 4.5 + 0.9, Math.PI / 2)) }
     // 모닥불
-    const fire = new THREE.MeshStandardMaterial({ color: 0xffb060, emissive: 0xff6a10, emissiveIntensity: 2.2 })
-    mg.add(new THREE.ConeGeometry(0.7, 1.4, 7), fire, M(x + 3, gy + 0.7, z + 4))
+    { const cf = makeCampfire(1.3); cf.position.set(x + 3, heightAt(x + 3, z + 4), z + 4); g.add(cf) }
     h.colliders.push({ x: x + 3, z: z + 4, r: 1 })
   }
 

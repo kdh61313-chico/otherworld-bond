@@ -180,3 +180,31 @@ export function windowPanes(mats: THREE.Matrix4[]) {
   im.frustumCulled = false
   return im
 }
+
+/** 집 실내: 안쪽 면만 그린 상자. 벽은 나무 판자, 선반과 액자가 비쳐 보여요 */
+let interiorMat: THREE.MeshStandardMaterial | null = null
+export function interiors(mats: THREE.Matrix4[]) {
+  if (!interiorMat) {
+    const c = document.createElement('canvas'); c.width = 128; c.height = 128
+    const x = c.getContext('2d')!
+    x.fillStyle = '#4a3324'; x.fillRect(0, 0, 128, 128)
+    for (let k = 0; k < 128; k += 16) { x.fillStyle = k % 32 ? '#553a28' : '#432e20'; x.fillRect(k, 0, 15, 128) }
+    x.fillStyle = '#2e2018'; x.fillRect(0, 54, 128, 5); x.fillRect(0, 94, 128, 5) // 선반
+    const items = ['#8a5a3a', '#5a6a8a', '#9a8a4a', '#6a3a3a', '#3a6a4a']
+    for (let k = 0; k < 18; k++) { x.fillStyle = items[k % 5]; const w = 4 + (k * 7) % 6; x.fillRect((k * 23) % 120, k < 9 ? 54 - 10 - (k % 3) * 2 : 94 - 9 - (k % 2) * 3, w, 10 + (k % 3) * 2) }
+    x.fillStyle = '#c8a060'; x.fillRect(40, 12, 34, 26); x.fillStyle = '#6a7a5a'; x.fillRect(43, 15, 28, 20) // 액자
+    x.fillStyle = '#2a1c14'; x.fillRect(0, 118, 128, 10)
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace
+    interiorMat = new THREE.MeshStandardMaterial({ map: tex, side: THREE.BackSide, roughness: 0.95, emissive: 0xffa050, emissiveIntensity: 0 })
+    interiorMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uNight = atmos.night
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform float uNight;')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance = diffuseColor.rgb * vec3(1.0,0.6,0.3) * uNight * 0.5;')
+    }
+  }
+  const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), interiorMat, mats.length)
+  mats.forEach((m, i) => im.setMatrixAt(i, m))
+  im.computeBoundingSphere()
+  return im
+}

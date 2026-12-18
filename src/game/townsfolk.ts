@@ -41,6 +41,8 @@ const LINES_CH4 = [
   '모험가 길드 게시판 봤어요? 날마다 의뢰가 새로 붙어요. 돈벌이로 그만이죠.',
 ]
 const ROLE_LINES: Record<string, string[]> = {
+  stable: ['말은 사람보다 먼저 날씨를 알아요. 오늘은 맑겠네요.', '오르반 영감이 말 한 마리를 맡겨 뒀어요. 1장을 마치면 받아 갈 수 있대요.', '말 등에 오르면 G로 내리면 돼요. 가끔 잊어버리는 사람이 있더라고요.', '이 녀석이 갈색이, 저 녀석이 바람이에요. 바람이는 사과를 좋아해요.'],
+  vendor: ['구경만 해도 돼요! 서쪽 사과, 동쪽 비단, 남쪽 바다 생선까지 다 있어요.', '오늘 들어온 물건이에요. 이 가격은 오늘뿐이에요!', '동쪽 길이 막혀서 향신료 값이 두 배가 됐어요.', '모험가 양반, 회복약은 광장 상인에게 가 보세요. 우린 먹을 거 팔아요.', '서문 시장에 없는 건 바다 밑 진주랑 용의 비늘뿐이라고요!'],
   guard: ['성문은 해 지면 반만 열어요. 늦게 다니지 마세요.', '수상한 사람 보면 경비대에 알려 줘요.', '요즘 서쪽 왕국 기사들이 자주 오가요. 무슨 일이 있긴 한가 봐요.'],
   knight: ['여기부터는 서쪽 왕국 땅이다. 소란 피우지 말도록.', '레오나 경은 기사단 초소에 계신다. 큰길을 따라 서쪽으로 가라.', '교역 도시 사람이군. 통행은 자유지만 무기는 함부로 꺼내지 마라.'],
   sailor: ['바다는 거짓말을 안 해요. 사람이 하지.', '동쪽 항로가 막혀서 다들 남쪽으로 돌아가요.', '저 등대 불은 백 년 동안 한 번도 안 꺼졌대요.'],
@@ -70,6 +72,7 @@ interface Walker {
   route: THREE.Vector3[]; wait: number; speed: number; stuckT: number; last: THREE.Vector3
   // 서 있는 사람
   still?: { yaw: number; anim: Anim }
+  talkT?: number
 }
 
 export class Townsfolk {
@@ -103,6 +106,14 @@ export class Townsfolk {
     S('여관 주인 로사', 'inn', SPOTS.innDoor.x - 2.5, SPOTS.innDoor.z - 1.4, Math.PI, 'counter', { body: 'f', outfit: '#3a6a9a' })
     S('사제 이다', 'priest', SPOTS.templeDoor.x + 2.2, SPOTS.templeDoor.z + 0.8, 0, 'idle', { body: 'f', outfit: '#f2ede0' })
     S('음유시인 테오', 'bard', -9, 11, 2.3, 'cheer', { outfit: '#8a3a8a', hat: 7 })
+    // 서문 시장 상인들: 노점마다 주인이 서 있어요
+    const VEND = ['과일 장수 니나', '옷감 상인 오렌', '그릇 장수 투베', '향신료 상인 자밀', '생선 장수 고르', '빵집 마르타', '꽃 파는 리엔', '장신구 상인 베니']
+    let vi = 0
+    for (const z of [11, 25]) for (let x = -64; x <= -46; x += 6) { const ry = z < 18 ? Math.PI : 0; S(VEND[vi % VEND.length], 'vendor', x, z + (z < 18 ? 1.3 : -1.3), ry, vi % 3 ? 'counter' : 'idle', { body: vi % 2 ? 'f' : 'm', outfit: ['#a8402f', '#2f6a9a', '#c79a2c', '#6a3c8a'][vi % 4] }); vi++ }
+    S('마부 에단', 'stable', -83, 16.5, Math.PI, 'interact', { outfit: '#6a4a2a', hat: 2 })
+    S('마구간지기 루시', 'stable', -88, 18, Math.PI - 0.5, 'idle', { body: 'f', outfit: '#5a6a3a' })
+    S('행상 쿠바', 'vendor', -62, 19.4, Math.PI, 'sit', { outfit: '#6a5a2a' })
+    S('행상 야라', 'vendor', -48, 19.4, Math.PI, 'sit', { body: 'f', outfit: '#3a6a3a' })
     S('어부 한스', 'fisher', PIERS[1] + 2.2, PIER_END - 8, Math.PI / 2, 'sit', { outfit: '#4a6a7a', hat: 2 })
     S('어부 엘라', 'fisher', PIERS[3] - 1.6, PIER_END - 3, 0, 'look', { body: 'f', outfit: '#6a7a5a' })
     S('짐꾼 마르코', 'worker', -32, 55, -0.4, 'interact', { outfit: '#8a6a4a' })
@@ -150,7 +161,7 @@ export class Townsfolk {
     avatar.root.traverse((m) => { if ((m as THREE.Mesh).isMesh) m.castShadow = false })
     const pos = new THREE.Vector3(o.x, this.world.groundAt(o.x, o.z), o.z)
     avatar.root.position.copy(pos)
-    if (o.still) { avatar.root.rotation.y = o.still.yaw; avatar.play(o.still.anim, true) } else avatar.play('idle', true)
+    if (o.still) { avatar.root.rotation.y = o.still.yaw; avatar.play(o.still.anim, true) } else avatar.play('idle')
     this.scene.add(avatar.root)
     const label = document.createElement('div')
     label.className = 'name-tag npc-tag folk'
@@ -166,7 +177,13 @@ export class Townsfolk {
   setMarks(fn: (name: string) => string) { for (const w of this.walkers) { const m = fn(w.name); if (w.label.dataset.mark !== m) w.label.dataset.mark = m } }
 
   /** 가까운 주민 (말 걸기용) */
-  near(p: THREE.Vector3, r = 2.6) { return this.walkers.find((w) => w.avatar.root.visible && w.pos.distanceTo(p) < r) ?? null }
+  near(p: THREE.Vector3, r = 2.6) {
+    let best: Walker | null = null, bd = r
+    for (const w of this.walkers) { if (!w.avatar.root.visible) continue; const d = w.pos.distanceTo(p); if (d < bd) { bd = d; best = w } }
+    return best
+  }
+  // 말을 걸면 멈춰서 이쪽을 봐요
+  face(w: Walker, p: THREE.Vector3) { w.talkT = 6; w.avatar.root.rotation.y = Math.atan2(p.x - w.pos.x, p.z - w.pos.z); if (!w.still) w.avatar.play('idle') }
 
   line(w: Walker, chapter: number) {
     let pool: string[]
@@ -212,8 +229,9 @@ export class Townsfolk {
       w.avatar.root.visible = vis
       if (!vis) { w.label.style.display = 'none'; if (!w.still && w.town === 'city' && d < 260) this.step(w, dt, false); continue }
       // 플레이어가 가까이 오면 멈춰서 쳐다봐요
-      if (d < 2.6) {
-        if (!w.still) w.avatar.play('idle', true)
+      if (w.talkT && w.talkT > 0) w.talkT -= dt
+      if (d < 2.6 || (w.talkT ?? 0) > 0) {
+        if (!w.still) w.avatar.play('idle')
         const cur = w.avatar.root.rotation.y
         let diff = Math.atan2(player.x - w.pos.x, player.z - w.pos.z) - cur
         diff = Math.atan2(Math.sin(diff), Math.cos(diff))
@@ -225,7 +243,7 @@ export class Townsfolk {
         w.avatar.root.rotation.y = cur + diff * Math.min(1, dt * 3)
       } else this.step(w, dt, true)
       w.avatar.root.position.copy(w.pos)
-      if (d < 50) w.avatar.update(dt)
+      w.avatar.update(d < 40 ? dt : dt) // 멀리 있어도 멈춘 채 미끄러지지 않게
       v.copy(w.pos).setY(w.pos.y + w.avatar.height + 0.3).project(camera)
       const show = v.z < 1 && d < 14
       w.label.style.display = show ? 'block' : 'none'
@@ -236,7 +254,7 @@ export class Townsfolk {
   private step(w: Walker, dt: number, anim: boolean) {
     if (w.wait > 0) {
       w.wait -= dt
-      if (anim) w.avatar.play(w.wait > 2.5 && w.seed % 3 === 0 ? 'talk' : 'idle', true)
+      if (anim) w.avatar.play(w.wait > 2.5 && w.seed % 3 === 0 ? 'talk' : 'idle')
       return
     }
     // 하젤: 우물 둘레의 아무 곳이나
@@ -274,7 +292,7 @@ export class Townsfolk {
     let diff = Math.atan2(dir.x, dir.z) - cur
     diff = Math.atan2(Math.sin(diff), Math.cos(diff))
     w.avatar.root.rotation.y = cur + diff * Math.min(1, dt * 6)
-    w.avatar.play('walk', true)
+    w.avatar.play('walk', false, w.speed / 1.25)
   }
 
   dispose() { for (const w of this.walkers) { w.avatar.root.removeFromParent(); w.label.remove() } }

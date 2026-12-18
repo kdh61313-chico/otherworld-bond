@@ -1,6 +1,8 @@
-import { watery, windowPanes } from '../engine/atmos'
+import { makeTent, makeCommandTent, makeCampfire, tickProps } from './props'
+import { tickEnemyFx } from '../game/enemy'
+import { interiors, watery, windowPanes } from '../engine/atmos'
 import * as THREE from 'three'
-import { WINDOW_PANES, Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
+import { INTERIORS, WINDOW_PANES, Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
 import { buildTerrain, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y, ISLE, isleStones } from './terrain'
 import { buildTradeCity, signBoard, type Deck, type Bob } from './city'
 import { buildRealms, type RealmOut, type RealmId } from './realms'
@@ -60,6 +62,7 @@ export class World {
     this.east = buildEast(this)
     for (const gt of this.realms.gates) gt.inside.visible = false
     if (WINDOW_PANES.length) { this.group.add(windowPanes(WINDOW_PANES)); WINDOW_PANES.length = 0 }
+    if (INTERIORS.length) { this.group.add(interiors(INTERIORS)); INTERIORS.length = 0 }
   }
 
   // ───── 교역 도시 (city.ts) ─────
@@ -519,13 +522,31 @@ export class World {
     // 서쪽 왕국 국경 관문: 길을 가로지르는 돌벽과 탑 둘, 파란 왕국 깃발
     {
       const { x: gx, y: gz } = PLACES.bgate
-      for (let dz = -34; dz <= 34; dz += 2) {
+      // 성벽은 북쪽 바위산 끝에서 남쪽 해안 절벽까지 이어지고, 끝마다 탑과 바위로 막아요 (옆으로 돌아 들어갈 수 없게)
+      const Z0 = -62, Z1 = 52
+      for (let dz = Z0; dz <= Z1; dz += 2) {
         if (Math.abs(dz) < 7) continue
         const x = gx + dz * 0.12, z = gz + dz
-        const m = new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z) - 0.2, z), new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2 - 0.12), new THREE.Vector3(1.04, 1.3, 1.6))
+        // 땅이 기울어도 벽 밑이 뜨지 않게 기초를 깊게 박아요
+        const y = Math.min(heightAt(x - 1.5, z), heightAt(x + 1.5, z), heightAt(x, z))
+        const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.6, z), new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2 - 0.12), new THREE.Vector3(1.04, 1.45, 1.6))
         b.add('village.glb', 'Wall_UnevenBrick_Straight', m)
         b.add('village.glb', 'Wall_BottomCover', new THREE.Matrix4().multiplyMatrices(m, new THREE.Matrix4().makeTranslation(0, 3.12, -0.1)))
-        this.colliders.push({ x, z, r: 1.2 })
+        if (dz % 24 === 0 && Math.abs(dz) > 12) { buildTower(b, at(x, z), 2); this.boxes.push({ x, z, hw: 2.3, hd: 2.3, rot: 0 }) }
+      }
+      this.lineWalls.push({ x0: gx, z0: gz, slope: 0.12, zMin: gz + Z0 - 1, zMax: gz + Z1 + 1, gap: 6.5, half: 1.3 })
+      for (const dz of [Z0 - 2, Z1 + 2]) {
+        const x = gx + dz * 0.12, z = gz + dz
+        buildTower(b, at(x, z), 3); this.boxes.push({ x, z, hw: 2.3, hd: 2.3, rot: 0 })
+        // 끝을 큰 바위와 소나무로 덮어요
+        const rockM = new THREE.MeshStandardMaterial({ color: 0x7a746c, roughness: 0.95, flatShading: true })
+        for (let k = 0; k < 9; k++) {
+          const a = k * 0.7, r = 4 + (k % 3) * 2.5
+          const rx = x + Math.cos(a) * r, rz = z + Math.sign(dz) * (3 + Math.abs(Math.sin(a)) * 6)
+          const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(2 + (k % 4) * 0.9, 1), rockM)
+          rk.position.set(rx, heightAt(rx, rz) + 0.6, rz); rk.scale.set(1.2, 0.8 + (k % 3) * 0.35, 1); rk.rotation.set(k, k * 2, 0); rk.castShadow = rk.receiveShadow = true
+          g.add(rk); this.colliders.push({ x: rx, z: rz, r: 2.2 + (k % 4) * 0.8 })
+        }
       }
       for (const s of [-1, 1]) {
         const x = gx + s * 7 * 0.12, z = gz + s * 7.5
@@ -549,15 +570,17 @@ export class World {
     const { x: wx, y: wz } = PLACES.watch
     buildTower(b, at(wx - 9, wz - 8), 3)
     this.boxes.push({ x: wx - 9, z: wz - 8, hw: 2.3, hd: 2.3, rot: 0 })
-    const tentMat = new THREE.MeshStandardMaterial({ color: 0xd8cdb4, roughness: 0.95, side: THREE.DoubleSide })
-    const tentBlue = new THREE.MeshStandardMaterial({ color: 0x3a62a8, roughness: 0.95, side: THREE.DoubleSide })
-    for (const [tx, tz, ry, blue] of [[wx + 8, wz - 9, 0.3, 1], [wx + 13, wz + 1, -0.4, 0], [wx - 2, wz + 10, 0.8, 0], [wx + 9, wz + 10, 0.1, 1]] as const) {
-      const tent = new THREE.Mesh(new THREE.ConeGeometry(2.8, 3.4, 4, 1, true), blue ? tentBlue : tentMat)
-      tent.position.set(tx, heightAt(tx, tz) + 1.7, tz)
-      tent.rotation.y = ry + Math.PI / 4
-      tent.castShadow = true
+    // 기사단 천막: 단장 천막(둥근 지휘 천막) 하나와 맞배 천막 셋
+    {
+      const ct = makeCommandTent({ color: 0xece4d0, trim: 0x2a5cb0, flag: 0x2a5cb0, r: 3.4 })
+      ct.position.set(wx + 9, heightAt(wx + 9, wz - 9), wz - 9); ct.rotation.y = Math.PI + 0.3; g.add(ct)
+      this.colliders.push({ x: wx + 9, z: wz - 9, r: 3.5 })
+    }
+    for (const [tx, tz, ry, blue] of [[wx + 13, wz + 1, -Math.PI / 2 - 0.4, 0], [wx - 2, wz + 10, Math.PI + 0.3, 0], [wx + 9, wz + 10, Math.PI, 1]] as const) {
+      const tent = makeTent({ color: blue ? 0x3a62a8 : 0xd8cdb4, trim: blue ? 0xd8c070 : 0x2a5cb0 })
+      tent.position.set(tx, heightAt(tx, tz), tz); tent.rotation.y = ry
       g.add(tent)
-      this.colliders.push({ x: tx, z: tz, r: 2.3 })
+      this.colliders.push({ x: tx, z: tz, r: 2.4 })
     }
     for (let k = 0; k < 28; k++) {
       const a = (k / 28) * Math.PI * 2
@@ -574,11 +597,13 @@ export class World {
       g.add(banner, pole)
       this.flags.push(banner)
     }
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 7), new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff6010, emissiveIntensity: 2 }))
-    fire.position.set(wx + 3, heightAt(wx + 3, wz - 2) + 0.45, wz - 2)
+    const fire = makeCampfire()
+    fire.position.set(wx + 3, heightAt(wx + 3, wz - 2), wz - 2)
     g.add(fire)
+    // 불 둘레 통나무 의자
+    for (const a of [0.3, 2.4, 4.4]) { const lg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 1.6, 8), new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 0.9 })); lg.rotation.z = Math.PI / 2; lg.rotation.y = a + Math.PI / 2; const lx = wx + 3 + Math.cos(a) * 2, lz = wz - 2 + Math.sin(a) * 2; lg.position.set(lx, heightAt(lx, lz) + 0.2, lz); lg.castShadow = true; g.add(lg) }
     const fl = new THREE.PointLight(0xff8a40, 4, 10)
-    fl.position.copy(fire.position).setY(fire.position.y + 1)
+    fl.position.copy(fire.position).setY(fire.position.y + 1.2)
     g.add(fl)
     this.fires.push(fl)
     this.colliders.push({ x: wx + 3, z: wz - 2, r: 0.8 })
@@ -646,14 +671,13 @@ export class World {
     // 밀수꾼 야영지: 검은 천막, 모닥불, 보랏빛이 새는 상자
     {
       const { x, y: z } = PLACES.camp
-      const tm = new THREE.MeshStandardMaterial({ color: 0x2e2a30, roughness: 0.95, side: THREE.DoubleSide })
-      for (const [dx, dz, ry] of [[-7, -5, 0.4], [6, -7, -0.3], [-9, 6, 1.1]]) {
-        const t = new THREE.Mesh(new THREE.ConeGeometry(2.6, 3, 4, 1, true), tm)
-        t.position.set(x + dx, heightAt(x + dx, z + dz) + 1.5, z + dz); t.rotation.y = ry + Math.PI / 4; t.castShadow = true
+      for (const [dx, dz, ry] of [[-7, -5, 0.4 + Math.PI], [6, -7, -0.3 + Math.PI], [-9, 6, 1.1]]) {
+        const t = makeTent({ color: 0x2e2a30, trim: 0x5a1a1a, w: 3.2, l: 4 })
+        t.position.set(x + dx, heightAt(x + dx, z + dz), z + dz); t.rotation.y = ry
         g.add(t); this.colliders.push({ x: x + dx, z: z + dz, r: 2.2 })
       }
-      const fire = new THREE.Mesh(new THREE.ConeGeometry(0.5, 0.9, 7), new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff6010, emissiveIntensity: 2 }))
-      fire.position.set(x, heightAt(x, z) + 0.45, z); g.add(fire)
+      const fire = makeCampfire()
+      fire.position.set(x, heightAt(x, z), z); g.add(fire)
       const fl = new THREE.PointLight(0xff8a40, 4, 10); fl.position.set(x, heightAt(x, z) + 1.4, z); g.add(fl); this.fires.push(fl)
       this.colliders.push({ x, z, r: 0.8 })
       const glow = new THREE.MeshStandardMaterial({ color: 0x5a3a2a, emissive: 0x7a2fd0, emissiveIntensity: 0.8, roughness: 0.8 })
@@ -982,6 +1006,8 @@ export class World {
   dungeonCenter = DUNGEON
 
   // 충돌과 경계 처리
+  // 길게 이어진 성벽 (x = x0 + (z - z0) × slope, 가운데 문은 비워요)
+  lineWalls: { x0: number; z0: number; slope: number; zMin: number; zMax: number; gap: number; half: number }[] = []
   resolve(pos: THREE.Vector3, radius = 0.5) {
     if (pos.x < -600) return
     if (this.inDungeon(pos.x)) {
@@ -994,6 +1020,11 @@ export class World {
     for (const gt of this.realms.gates) if (gt.active) for (const c of gt.cols) {
       const dx = pos.x - c.x, dz = pos.z - c.z, min = c.r + radius, d2 = dx * dx + dz * dz
       if (d2 < min * min && d2 > 1e-6) { const d = Math.sqrt(d2); pos.x = c.x + (dx / d) * min; pos.z = c.z + (dz / d) * min }
+    }
+    for (const w of this.lineWalls) {
+      if (pos.z < w.zMin || pos.z > w.zMax || Math.abs(pos.z - w.z0) < w.gap) continue
+      const wx = w.x0 + (pos.z - w.z0) * w.slope, d = pos.x - wx, min = w.half + radius
+      if (Math.abs(d) < min) pos.x = wx + (d >= 0 ? min : -min)
     }
     for (const c of this.colliders) {
       const dx = pos.x - c.x, dz = pos.z - c.z
@@ -1075,6 +1106,8 @@ export class World {
     for (const b of this.bob) { b.obj.position.y = b.y + Math.sin(t * 1.1 + b.ph) * b.amp; b.obj.rotation.z = Math.sin(t * 0.9 + b.ph * 1.7) * b.roll; b.obj.rotation.x = Math.sin(t * 0.7 + b.ph) * b.roll * 0.6 }
     if (this.beam) this.beam.rotation.y += dt * 0.5
     for (const f of this.fires) f.intensity = 5 + Math.sin(t * 13) * 0.8 + Math.sin(t * 7.3) * 0.7
+    tickProps(t)
+    tickEnemyFx(t)
     for (const c of this.crates) { const m = c.material as THREE.MeshStandardMaterial; if (m.userData.on) m.emissiveIntensity = 0.7 + Math.sin(t * 4) * 0.45 }
     if (this.sea) { const mp = (this.sea.material as THREE.MeshStandardMaterial).map!; mp.offset.x = t * 0.004; mp.offset.y = Math.sin(t * 0.25) * 0.02 }
     for (const f of this.flags) {

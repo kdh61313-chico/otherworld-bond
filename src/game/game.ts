@@ -4,13 +4,16 @@ import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '
 import type { Renderer } from '../engine/renderer'
 import { Input } from '../engine/input'
 import { World, DUNGEON, CITY_SPAWN, DUNGEON_EXIT } from '../world/world'
-import { PLACES, CITY_R, WALL_R, KINGDOM_X, EMPIRE_X, RUNE_STONES, seaD } from '../world/terrain'
+import { PLACES, CITY_R, WALL_R, KINGDOM_X, EMPIRE_X, RUNE_STONES, seaD, PLACE_NAMES } from '../world/terrain'
 import { SPOTS, CRATE_SPOTS } from '../world/city'
 import { Avatar, type Anim } from '../char/avatar'
 import { Effects } from './fx'
 import { EnemyManager, type Enemy, type EnemyHost } from './enemy'
 import { Player, type PlayerHost } from './player'
 import { Net } from '../net/net'
+import { ADV1, ADV2, ADV1_LEVEL, ADV2_LEVEL, ADV_CORE_DESC, adv1Of, adv1Options, adv2Options, type Adv1, type Adv2 } from '../classes'
+import { Fog } from './fog'
+import { patchHtml, GIFT_CODES, isAdminCode } from '../patch'
 import { ITEMS, addItem, weaponsFor } from '../items'
 import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
@@ -51,6 +54,9 @@ export class Game implements EnemyHost, PlayerHost {
   lampLights: LampLights | null = null
   side!: SideQuests
   realm?: RealmSys
+  fog!: Fog
+  private talkLock = 0
+  readonly boardAt = BOARD_AT
   private borderT = 0
   shopStock?: string[]
   xpTable = XP_TABLE
@@ -119,6 +125,7 @@ export class Game implements EnemyHost, PlayerHost {
       setDialogOpen: (on) => { this.dialogOpen = on },
     })
     this.buildBoard()
+    this.fog = new Fog(this.save.fog)
     this.realm = new RealmSys({
       save: this.save, world: this.world, scene: this.scene,
       hour: () => this.hour(), isNight: () => this.isNight(), emote: () => this.player.emote, playerPos: () => this.player.pos,
@@ -169,7 +176,7 @@ export class Game implements EnemyHost, PlayerHost {
       this.npcs.push({ id, name, avatar, pos, label, yaw })
     }
     mk('orban', '오르반', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#9a9590', skin: '#f2d2bc', outfit: '#b8a890', height: 1.02 }, 4, 6, 0.9, undefined, 'fold')
-    mk('leona', '레오나', { model: 1, body: 'f', style: 'peasant', hairStyle: 1, hair: '#d9b46a', skin: '#ffe9dc', outfit: '#c8d8ff', height: 1 }, -201, -26, Math.PI / 2, { name: '기사검', kind: 'shield', range: 2, speed: 1, power: 1 }, 'look')
+    mk('leona', '레오나', { model: 1, body: 'f', style: 'peasant', hairStyle: 1, hair: '#d9b46a', skin: '#ffe9dc', outfit: '#d8dde8', height: 1.04, acc: { pauldron: true, bracer: true, belt: true, deco: 5 }, colors: { top: '#d8dde8', legs: '#3a4258', acc: '#2a5cb0' } }, -201, -26, Math.PI / 2, { name: '기사검', kind: 'shield', range: 2, speed: 1, power: 1 }, 'look')
     mk('felix', '펠릭스', { model: 0, body: 'm', style: 'peasant', hairStyle: 3, hair: '#3a2a20', skin: '#f2d2bc', outfit: '#6a4c8a', height: 1.0, acc: { hat: 3, deco: 2 } } as Look, -157, -204, 2.6, undefined, 'look')
     mk('sylvia', '실비아', { model: 1, body: 'f', style: 'ranger', hairStyle: 2, hair: '#1c1820', skin: '#f6dccb', outfit: '#2a2a34', height: 0.98, acc: { hood: true } } as Look, -138, -214, -1.2, { name: '단검', kind: 'dual', range: 2, speed: 1, power: 1 }, 'idle')
     mk('bram', '항구장 브람', { model: 0, body: 'm', style: 'peasant', hairStyle: 0, beard: true, hair: '#8a4a2a', skin: '#e8b898', outfit: '#2a4a6a', height: 1.08, acc: { hat: 7 } } as Look, SPOTS.bram.x, SPOTS.bram.z, Math.PI, undefined, 'fold')
@@ -181,6 +188,8 @@ export class Game implements EnemyHost, PlayerHost {
     mk('baek', '백리환', { model: 0, body: 'm', style: 'peasant', hairStyle: 5, hair: '#1a1818', skin: '#ecd4c0', outfit: '#5a2a4a', height: 1.05, acc: { hat: 4 } } as Look, C.x - 24, C.y - 20, 0, undefined, 'fold')
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     this.placeNpcs()
+    // 전직 교관: 모험가 길드 앞
+    mk('mentor', '교관 가렌', { model: 0, body: 'm', style: 'ranger', hairStyle: 0, beard: true, hair: '#6a5a4a', skin: '#e4bfa0', outfit: '#4a3a2a', height: 1.08, acc: { pauldron: true, belt: true } } as Look, 19, -11, Math.PI, { name: '대검', kind: 'heavy', range: 2, speed: 1, power: 1 }, 'fold')
     mk('merchant', '상인', { model: 2, body: 'm', style: 'peasant', hairStyle: 2, hair: '#5a3424', skin: '#f2d2bc', outfit: '#ffe7b0', height: 0.97 }, 9.5, -10, 2.4, undefined, 'counter')
   }
 
@@ -542,6 +551,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (document.pointerLockElement) document.exitPointerLock()
     dialogBox(lines, () => {
       this.dialogOpen = false
+      this.talkLock = 0.35 // 대화가 끝난 직후 F가 바로 다시 말을 걸지 않게
       done?.()
     })
   }
@@ -596,7 +606,7 @@ export class Game implements EnemyHost, PlayerHost {
       return this.talk(DIALOG.leona_idle)
     }
     if (npc.id === 'felix') {
-      if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(M)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
+      if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(J)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
       if (q?.id === 'c4_felix') return this.talk(DIALOG.c4_felix, () => this.advance())
       if (this.side.talk('felix')) return
       return this.talk(DIALOG.felix_idle)
@@ -645,6 +655,7 @@ export class Game implements EnemyHost, PlayerHost {
       if (this.side.talk('gordon')) return
       return this.talk(DIALOG.gordon_idle)
     }
+    if (npc.id === 'mentor') return this.talkMentor()
     if (npc.id === 'merchant') {
       const tn = this.save.talkN ??= {}
       tn.merchant = (tn.merchant ?? 0) + 1
@@ -735,7 +746,7 @@ export class Game implements EnemyHost, PlayerHost {
   zoneName() { return this.zoneInfo().name }
   onZone(name: string) {
     const z = this.save.zones!
-    if (!z.includes(name) && name !== '내 집') { z.push(name); if (z.length > 1) this.hud.log(`새 지역: ${name}`, 'sys') }
+    if (!z.includes(name) && name !== '내 집') z.push(name)
   }
 
   private setZoneLook() {
@@ -780,18 +791,31 @@ export class Game implements EnemyHost, PlayerHost {
       const c = CRATE_SPOTS[i]
       if (!this.save.flags?.['crate' + i] && Math.hypot(p.x - c.x, p.z - c.z) < 2.8) return { text: '빛나는 상자 살펴보기', run: () => this.openCrate(i) }
     }
-    for (const n of this.npcs) if (!(n as Npc & { hidden?: boolean }).hidden && n.pos.distanceTo(p) < 3.6) return { text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) }
+    // 가장 가까운 대상 하나를 골라요 (사람이 몰려 있어도 게시판·집 문을 쓸 수 있게)
+    type Cand = { d: number; text: string; run: () => void }
+    const cands: Cand[] = []
+    for (const n of this.npcs) {
+      if ((n as Npc & { hidden?: boolean }).hidden) continue
+      const d = n.pos.distanceTo(p)
+      if (d < 4) cands.push({ d: d - 0.5, text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) })
+    }
     const ri = this.realm?.interact(p)
-    if (ri) return ri
-    const w = this.folk.near(p)
-    if (w && SHOPS[w.role]) return { text: `${w.name}의 가게 (말 걸기 · 물건 보기)`, run: () => { if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)], () => { this.shopStock = SHOPS[w.role]; this.openPanel('shop', true) }) } }
-    if (w) return { text: `${w.name}에게 말 걸기`, run: () => { if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) } }
-    if (Math.hypot(p.x - BOARD_AT.x, p.z - BOARD_AT.z) < 2.8) return { text: '의뢰 게시판 보기', run: () => this.side.openBoard() }
-    if (Math.hypot(p.x - HOME_DOOR.x, p.z - HOME_DOOR.z) < 3) return { text: '내 집에 들어가기', run: () => this.fade(() => this.sys.enterHome()) }
+    if (ri) cands.push({ d: 1, ...ri })
+    const w = this.folk.near(p, 3.2)
+    if (w) {
+      const d = w.pos.distanceTo(p)
+      if (SHOPS[w.role ?? '']) cands.push({ d, text: `${w.name}의 가게 (말 걸기 · 물건 보기)`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)], () => { this.shopStock = SHOPS[w.role!]; this.openPanel('shop', true) }) } })
+      else cands.push({ d, text: `${w.name}에게 말 걸기`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) } })
+    }
+    const bd = Math.hypot(p.x - BOARD_AT.x, p.z - BOARD_AT.z)
+    if (bd < 3.6) cands.push({ d: bd - 1, text: '의뢰 게시판 보기', run: () => this.side.openBoard() })
+    const hd = Math.hypot(p.x - HOME_DOOR.x, p.z - HOME_DOOR.z)
+    if (hd < 3) cands.push({ d: hd - 0.5, text: '내 집에 들어가기', run: () => this.fade(() => this.sys.enterHome()) })
     const deer = this.sys.nearDeer()
-    if (deer) return { text: '사슴 길들이기 (들풀 3개)', run: () => this.sys.tameDeer(deer) }
+    if (deer) cands.push({ d: 2, text: '사슴 길들이기 (들풀 3개)', run: () => this.sys.tameDeer(deer) })
     const node = this.sys.nearNode()
-    if (node) return { text: node.kind === 'herb' ? '약초 캐기' : node.kind === 'ore' ? '광석 캐기' : '낚시하기', run: () => this.sys.gather(node) }
+    if (node) cands.push({ d: 2.2, text: node.kind === 'herb' ? '약초 캐기' : node.kind === 'ore' ? '광석 캐기' : '낚시하기', run: () => this.sys.gather(node) })
+    if (cands.length) { cands.sort((a, b) => a.d - b.d); return cands[0] }
     if (!this.world.inDungeon(p.x)) {
       if (Math.hypot(p.x - PLACES.den.x, p.z - PLACES.den.y) < 8) {
         if (this.save.quest >= QI('den')) return { text: '굴로 들어가기', run: () => this.fade(() => this.enterDungeon(true)) }
@@ -1015,6 +1039,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'mount', label: '탈것·집', icon: '馬' },
       { id: 'photo', label: '사진', icon: '影' },
       { id: 'set', label: '설정', icon: '設' },
+      { id: 'patch', label: '패치 노트', icon: '新' },
       { id: 'about', label: '정보', icon: '問' },
       { id: 'title', label: '타이틀로', icon: '門' },
     ], (id) => {
@@ -1077,19 +1102,136 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'ach', label: '업적·칭호', html: () => achHtml(ctx) },
       { id: 'codex', label: '도감', html: () => codexHtml(ctx) },
       { id: 'mount', label: '탈것·집', html: () => mountHtml(ctx) },
+      { id: 'patch', label: '패치 노트', html: () => patchHtml() },
+      { id: 'adv', label: '전직', html: () => this.advHtml() },
+      ...(this.save.flags?.admin ? [{ id: 'admin', label: '관리자', html: () => this.adminHtml() }] : []),
     ]
     menuScreen({
+      only: shop ? ['shop', 'bag'] : [start],
+      redeem: (code) => this.redeem(code),
       settings: this.save.settings,
       statsHtml: () => statsHtml(ctx),
       extra,
       start: shop ? 'shop' : start,
-      act: (a, v) => { const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
+      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a === 'advpick') return this.advPick(v); const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
       applySettings: (reload) => this.applySettings(reload),
       save: () => this.persist(),
       toTitle: () => { this.menuOpen = false; this.exit() },
       wipe: () => { deleteSave(); location.reload() },
       close: () => { this.menuOpen = false }
     })
+  }
+
+  // ───── 전직 ─────
+  private talkMentor() {
+    const s = this.save, lv = s.level, job = this.player.job
+    if (!s.adv1) {
+      if (lv < ADV1_LEVEL) return this.talk([`교관 가렌: 나는 모험가 길드에서 전직을 맡고 있는 가렌일세.`, `가렌: ${job.name}의 길은 둘로 갈라지지. 서쪽의 방식과 동쪽의 방식. 레벨 ${ADV1_LEVEL}이 되면 다시 찾아오게. (지금 Lv.${lv})`])
+      return this.talk([`가렌: 눈빛이 달라졌군. 이제 ${job.name}의 다음 길을 고를 때가 됐네.`, '가렌: 한 번 고르면 되돌릴 수 없으니 천천히 살펴보게.'], () => this.openPanel('adv'))
+    }
+    if (!s.adv2) {
+      const a1 = adv1Of(s.adv1)!
+      if (lv < ADV2_LEVEL) return this.talk([`가렌: ${a1.name}의 길은 어떤가? 한 계열만으로는 닿지 못하는 경지가 있지.`, `가렌: 레벨 ${ADV2_LEVEL}이 되면 반대 계열의 힘을 섞는 혼합 전직을 알려 주겠네. (지금 Lv.${lv})`])
+      return this.talk([`가렌: 서쪽과 동쪽, 두 힘을 함께 다룰 그릇이 되었군.`, '가렌: 두 갈래 중 하나를 고르게. 이번에도 되돌릴 수 없네.'], () => this.openPanel('adv'))
+    }
+    return this.talk(['가렌: 이제 내가 가르칠 것은 없네. 남은 건 자네가 직접 길을 내는 것뿐이지.'])
+  }
+  private advHtml() {
+    const s = this.save
+    const card = (a: Adv1 | Adv2, cores: string[], extra: string) => `<div class="advcard" style="--ac:#${a.color.toString(16).padStart(6, '0')}">
+      <h3>${esc(a.name)}</h3><div class="ln">${extra}</div><p>${esc(a.desc)}</p>
+      ${cores.map((c) => `<div class="core">${c}</div>`).join('')}
+      <p class="note">궁극기 이름: 「${esc(a.ult)}」 · 스킬 포인트 +3</p>
+      <button class="btn primary" data-act="advpick" data-v="${a.id}">${esc(a.name)}(으)로 전직</button></div>`
+    if (!s.adv1) {
+      if (s.level < ADV1_LEVEL) return `<p class="note">레벨 ${ADV1_LEVEL}부터 1차 전직을 할 수 있어요.</p>`
+      return `<h3>1차 전직 — 길을 고르세요</h3><div class="advpick">${adv1Options(this.player.job.id).map((a) => card(a, [`가지: ${a.branches.map((b) => esc(b.name)).join(' · ')}`, ...a.branches.map((b) => `<b>${esc(b.nodes[4].name)}</b> — ${esc(b.nodes[4].desc)}`)], `${a.line} 계열`)).join('')}</div>`
+    }
+    if (!s.adv2) {
+      if (s.level < ADV2_LEVEL) return `<p class="note">레벨 ${ADV2_LEVEL}부터 2차 혼합 전직을 할 수 있어요.</p>`
+      return `<h3>2차 혼합 전직 — 두 갈래 중 하나</h3><div class="advpick">${adv2Options(s.adv1).map((a) => card(a, [`<b>${esc(a.name)}</b> — ${esc(ADV_CORE_DESC[a.core])}`], '반대 계열의 힘을 섞어요')).join('')}</div>`
+    }
+    return '<p>모든 전직을 마쳤어요.</p>'
+  }
+  private advPick(id: string) {
+    const s = this.save
+    const a1 = ADV1.find((a) => a.id === id && a.job === this.player.job.id && !s.adv1 && s.level >= ADV1_LEVEL)
+    const a2 = ADV2.find((a) => a.id === id && a.from === s.adv1 && !s.adv2 && s.level >= ADV2_LEVEL)
+    const a = a1 ?? a2
+    if (!a) return false
+    if (a1) s.adv1 = a1.id; else s.adv2 = a2!.id
+    s.skillPts = (s.skillPts ?? 0) + 3
+    this.player.recalc(true)
+    this.persist()
+    this.closeMenus()
+    this.fx.pillar(this.player.pos, a.color, 10, 1.4, 0.6)
+    this.fx.ring(this.player.pos, a.color, 6, 0.8)
+    this.shake(0.3)
+    this.hud.banner(a1 ? '1차 전직' : '2차 혼합 전직', a.name)
+    this.hud.buildSkills()
+    this.toast(`${a.name}(으)로 전직했어요! 스킬 트리에 새 가지가 열렸어요 (스킬 포인트 +3)`)
+    return true
+  }
+
+  // ───── 선물 코드 · 관리자 ─────
+  private async redeem(raw: string) {
+    const code = raw.trim().toUpperCase()
+    if (!code) return '코드를 입력해 주세요'
+    const fl = (this.save.flags ??= {})
+    if (await isAdminCode(raw.trim())) {
+      fl.admin = true; this.persist()
+      setTimeout(() => { this.closeMenus(); this.openPanel('admin') }, 50)
+      return '관리자 탭이 열렸어요'
+    }
+    const g = GIFT_CODES[code]
+    if (!g) return '없는 코드예요'
+    if (fl['code_' + code]) return '이미 받은 코드예요'
+    fl['code_' + code] = true
+    if (g.gold) this.giveGold(g.gold)
+    for (const [id, n] of g.items) this.give(id, n, '선물:')
+    this.persist()
+    return g.text
+  }
+
+  private adminHtml() {
+    const s = this.save
+    const places = Object.entries(PLACES).filter(([k]) => k !== 'city')
+    return `<div class="admin">
+      <p class="note">관리자 전용 탭이에요. 시험할 때만 써 주세요.</p>
+      <h3>캐릭터</h3><div class="abtns">
+        <button class="btn" data-act="adm_lv" data-v="1">레벨 +1</button><button class="btn" data-act="adm_lv" data-v="10">레벨 +10</button>
+        <button class="btn" data-act="adm_gold" data-v="10000">금화 +10000</button><button class="btn" data-act="adm_heal">완전 회복</button>
+        <button class="btn" data-act="adm_god">무적 ${this.player.god ? '끄기' : '켜기'}</button><button class="btn" data-act="adm_items">회복약·재료 받기</button>
+        <button class="btn" data-act="adm_weapon">전설 무기 받기</button></div>
+      <h3>퀘스트 <small class="note">지금: ${esc(this.quest?.title ?? '끝')} (${s.quest})</small></h3><div class="abtns">
+        <button class="btn" data-act="adm_q" data-v="-1">이전 퀘스트</button><button class="btn" data-act="adm_q" data-v="1">다음 퀘스트</button>
+        ${[1, 2, 3, 4, 5].map((c) => `<button class="btn" data-act="adm_ch" data-v="${c}">${c}장 처음</button>`).join('')}</div>
+      <h3>세계</h3><div class="abtns">
+        <button class="btn" data-act="adm_fog">지도 안개 걷기</button><button class="btn" data-act="adm_time" data-v="12">낮으로</button><button class="btn" data-act="adm_time" data-v="22">밤으로</button>
+        <button class="btn" data-act="adm_realms">숨겨진 왕국 모두 열기</button><button class="btn" data-act="adm_kill">주변 몬스터 없애기</button></div>
+      <h3>순간이동</h3><div class="abtns">${places.map(([k]) => `<button class="btn" data-act="adm_tp" data-v="${k}">${PLACE_NAMES[k] ?? k}</button>`).join('')}<button class="btn" data-act="adm_tp" data-v="city">교역 도시</button></div>
+    </div>`
+  }
+
+  private adminAct(a: string, v: string) {
+    const s = this.save, p = this.player
+    if (a === 'adm_lv') { for (let i = 0; i < Number(v); i++) p.gainXp(1e9) }
+    if (a === 'adm_gold') this.giveGold(Number(v))
+    if (a === 'adm_heal') p.healFull()
+    if (a === 'adm_god') { p.god = !p.god; this.toast(p.god ? '무적을 켰어요' : '무적을 껐어요') }
+    if (a === 'adm_items') { this.give('potion', 20); this.give('herb', 20); this.give('moonleaf', 10); this.give('iron_plate', 10) }
+    if (a === 'adm_weapon') this.giveWeapon('전설', undefined, '관리자:')
+    if (a === 'adm_q') { s.quest = Math.max(0, Math.min(QUESTS.length, s.quest + Number(v))); s.questCount = 0; this.placeNpcs() }
+    if (a === 'adm_ch') { const i = QUESTS.findIndex((q) => q.chapter === Number(v)); if (i >= 0) { s.quest = i; s.questCount = 0; this.placeNpcs() } }
+    if (a === 'adm_fog') { this.fog.reveal(0, 0, 4000); this.toast('지도 안개를 모두 걷었어요') }
+    if (a === 'adm_time') this.timeShift += Number(v) - this.hour()
+    if (a === 'adm_realms') this.realm?.openAll()
+    if (a === 'adm_kill') { for (const e of this.enemies.enemies) if (!e.dead && e.pos.distanceTo(p.pos) < 40) e.takeDamage(1e9, p.pos) }
+    if (a === 'adm_tp') {
+      const pl = (PLACES as Record<string, THREE.Vector2>)[v]
+      if (pl) { this.closeMenus(); this.fade(() => { p.pos.set(pl.x + 4, this.world.groundAt(pl.x + 4, pl.y + 4), pl.y + 4) }) }
+    }
+    this.persist()
   }
 
   private applySettings(reload: boolean) {
@@ -1114,6 +1256,7 @@ export class Game implements EnemyHost, PlayerHost {
     const p = this.player
     const pos = p.dead ? CITY_SPAWN : p.pos
     this.save.pos = [pos.x, pos.y, pos.z]
+    this.save.fog = this.fog?.serialize()
     writeSave(this.save)
   }
 
@@ -1173,13 +1316,15 @@ export class Game implements EnemyHost, PlayerHost {
     // 상호작용
     const target = this.canControl() && !this.player.dead ? this.interactTarget() : null
     this.hud.setPrompt(target?.text ?? null)
-    if (this.input.consume('interact') && target) target.run()
+    if (this.talkLock > 0) { this.talkLock -= rawDt; this.input.consume('interact') }
+    else if (this.input.consume('interact') && target) target.run()
     this.checkReach()
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())
     this.updateAura(rawDt)
     if ((this.slowT += rawDt) > 0.5) {
       this.slowT = 0
+      if (!this.world.inDungeon(this.player.pos.x)) this.fog.reveal(this.player.pos.x, this.player.pos.z)
       this.applyDaylight()
       const h = this.hour()
       this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`)

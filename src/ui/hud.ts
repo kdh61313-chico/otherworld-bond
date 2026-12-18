@@ -1,3 +1,4 @@
+import { className, ultName } from '../classes'
 import { QUESTS, CHAPTERS } from '../data'
 import { BOUNDS } from '../world/terrain'
 import { paintMap, MAP_W, MAP_H } from './mapart'
@@ -101,7 +102,7 @@ export class Hud {
     this.chatInput.focus()
   }
 
-  private buildSkills() {
+  buildSkills() {
     const g = this.game
     const job = g.player.job
     const slots = [
@@ -109,7 +110,7 @@ export class Hud {
       { k: '1', name: job.skills[0].name, id: 's0' },
       { k: '2', name: job.skills[1].name, id: 's1' },
       { k: '3', name: job.skills[2].name, id: 's2' },
-      { k: '4', name: job.ultimate.name, id: 'ult' },
+      { k: '4', name: ultName(job.ultimate.name, g.save.adv1, g.save.adv2), id: 'ult' },
       { k: 'H', name: '회복약', id: 'pot' },
       { k: 'Tab', name: '무기', id: 'wpn' }
     ]
@@ -232,7 +233,7 @@ export class Hud {
     const g = this.game
     const p = g.player
     this.el.pname.textContent = g.save.name
-    this.el.plv.textContent = `Lv.${g.save.level} ${p.job.name} · ${p.race.name}`
+    this.el.plv.textContent = `Lv.${g.save.level} ${className(p.job.name, g.save.adv1, g.save.adv2)} · ${p.race.name}`
     this.el.hp.style.transform = `scaleX(${p.hp / p.maxHp})`
     this.el.hpt.textContent = `${Math.ceil(p.hp)} / ${p.maxHp}`
     this.el.mp.style.transform = `scaleX(${p.mp / p.maxMp})`
@@ -365,7 +366,7 @@ export class Hud {
     x.restore()
   }
 
-  // ───── 큰 지도 (M) ─────
+  // ───── 큰 지도 (J) ─────
   openMap(onClose: () => void) {
     const g = this.game
     const bg = this.mapBg
@@ -373,11 +374,11 @@ export class Hud {
     wrap.className = 'bigmap'
     wrap.innerHTML = `<div class="bm-frame"><canvas></canvas><div class="bm-title">서쪽 왕국 · 교역 도시 일대</div>
       <div class="bm-legend"><span><i style="background:#3fd46a"></i>나</span><span><i style="background:#ffd23a"></i>목표</span><span><i style="background:#e8c77a"></i>사람</span><span><i style="background:#7fd7ff"></i>파티</span></div>
-      <div class="bm-help">휠·두 손가락으로 확대 · 끌어서 움직이기 · M / Esc로 닫기</div><button class="btn bm-x">닫기</button></div>`
+      <div class="bm-help">휠·두 손가락으로 확대 · 끌어서 움직이기 · J / Esc로 닫기</div><button class="btn bm-x">닫기</button></div>`
     const cv = wrap.querySelector('canvas')!
     const x = cv.getContext('2d')!
     const p = g.player
-    let zoom = 1, cx = g.world.inDungeon(p.pos.x) ? 0 : p.pos.x, cz = g.world.inDungeon(p.pos.x) ? 0 : p.pos.z
+    let zoom = 2.2, cx = g.world.inDungeon(p.pos.x) ? 0 : p.pos.x, cz = g.world.inDungeon(p.pos.x) ? 0 : p.pos.z
     const fit = () => {
       const r = cv.getBoundingClientRect()
       cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio
@@ -389,12 +390,14 @@ export class Hud {
       const base = Math.min(W / MAP_W, H / MAP_H) * 0.98
       const sc = base * zoom
       cx = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, cx)); cz = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, cz))
-      if (zoom <= 1.01) { cx = (BOUNDS.minX + BOUNDS.maxX) / 2; cz = (BOUNDS.minZ + BOUNDS.maxZ) / 2 }
       const X = (wx: number) => W / 2 + (wx - cx) * sc, Z = (wz: number) => H / 2 + (wz - cz) * sc
       x.fillStyle = '#2a2018'; x.fillRect(0, 0, W, H)
       x.drawImage(bg, X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
+      // 안 가 본 곳은 검은 안개
+      x.imageSmoothingEnabled = true
+      x.drawImage(g.fog.canvas(), X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
       const dot = (wx: number, wz: number, c: string, r: number) => { x.fillStyle = c; x.strokeStyle = '#1a1008'; x.lineWidth = 2 * devicePixelRatio; x.beginPath(); x.arc(X(wx), Z(wz), r * devicePixelRatio, 0, 7); x.fill(); x.stroke() }
-      for (const n of g.npcs) dot(n.pos.x, n.pos.z, '#e8c77a', 5)
+      for (const n of g.npcs) if (g.fog.seen(n.pos.x, n.pos.z)) dot(n.pos.x, n.pos.z, '#e8c77a', 5)
       if (g.net) for (const r of g.net.remotes.values()) if (r.avatar && g.net.party.has(r.peerId)) dot(r.avatar.root.position.x, r.avatar.root.position.z, '#7fd7ff', 5)
       const m = g.questMarker() ?? (g.world.inDungeon(p.pos.x) ? null : null)
       if (m) {
@@ -414,14 +417,15 @@ export class Hud {
     let drag: { x: number; y: number } | null = null
     const pts = new Map<number, { x: number; y: number }>()
     let pinch = 0
-    cv.addEventListener('pointerdown', (e) => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = { x: e.clientX, y: e.clientY } })
+    cv.style.cursor = 'grab'
+    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); drag = { x: e.clientX, y: e.clientY } })
     cv.addEventListener('pointermove', (e) => {
       if (!pts.has(e.pointerId)) return
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (pts.size === 2) {
         const [a, b] = [...pts.values()]
         const d = Math.hypot(a.x - b.x, a.y - b.y)
-        if (pinch) zoom = Math.max(1, Math.min(6, zoom * d / pinch))
+        if (pinch) zoom = Math.max(0.9, Math.min(8, zoom * d / pinch))
         pinch = d
         return
       }
@@ -432,9 +436,9 @@ export class Hud {
     })
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; drag = null }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); if (zoom <= 1.01 && e.deltaY < 0) { cx = p.pos.x; cz = p.pos.z } zoom = Math.max(1, Math.min(6, zoom * (e.deltaY < 0 ? 1.15 : 0.87))) }, { passive: false })
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.9, Math.min(8, zoom * (e.deltaY < 0 ? 1.15 : 0.87))) }, { passive: false })
     const close = () => { cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); removeEventListener('resize', fit); wrap.remove(); onClose() }
-    const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyM' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
+    const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
     wrap.querySelector('.bm-x')!.addEventListener('click', close)
     addEventListener('keydown', onKey, true)
     addEventListener('resize', fit)

@@ -79,7 +79,7 @@ function setPreview(job: JobId, look: Look, vrm: ArrayBuffer | null, wp: WeaponP
   preview.play(wp.touched ? 'combat' : 'idle', true)
   if (vrm) {
     const p = preview
-    p.loadVrm(vrm).catch(() => alert('VRM 파일을 읽지 못했어요. 다른 파일을 골라 주세요.'))
+    p.loadVrm(vrm).catch((e: Error) => alert(e?.message?.startsWith('VRM') || e?.message?.includes('최대') ? e.message : 'VRM 파일을 읽지 못했어요. 다른 파일을 골라 주세요.'))
   }
 }
 

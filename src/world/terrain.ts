@@ -143,7 +143,7 @@ function realmBowl(h: number, x: number, z: number, c: THREE.Vector2, r: number,
   return h
 }
 
-const FLAT_TOWNS: [keyof typeof PLACES, number][] = [['orsol', 24], ['windmere', 22], ['gull', 16], ['frost', 20], ['egate', 14], ['cheongha', 62], ['bandit', 22], ['border', 30], ['portal', 14], ['bgate', 12], ['watch', 16]]
+const FLAT_TOWNS: [keyof typeof PLACES, number][] = [['orsol', 24], ['windmere', 22], ['gull', 16], ['frost', 20], ['egate', 14], ['cheongha', 62], ['bandit', 22], ['border', 30], ['portal', 14], ['bgate', 12], ['watch', 16], ['altar', 10]]
 function inFlatTown(x: number, z: number) {
   for (const [k, r] of FLAT_TOWNS) { const p = PLACES[k]; if (Math.hypot(x - p.x, z - p.y) < r + 2) return true }
   return false
@@ -172,6 +172,7 @@ export function heightAt(x: number, z: number): number {
   h = flatten(h, x, z, PLACES.border.x, PLACES.border.y, 30, 1)
   h = flatten(h, x, z, PLACES.dragon.x, PLACES.dragon.y, 28, 3)
   h = flatten(h, x, z, PLACES.grave.x, PLACES.grave.y, 16, 1.2)
+  h = flatten(h, x, z, PLACES.altar.x, PLACES.altar.y, 10, 2.5) // 제단은 평평한 둔덕 위에
   // 북쪽 산맥: 서쪽은 높은 바위산, 동쪽(엘프의 숲)은 낮은 숲 언덕
   if (z < -270) {
     const k = smooth(Math.min(1, (-270 - z) / 60))
@@ -291,3 +292,26 @@ export function isleStones(): { x: number; z: number }[] {
   return out
 }
 PLACES.wreck.y = coastZ(PLACES.wreck.x) - 2.5
+
+// 몬스터가 들어오지 못하는 곳 (도시와 마을)
+export const SAFE_ZONES: { x: number; z: number; r: number }[] = [
+  { x: 0, z: 0, r: WALL_R + 4 },
+  { x: PLACES.orsol.x, z: PLACES.orsol.y, r: 26 },
+  { x: PLACES.windmere.x, z: PLACES.windmere.y, r: 24 },
+  { x: PLACES.gull.x, z: PLACES.gull.y, r: 18 },
+  { x: PLACES.frost.x, z: PLACES.frost.y, r: 22 },
+  { x: PLACES.border.x, z: PLACES.border.y, r: 30 },
+  { x: PLACES.cheongha.x, z: PLACES.cheongha.y, r: 60 },
+  { x: PLACES.egate.x, z: PLACES.egate.y, r: 14 },
+]
+export function safeZoneAt(x: number, z: number) {
+  for (const s of SAFE_ZONES) if (Math.hypot(x - s.x, z - s.z) < s.r) return s
+  return null
+}
+
+// 관리자 순간이동 목록에 쓰는 이름
+export const PLACE_NAMES: Record<string, string> = {
+  bgate: '서쪽 왕국 관문', watch: '기사단 초소', portal: '고대 유적', den: '철갑 짐승의 굴', border: '국경 마을 하젤', dragon: '용의 유적', grave: '옛 무덤',
+  orsol: '오르솔', windmere: '바람언덕', gull: '갈매기 포구', frost: '서리재', egate: '동쪽 제국 관문', cheongha: '청하성', cpav: '청운 정자', bandit: '흑풍채',
+  elf: '엘프 왕국', dwarf: '드워프 왕국', beast: '수인 왕국', mer: '인어 왕국',
+}

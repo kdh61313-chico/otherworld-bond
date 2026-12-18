@@ -1,6 +1,7 @@
 // 게임 메뉴 안의 판: 가방, 능력치, 스킬 트리, 퀘스트, 상점
 import { JOBS, RACES, RARITY_COLOR, QUESTS, XP_TABLE, type JobId } from '../data'
 import { ITEMS, addItem, removeItem } from '../items'
+import { advBranches, adv1Of, adv2Of, className, ultName, ADV1_LEVEL } from '../classes'
 import { STAT_INFO, JOB_TREES, COMMON_TREE, RACE_TREE, nodeById, type StatKey, type Branch, type TreeNode } from '../progress'
 import type { SaveData } from '../save'
 import type { Player } from '../game/player'
@@ -15,7 +16,7 @@ export interface PanelCtx {
 }
 
 const RANK: Record<string, number> = { 일반: 0, 고급: 1, 희귀: 2, 영웅: 3, 전설: 4 }
-const pct = (v?: number) => (v ? `+${v}%` : '—')
+const pct = (v?: number) => (v ? `+${v}%` : '기본')
 
 // ───── 가방 ─────
 let selItem = ''
@@ -74,7 +75,7 @@ export function statsHtml(c: PanelCtx) {
     <button class="pm" data-act="stat" data-v="${k}" ${pts ? '' : 'disabled'}>+</button></div>`
   return `<div class="statpage">
     <div class="who"><h3>${esc(s.name)}</h3>
-      <p>${p.job.name} <small class="note">(${p.job.line} · ${p.job.role})</small> · ${race.name} <small class="note">[${race.rarity}]</small></p>
+      <p>${esc(className(p.job.name, s.adv1, s.adv2))} <small class="note">(${p.job.name} · ${p.job.line} · ${p.job.role})</small> · ${race.name} <small class="note">[${race.rarity}]</small></p>
       <p class="note">${race.ability}</p>
       <p>레벨 <b>${s.level}</b> · 경험치 ${s.xp} / ${next}</p></div>
     <h4>능력치 분배 <span class="pts">${pts ? `남은 점수 ${pts}` : ''}</span></h4>
@@ -88,7 +89,7 @@ export function statsHtml(c: PanelCtx) {
       <tr><td>이동 속도</td><td>${p.spd.toFixed(1)}</td><td>스킬 대기시간</td><td>-${Math.min(40, p.mods.cdr)}%</td></tr>
     </table>
     <h4>스킬</h4>
-    <p>${p.job.skills.map((k) => `<b>${k.name}</b> <small class="note">— ${k.desc}</small>`).join('<br>')}<br><b>${p.job.ultimate.name}</b> <small class="note">(궁극기) — ${p.job.ultimate.desc}</small></p>
+    <p>${p.job.skills.map((k) => `<b>${k.name}</b> <small class="note">— ${k.desc}</small>`).join('<br>')}<br><b>${esc(ultName(p.job.ultimate.name, s.adv1, s.adv2))}</b> <small class="note">(궁극기) — ${p.job.ultimate.desc}</small></p>
   </div>`
 }
 
@@ -162,15 +163,26 @@ export function treeHtml(c: PanelCtx) {
     return `<text class="bl" x="${last.x}" y="${last.y + dy}">${b.name}</text>`
   }).join('') + outer.map((b, bi) => { const f = at.get(b.nodes[b.nodes.length - 1].id)!; return `<text class="bl sm" x="${f.x + (bi === 1 ? -6 : 6)}" y="${f.y + (bi === 2 ? 24 : -16)}" style="text-anchor:${bi === 1 ? 'end' : 'start'}">${b.name}</text>` }).join('')
   const n = selNode ? nodeById(job, s.race, selNode) : null
-  const br = n ? [...inner, ...outer].find((b) => b.nodes.includes(n)) : null
+  const adv = advBranches(s.adv1, s.adv2)
+  const br = n ? [...inner, ...outer, ...adv].find((b) => b.nodes.includes(n)) : null
   const detail = n
-    ? `<h3>${n.name}${n.mods.core ? ' <small class="core-tag">핵심</small>' : ''}</h3><p class="note">${br?.name} — ${br?.desc}</p><p>${n.desc}</p>
+    ? `<h3>${n.name}${n.mods.core || n.mods.advCore ? ' <small class="core-tag">핵심</small>' : ''}</h3><p class="note">${br?.name} — ${br?.desc}</p><p>${n.desc}</p>
       ${learned.has(n.id) ? '<p class="note">배웠어요.</p>' : canLearn(s, n) ? `<button class="btn primary" data-act="learn" data-v="${n.id}">배우기 (1점)</button>` : n.req && !learned.has(n.req) ? '<p class="note">앞의 노드를 먼저 배워야 해요.</p>' : '<p class="note">스킬 포인트가 모자라요.</p>'}`
     : `<p class="note">노드를 눌러 보세요. 가지 끝의 큰 노드는 플레이 방식을 바꾸는 <b>핵심 노드</b>예요.</p>`
   return `<div class="tree ${wuxia ? 'wx' : 'fa'}" style="--tc:${col}">
-    <svg viewBox="0 0 ${W} ${W}" class="tsvg">${bg}${links}${nodes}${labels}</svg>
+    <div class="tleft"><svg viewBox="0 0 ${W} ${W}" class="tsvg">${bg}${links}${nodes}${labels}</svg>
+    ${advTreeHtml(s, adv, learned, selNode)}</div>
     <div class="tdet"><div class="pts">스킬 포인트 <b>${s.skillPts ?? 0}</b> <small class="note">(레벨이 오를 때마다 1점)</small></div>${detail}
       <button class="btn" data-act="treereset">스킬 다시 찍기</button><small class="note"> 마을에서는 무료예요</small></div>
+  </div>`
+}
+
+// 전직하면 열리는 가지 (한 줄에 노드 5개, 마지막이 전직 핵심 능력)
+function advTreeHtml(s: SaveData, adv: Branch[], learned: Set<string>, sel: string | null) {
+  const a1 = adv1Of(s.adv1), a2 = adv2Of(s.adv2)
+  if (!a1) return `<div class="advtree"><h4>전직 가지</h4><p class="note">레벨 ${ADV1_LEVEL}이 되면 교역 도시 모험가 길드 앞의 교관 가렌에게 1차 전직을 할 수 있어요. 전직하면 가지 네 개가 여기에 열려요.</p></div>`
+  return `<div class="advtree" style="--ac:#${(a2 ?? a1).color.toString(16).padStart(6, '0')}"><h4>${esc(className('', s.adv1, s.adv2))} 가지 <small class="note">${a2 ? '1차 · 2차 혼합' : '1차 전직'}</small></h4>
+    ${adv.map((b) => `<div class="arow"><span class="an">${esc(b.name)}</span>${b.nodes.map((nd, i) => `<button class="anode ${learned.has(nd.id) ? 'on' : ''} ${canLearn(s, nd) ? 'open' : ''} ${i === b.nodes.length - 1 ? 'core' : ''} ${sel === nd.id ? 'sel' : ''}" data-act="node" data-v="${nd.id}" title="${esc(nd.name)}">${i === b.nodes.length - 1 ? '◆' : '◇'}</button>`).join('<i></i>')}</div>`).join('')}
   </div>`
 }
 
@@ -224,7 +236,7 @@ export function panelAct(c: PanelCtx, a: string, v: string, inTown: boolean, nea
       const n = nodeById(s.job as JobId, s.race, v)
       if (!n || !canLearn(s, n)) return false
       s.learned!.push(v); s.skillPts!--; p.recalc()
-      if (n.mods.core) c.toast(`핵심 노드 「${n.name}」을 깨우쳤어요!`)
+      if (n.mods.core || n.mods.advCore) c.toast(`핵심 노드 「${n.name}」을 깨우쳤어요!`)
       return true
     }
     case 'treereset':

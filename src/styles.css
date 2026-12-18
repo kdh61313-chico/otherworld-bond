@@ -560,3 +560,49 @@ body.cine::before, body.cine::after { content: ''; position: fixed; left: 0; rig
 body.cine::before { top: 0; } body.cine::after { bottom: 0; }
 body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine .name-tag { opacity: 0 !important; transition: opacity 0.4s; }
 @keyframes cineIn { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+/* ───── 메뉴 가독성 (0.7) ───── */
+.menu { background: rgba(4, 3, 6, 0.72); backdrop-filter: blur(3px); }
+.menu .win { background: linear-gradient(180deg, rgba(30, 25, 22, 0.97), rgba(16, 13, 12, 0.97)); border: 1px solid rgba(227, 194, 122, 0.7); box-shadow: 0 0 0 4px rgba(10, 8, 6, 0.9), 0 0 0 5px rgba(227, 194, 122, 0.35), 0 20px 60px rgba(0, 0, 0, 0.7); }
+.menu .mhead { display: flex; align-items: center; gap: 14px; padding: 14px 18px 10px; border-bottom: 1px solid rgba(227, 194, 122, 0.35); background: linear-gradient(180deg, rgba(227, 194, 122, 0.12), transparent); }
+.menu .mtitle { margin: 0; font-family: var(--display); font-size: 26px; letter-spacing: 0.18em; color: var(--accent-2); text-shadow: 0 2px 6px rgba(0, 0, 0, 0.8); flex: 1; }
+.menu .mhead .tabs { border: 0; padding: 0; }
+.menu .mclose { background: rgba(227, 194, 122, 0.1); border: 1px solid rgba(227, 194, 122, 0.5); color: var(--accent-2); width: 38px; height: 38px; border-radius: 50%; font-size: 18px; cursor: pointer; }
+.menu .mclose:hover { background: rgba(227, 194, 122, 0.25); }
+.menu .body { font-size: 16px; line-height: 1.75; color: #f6efdc; }
+.menu .body .note { font-size: 14px; color: #cfc3a5; }
+.menu h3 { font-size: 17px; color: #ffe3a0; border-left: 3px solid var(--accent); padding-left: 10px; }
+.menu td { font-size: 15px; padding: 8px 8px; }
+.menu td:first-child { color: #e0d2ae; }
+.menu .btn { font-size: 15px; }
+.codebox { display: flex; gap: 8px; margin: 6px 0; }
+.codebox input { flex: 1; background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(227, 194, 122, 0.5); color: var(--text); padding: 9px 12px; font-size: 16px; letter-spacing: 0.15em; font-family: var(--body); border-radius: 3px; }
+.admin .abtns { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 12px; }
+.admin .abtns .btn { padding: 7px 12px; font-size: 14px; }
+.patch { margin-bottom: 18px; }
+.patch ul { margin: 4px 0 6px 18px; padding: 0; }
+.patch li { margin: 2px 0; }
+.patch .gift { background: rgba(227, 194, 122, 0.12); border: 1px dashed rgba(227, 194, 122, 0.6); padding: 8px 12px; border-radius: 3px; }
+.patch .gift b { color: #ffe08a; letter-spacing: 0.2em; font-size: 17px; }
+/* 원형 메뉴 글씨도 크게 */
+.ring .ri .rlb { font-size: 14px; text-shadow: 0 1px 3px #000, 0 0 8px #000; }
+.ring .ri .rico { font-size: 22px; }
+
+/* ───── 전직 (0.7) ───── */
+.tleft { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.advtree { border: 1px solid color-mix(in srgb, var(--ac, #d8b46a) 45%, transparent); border-radius: 10px; padding: 10px 14px; background: rgba(0,0,0,.25); }
+.advtree h4 { margin: 0 0 8px; color: var(--ac, #ffe2a0); }
+.advtree .arow { display: flex; align-items: center; gap: 0; margin: 6px 0; }
+.advtree .an { width: 92px; flex: none; font-family: var(--serif); font-size: 15px; }
+.advtree .arow i { flex: 1; height: 2px; background: rgba(255,255,255,.15); min-width: 10px; }
+.advtree .anode { width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(20,18,24,.8); color: #888; font-size: 15px; cursor: pointer; flex: none; padding: 0; }
+.advtree .anode.core { width: 40px; height: 40px; font-size: 19px; }
+.advtree .anode.open { color: #fff; border-color: var(--ac, #ffe2a0); box-shadow: 0 0 8px color-mix(in srgb, var(--ac, #ffe2a0) 60%, transparent); }
+.advtree .anode.on { color: #1a1408; background: var(--ac, #ffe2a0); border-color: #fff; }
+.advtree .anode.sel { outline: 2px solid #fff; outline-offset: 2px; }
+.advpick { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.advcard { border: 1px solid color-mix(in srgb, var(--ac) 55%, transparent); border-radius: 12px; padding: 16px 18px; background: linear-gradient(160deg, color-mix(in srgb, var(--ac) 14%, #15131a), #121016); }
+.advcard h3 { margin: 0 0 2px; font-size: 26px; color: var(--ac); font-family: var(--serif); }
+.advcard .ln { font-size: 13px; opacity: .75; }
+.advcard ul { margin: 10px 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.6; }
+.advcard .core { border-left: 3px solid var(--ac); padding: 6px 10px; background: rgba(0,0,0,.25); font-size: 14px; margin-bottom: 12px; }

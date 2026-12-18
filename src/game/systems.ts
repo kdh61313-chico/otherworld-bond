@@ -37,6 +37,7 @@ export class Systems {
     g.scene.add(this.nodeGroup)
     this.spawnNodes()
     this.spawnDeer().catch(() => {})
+    this.stableHorses().catch(() => {})
     g.scene.add(this.homeGroup)
     this.buildHome()
     this.buildDoor()
@@ -175,6 +176,28 @@ export class Systems {
       d.pos.y = heightAt(d.pos.x, d.pos.z)
       d.root.position.copy(d.pos)
       d.root.rotation.y = d.dir
+    }
+  }
+
+  // 마구간 말 세 마리: 여물을 먹거나 꼬리를 흔들며 서 있어요
+  private stableMixers: THREE.AnimationMixer[] = []
+  private async stableHorses() {
+    const { obj, clips } = await this.loadMount('horse')
+    const spots: [number, number, number][] = [[-89.5, 13, 0.2], [-85, 12.6, -0.15], [-80.5, 13.2, 0.1]]
+    for (const [x, z, ry] of spots) {
+      const root = SkeletonUtils.clone(obj)
+      const box = new THREE.Box3().setFromObject(root)
+      root.scale.multiplyScalar(1.75 / (box.max.y - box.min.y))
+      root.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+      root.position.set(x, this.g.world.groundAt(x, z), z); root.rotation.y = ry
+      this.g.scene.add(root)
+      if (clips.length) {
+        const mx = new THREE.AnimationMixer(root)
+        const c = clips.find((c) => /eat|graze|idle/i.test(c.name)) ?? clips[0]
+        const a = mx.clipAction(c); a.play(); a.time = Math.random() * c.duration
+        this.stableMixers.push(mx)
+      }
+      this.g.world.colliders.push({ x, z, r: 1.1 })
     }
   }
 
@@ -441,11 +464,12 @@ export class Systems {
       if (s.ach!.includes(a.id) || !a.check(s)) continue
       s.ach!.push(a.id)
       this.g.hud.banner('업적 달성', `${a.name}${a.title ? ` · 칭호 「${a.title}」` : ''}`)
-      this.g.hud.log(`업적 「${a.name}」을 이뤘어요.${a.title ? ' 메뉴 → 업적·칭호에서 칭호를 달 수 있어요.' : ''}`, 'sys')
+      // 업적은 화면 위 배너로만 알려요 (채팅창에는 쓰지 않아요)
     }
   }
 
   update(dt: number) {
+    if (this.stableMixers.length && Math.hypot(this.g.player.pos.x + 85, this.g.player.pos.z - 13) < 70) for (const m of this.stableMixers) m.update(dt)
     this.updateDeer(dt)
     const g = this.g
     const t = g.time

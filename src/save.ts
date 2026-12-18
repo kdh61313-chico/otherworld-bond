@@ -43,7 +43,10 @@ export interface SaveData {
   statPts?: number
   skillPts?: number
   learned?: string[] // 찍은 스킬 트리 노드
+  adv1?: string // 1차 전직
+  adv2?: string // 2차 혼합 전직
   flags?: Record<string, boolean>
+  fog?: string // 지도 안개 (가 본 곳)
   kills?: Record<string, number> // 도감: 종류별 처치 수
   zones?: string[] // 가 본 지역
   ach?: string[] // 이룬 업적

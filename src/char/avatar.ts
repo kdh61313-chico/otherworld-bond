@@ -158,6 +158,7 @@ export class Avatar {
   handR: THREE.Object3D | null = null
   private handL: THREE.Object3D | null = null
   private tail: THREE.Object3D | null = null
+  private tailJoints: THREE.Group[] = []
   private flash = 0
   private flashMats: THREE.MeshStandardMaterial[] = []
   private dress: { accent: THREE.Color; hairColor: THREE.Color; hairStyle: number; f: boolean } | null = null
@@ -413,14 +414,33 @@ export class Avatar {
       }
     }
     if (this.race === 'dragon') {
-      const t = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.6, 10), stdMat(0x3a5e48, { roughness: 0.5 }))
-      t.position.y = -0.3
-      t.rotation.x = Math.PI
-      const g = new THREE.Group(); g.add(t)
+      // 용 꼬리: 마디 여덟 개가 점점 가늘어지며 아래로 휘었다 끝이 살짝 들려요. 등에는 가시, 끝에는 지느러미
+      const scale = stdMat(0x2f5a44, { roughness: 0.45, metalness: 0.15 })
+      const belly = stdMat(0xc8b27a, { roughness: 0.7 })
+      const spikeM = stdMat(0x1e2a24, { roughness: 0.4 })
+      const root = new THREE.Group()
+      let parent: THREE.Object3D = root
+      const N = 8, L = 0.088
+      const joints: THREE.Group[] = []
+      for (let k = 0; k < N; k++) {
+        const r = 0.07 * (1 - k / N) + 0.012
+        const j = new THREE.Group()
+        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(r, L * 0.6, 4, 10), scale); seg.position.y = -L / 2
+        const bel = new THREE.Mesh(new THREE.CapsuleGeometry(r * 0.8, L * 0.55, 3, 8), belly); bel.position.set(0, -L / 2, r * 0.32); bel.scale.z = 0.6
+        const sp = new THREE.Mesh(new THREE.ConeGeometry(r * 0.45, r * 1.2, 4), spikeM); sp.position.set(0, -L / 2, -r * 1.05); sp.rotation.x = -Math.PI / 2 - 0.5
+        j.add(seg, bel, sp)
+        j.rotation.x = k === 0 ? -0.35 : k < 5 ? -0.2 : 0.16 // 아래로 휘다가 끝은 들려요
+        parent.add(j); joints.push(j)
+        const next = new THREE.Group(); next.position.y = -L; j.add(next); parent = next
+      }
+      const fin = new THREE.Shape(); fin.moveTo(0, 0); fin.quadraticCurveTo(0.07, -0.05, 0, -0.14); fin.quadraticCurveTo(-0.07, -0.05, 0, 0)
+      const finM = new THREE.Mesh(new THREE.ShapeGeometry(fin), stdMat(0x3f7a5a, { side: THREE.DoubleSide, roughness: 0.5 })); finM.rotation.y = Math.PI / 2
+      parent.add(finM)
       const ps = socket(pelvis)
-      g.position.set(0, -0.02, -0.12); g.rotation.x = 2.1
-      ps.add(g)
-      this.tail = g
+      root.position.set(0, -0.02, -0.12); root.rotation.x = 2.0
+      ps.add(root)
+      this.tail = root
+      this.tailJoints = joints
     }
     if (this.race === 'machina') {
       const glow = new THREE.MeshStandardMaterial({ color: 0x5ff0ff, emissive: 0x2fd0ff, emissiveIntensity: 2 })
@@ -563,7 +583,11 @@ export class Avatar {
       const on = this.flash > 0
       for (const m of this.flashMats) m.emissive.setRGB(on ? 0.6 : 0, on ? 0.1 : 0, on ? 0.1 : 0)
     }
-    if (this.tail) this.tail.rotation.z = Math.sin(performance.now() / 400) * 0.18
+    if (this.tail) {
+      const tm = performance.now() / 1000
+      if (this.tailJoints.length) this.tailJoints.forEach((j, k) => { j.rotation.z = Math.sin(tm * 2.2 - k * 0.55) * (0.05 + k * 0.02) })
+      else this.tail.rotation.z = Math.sin(tm * 2.5) * 0.18
+    }
     if (this.vrm) {
       // 저절로 눈 깜빡이기
       const em = this.vrm.expressionManager
@@ -578,12 +602,38 @@ export class Avatar {
   }
 
   // ---------- VRM ----------
+  // VRM 경량화 기준: 파일 25MB, 삼각형 7만 개, 텍스처 한 변 1024px (넘는 텍스처는 줄여요), 재질 32개
+  static readonly VRM_LIMITS = { mb: 25, tris: 70000, tex: 1024, mats: 32 }
   async loadVrm(buf: ArrayBuffer) {
+    const L = Avatar.VRM_LIMITS
+    if (buf.byteLength > L.mb * 1024 * 1024) throw new Error(`VRM 파일이 너무 커요 (${(buf.byteLength / 1048576).toFixed(1)}MB, 최대 ${L.mb}MB)`)
     const loader = new GLTFLoader()
     loader.register(p => new VRMLoaderPlugin(p))
     const gltf = await loader.parseAsync(buf, '')
     const vrm = gltf.userData.vrm as VRM
     if (!vrm) throw new Error('VRM이 아니에요')
+    // 삼각형·재질 수 검사, 큰 텍스처는 1024px로 줄이기
+    let tris = 0
+    const mats = new Set<THREE.Material>()
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      const g = m.geometry
+      tris += (g.index ? g.index.count : g.attributes.position.count) / 3
+      for (const mt of Array.isArray(m.material) ? m.material : [m.material]) mats.add(mt)
+    })
+    if (tris > L.tris) throw new Error(`VRM 모델이 너무 무거워요 (삼각형 ${Math.round(tris / 1000)}천 개, 최대 ${L.tris / 1000}천 개). VRoid Studio의 '내보내기 → 폴리곤 수 줄이기'를 써 주세요`)
+    if (mats.size > L.mats) throw new Error(`재질이 너무 많아요 (${mats.size}개, 최대 ${L.mats}개). VRoid Studio에서 '재질 합치기'를 켜 주세요`)
+    for (const mt of mats) for (const v of Object.values(mt)) {
+      const t = v as THREE.Texture
+      const img = t?.isTexture ? (t.image as { width?: number; height?: number } & CanvasImageSource) : null
+      if (!img?.width || !img.height || Math.max(img.width, img.height) <= L.tex) continue
+      const k = L.tex / Math.max(img.width, img.height)
+      const c = document.createElement('canvas')
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+      t.image = c; t.needsUpdate = true
+    }
     VRMUtils.removeUnnecessaryVertices(gltf.scene)
     VRMUtils.combineSkeletons(gltf.scene)
     VRMUtils.rotateVRM0(vrm)
@@ -606,6 +656,7 @@ export class Avatar {
     }
     this.height = box.max.y - box.min.y
     this.tail = null
+    this.tailJoints = []
     // 종족 특징(귀·뿔·꼬리)을 VRM 뼈에도 붙인다
     const H = vrm.humanoid
     const raw2 = (n: string) => H.getRawBoneNode(n as never) as THREE.Bone | null

@@ -390,6 +390,7 @@ export class RealmSys {
 
   private syncMap() { setMapRealms((['elf', 'dwarf', 'beast', 'mer'] as RealmId[]).filter((k) => this.h.save.flags?.['realm_' + k])) }
 
+  openAll() { for (const id of ['elf', 'dwarf', 'beast', 'mer'] as RealmId[]) if (!this.h.save.flags?.['realm_' + id]) this.open(id) }
   private open(id: RealmId) {
     const s = this.h.save
     const f = (s.flags ??= {})

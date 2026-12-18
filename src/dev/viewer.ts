@@ -83,11 +83,12 @@ async function main() {
         L({ body: 'f', hairStyle: 1, eye: { color: '#b0302a', slit: true, glow: true }, makeup: { freckles: 1, mark: 2, markColor: '#1a2a6a' } })],
       acc: [L({ acc: { hat: 2, ear: 1, deco: 1 }, colors: { acc: '#5a2a2a' } }), L({ acc: { hat: 3, deco: 2 }, colors: { acc: '#3a3a8a' } }), L({ body: 'f', hairStyle: 4, acc: { hat: 5, ear: 2, deco: 3, tie: 1 } }), L({ body: 'f', hairStyle: 3, acc: { hat: 6, tie: 3, ear: 3 } }), L({ hairStyle: 3, acc: { tie: 2, hat: 4, deco: 4 }, colors: { acc: '#b0302a' } }), L({ body: 'f', hairStyle: 2, acc: { tie: 4, hat: 8, hat2: 0 } })],
       parts: [L({ parts: { top: 'peasant', arms: 'ranger', legs: 'ranger', feet: 'peasant' }, colors: { top: '#c8d8ff', legs: '#9aa0aa' } }), L({ style: 'peasant', acc: { pauldron: true, belt: true }, colors: { top: '#ffd0c8' } }), L({ body: 'f', parts: { top: 'ranger', legs: 'peasant' }, acc: { bracer: false, pauldron: false } })],
+      knight: [L({ body: 'f', style: 'peasant', hairStyle: 1, hair: '#d9b46a', skin: '#ffe9dc', height: 1.04, acc: { pauldron: true, bracer: true, belt: true, deco: 5 }, colors: { top: '#d8dde8', legs: '#3a4258', acc: '#2a5cb0' } }), L({ acc: { deco: 5 }, colors: { acc: '#8a1a1a' } })],
       body: [L({ bodyS: { build: -1 } }), L({ bodyS: { build: 1 } }), L({ bodyS: { shoulder: 1 } }), L({ bodyS: { head: 1 } }), L({ bodyS: { leg: 1 } }), L({ bodyS: { leg: -1, head: -1 } })],
     };
     const looks = sets[q.get('set') || 'base'];
     looks.forEach((lk, i) => {
-      const av = new Avatar(lk, 'human' as any);
+      const av = new Avatar(lk, (q.get('race') || 'human') as any);
       av.root.position.x = (i - (looks.length - 1) / 2) * Number(q.get('sp') || 1.1);
       av.root.rotation.y = Number(q.get('yaw') || 0);
       av.play((q.get('a') || 'idle') as Anim, true);
@@ -148,10 +149,10 @@ async function main() {
   }
   if (mode === 'house') {
     const b = new Batcher();
-    const specs: any[] = [{ w: 4, l: 6, floors: 1, brick: true }, { w: 6, l: 8, floors: 2, brick: true, chimney: true }, { w: 8, l: 10, floors: 2, chimney: true }];
+    const specs: any[] = [{ w: 4, l: 6, floors: 1, brick: true }, { w: 6, l: 8, floors: 2, brick: true, chimney: true }, { w: 8, l: 10, floors: 2, chimney: true }, { w: 6, l: 10, floors: 2 }];
     let x = -12;
-    specs.forEach((s, i) => { buildHouse(b, new THREE.Matrix4().makeRotationY(Number(q.get('ry') || 0)).setPosition(x, 0, 0), { ...s, seed: i + 3 }); x += s.w + 6; });
-    scene.add(b.build());
+    specs.forEach((s, i) => { buildHouse(b, new THREE.Matrix4().makeRotationY(Number(q.get('ry') || 0)).setPosition(x, 0, 0), { ...s, seed: i + 3 + Number(q.get('s') || 0) }); x += s.w + 6; });
+    scene.add(b.build()); (window as any).dbgMats = () => { const o: string[] = []; scene.traverse((m: any) => { if (m.isMesh) o.push(m.material.name + ':' + m.material.color.getHexString()) }); return o };
     cam.position.set(Number(q.get('cx') || 2), Number(q.get('cy') || 9), Number(q.get('cz') || 26)); cam.lookAt(2, 3, 0);
     sun.shadow.camera.left = -30; sun.shadow.camera.right = 30; sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
   } else if (mode === 'chars') {
@@ -172,6 +173,18 @@ async function main() {
     for (const n of names) { const o = await piece(file, n); o.position.set((i % cols - cols / 2) * sp, 0, Math.floor(i / cols) * sp); scene.add(o); i++; }
     console.log(names.join(','));
     const d = cols * sp; cam.position.set(0, d * 0.7, d * 1.3); cam.lookAt(0, 0, d * 0.35);
+  } else if (mode === 'foes') {
+    const { buildModel, tickEnemyFx } = await import('../game/enemy');
+    const { preload } = await import('../engine/assets');
+    const kinds = (q.get('k') || 'mutant,yeti,wolf,skeleton').split(',') as any[];
+    await preload(['enemies/Orc.glb', 'enemies/Yeti.glb', 'enemies/Wolf.glb', 'enemies/Skeleton_Minion.glb', 'enemies/Skeleton_Warrior.glb', 'enemies/Bull.glb'], () => {});
+    let x = -(kinds.length - 1) * 1.4;
+    for (const k of kinds) {
+      const m = buildModel(k); m.g.position.x = x; m.g.rotation.y = Number(q.get('yaw') || 0.4); x += 2.8; scene.add(m.g);
+      const a = m.actions.get((q.get('a') || 'idle') as any); a?.play(); mixers.push(m.mixer);
+    }
+    tickEnemyFx(1.2);
+    cam.position.set(0, 1.8, Number(q.get('cz') || 8)); cam.lookAt(0, 1.1, 0);
   } else if (mode === 'enemies') {
     let x = -6;
     for (const f of ['Wolf', 'Orc', 'Orc_Enemy', 'Bull', 'Demon', 'Yeti', 'Tribal']) {

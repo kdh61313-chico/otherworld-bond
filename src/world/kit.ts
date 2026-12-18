@@ -79,13 +79,40 @@ function floatGeo(src: THREE.BufferGeometry) {
   return f.clone()
 }
 
+const tintCache = new Map<string, THREE.Material>()
+function tinted(m: THREE.Material, c: number) {
+  const k = m.uuid + c
+  let t = tintCache.get(k)
+  if (!t) {
+    t = m.clone()
+    const sm = t as THREE.MeshStandardMaterial
+    if (m.name === 'MI_RoundTiles') {
+      // 빨간 기와 그림을 흑백으로 바꾼 뒤 색을 입혀요 (파란 지붕, 초록 지붕…)
+      sm.color.set(c)
+      sm.onBeforeCompile = (sh) => {
+        sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#ifdef USE_MAP
+  vec4 tc = texture2D( map, vMapUv );
+  float lum = dot( tc.rgb, vec3( 0.45, 0.4, 0.15 ) );
+  diffuseColor.rgb *= vec3( lum * 2.4 );
+#endif`)
+      }
+      sm.customProgramCacheKey = () => 'graytile'
+    } else sm.color.multiply(new THREE.Color(c))
+    tintCache.set(k, t)
+  }
+  return t
+}
+
 // ───── 정적 묶음: 같은 재질끼리 합쳐서 그리기 호출을 줄여요 ─────
 export class Batcher {
   private buckets = new Map<THREE.Material, THREE.BufferGeometry[]>()
   private tmp = new THREE.Matrix4()
 
-  add(file: 'village.glb' | 'nature.glb' | 'harbor.glb', name: string, m: THREE.Matrix4) {
-    for (const s of subs(src(file, name))) {
+  /** tint: 재질 이름(MI_Plaster 등) → 곱할 색. 같은 색끼리 묶여서 집마다 색이 달라져요 */
+  add(file: 'village.glb' | 'nature.glb' | 'harbor.glb', name: string, m: THREE.Matrix4, tint?: Record<string, number>) {
+    for (const s0 of subs(src(file, name))) {
+      const t = tint?.[s0.mat.name]
+      const s = t === undefined ? s0 : { ...s0, mat: tinted(s0.mat, t) }
       const g = floatGeo(s.geo)
       g.applyMatrix4(this.tmp.multiplyMatrices(m, s.local))
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k)
@@ -222,16 +249,26 @@ export interface HouseOpts { w: 4 | 6 | 8; l: number; floors: 1 | 2 | 3; brick?:
 
 export function houseSizes(w: 4 | 6 | 8) { return ROOFS[w] }
 
+const PLASTERS = [0xffffff, 0xfff1d6, 0xffe2c4, 0xe8eef8, 0xf4e0e0, 0xe6f0dc, 0xfae8b8]
+const ROOF_TINTS = [0xc0503a, 0xa8402e, 0x4a5f86, 0x5a5a66, 0x4e7a52, 0x8a5a3a, 0x3c4e7a, 0xb06a3a]
+const TRIMS = [0xffffff, 0xc8b090, 0x8a7060]
+/** 집 안쪽 어두운 실내 상자 (창문 틈으로 빈 하늘이 보이지 않게) */
+export const INTERIORS: THREE.Matrix4[] = []
 /** 집 창문 안쪽 유리판 자리 (밤에 불이 켜져요) */
 export const WINDOW_PANES: THREE.Matrix4[] = []
 
 export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
   let seed = o.seed ?? 1
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+  rand(); rand()
+  // 집마다 벽 색과 지붕 색, 문과 창 모양이 달라요
+  const tint = { MI_Plaster: PLASTERS[(rand() * PLASTERS.length) | 0], MI_RoundTiles: ROOF_TINTS[(rand() * ROOF_TINTS.length) | 0], MI_WoodTrim: TRIMS[(rand() * TRIMS.length) | 0] }
+  const flat = rand() < 0.4
   const put = (name: string, x: number, y: number, z: number, ry = 0) => {
     const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)
-    b.add('village.glb', name, new THREE.Matrix4().multiplyMatrices(base, m))
+    b.add('village.glb', name, new THREE.Matrix4().multiplyMatrices(base, m), tint)
   }
+  INTERIORS.push(new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().compose(new THREE.Vector3(0, o.floors * H / 2, 0), new THREE.Quaternion(), new THREE.Vector3(o.w - 0.5, o.floors * H - 0.05, o.l - 0.5))))
   const pane = (x: number, y: number, z: number, ry: number, w: number) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(w, 2.0, 1))
     WINDOW_PANES.push(new THREE.Matrix4().multiplyMatrices(base, m))
@@ -247,20 +284,23 @@ export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
     const y = f * H
     const mat = f === 0 ? lower : 'Plaster'
     const wall = (kind: 'door' | 'win' | 'plain' | 'grid') => {
-      if (kind === 'door') return `Wall_${mat}_Door_Round`
-      if (kind === 'win') return mat === 'UnevenBrick' ? 'Wall_UnevenBrick_Window_Wide_Round' : (rand() < 0.5 ? 'Wall_Plaster_Window_Wide_Round' : 'Wall_Plaster_Window_Thin_Round')
+      if (kind === 'door') return `Wall_${mat}_Door_${flat ? 'Flat' : 'Round'}`
+      if (kind === 'win') return mat === 'UnevenBrick' ? (flat ? 'Wall_UnevenBrick_Window_Wide_Flat' : 'Wall_UnevenBrick_Window_Wide_Round') : flat ? 'Wall_Plaster_Window_Wide_Flat' : (rand() < 0.5 ? 'Wall_Plaster_Window_Wide_Round' : 'Wall_Plaster_Window_Thin_Round')
       if (kind === 'grid' && mat === 'Plaster') return 'Wall_Plaster_WoodGrid'
       return `Wall_${mat}_Straight`
     }
     const deco = (name: string, x: number, z: number, ry: number) => {
       // 벽 조각에 맞는 창문이나 문 끼우기
       const nx = Math.sin(ry), nz = Math.cos(ry)
-      if (name.includes('Door')) put('Door_1_Round', x - Math.cos(ry) * 0.53 - nx * 0.1, y, z + Math.sin(ry) * 0.53 - nz * 0.1, ry)
+      const sh = flat ? 'Flat' : 'Round'
+      if (name.includes('Door')) put(flat ? 'Door_1_Flat' : 'Door_1_Round', x - Math.cos(ry) * 0.53 - nx * 0.1, y, z + Math.sin(ry) * 0.53 - nz * 0.1, ry)
       else if (name.includes('Window_Wide')) {
         pane(x - nx * 0.2, y + 1.6, z - nz * 0.2, ry, 1.7)
-        put('Window_Wide_Round1', x - nx * 0.11, y, z - nz * 0.11, ry)
-        if (f > 0 && rand() < 0.4) put('WindowShutters_Wide_Round_Open', x, y + 1.0, z, ry)
-      } else if (name.includes('Window_Thin')) { pane(x - nx * 0.2, y + 1.6, z - nz * 0.2, ry, 1.0); put('Window_Thin_Round1', x - nx * 0.11, y, z - nz * 0.11, ry) }
+        put(`Window_Wide_${sh}1`, x - nx * 0.11, y, z - nz * 0.11, ry)
+        if (f > 0 && !flat && rand() < 0.45) put('WindowShutters_Wide_Round_Open', x, y + 1.0, z, ry)
+      } else if (name.includes('Window_Thin')) {
+        pane(x - nx * 0.2, y + 1.6, z - nz * 0.2, ry, 1.0); put('Window_Thin_Round1', x - nx * 0.11, y, z - nz * 0.11, ry)
+      }
     }
     const doorAt = f === 0 ? Math.floor((W / 2 - 1) / 2) : -1
     // 앞(+z), 뒤(-z)
@@ -280,7 +320,10 @@ export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
       put(n2, -W / 2, y, c, -Math.PI / 2); deco(n2, -W / 2, c, -Math.PI / 2)
       if (f > 0) { put('Wall_BottomCover', W / 2, y, -c, Math.PI / 2); put('Wall_BottomCover', -W / 2, y, c, -Math.PI / 2) }
     })
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) put('Corner_ExteriorWide_Wood', sx * (W / 2 - 0.05), y, sz * (L / 2 - 0.05))
+    const corner = f === 0 && o.brick ? 'Corner_ExteriorWide_Brick' : 'Corner_ExteriorWide_Wood'
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(corner, sx * (W / 2 - 0.05), y, sz * (L / 2 - 0.05))
+    // 2층 앞 발코니
+    if (f === 1 && W >= 6 && rand() < 0.4) side(W, (c, i, n) => { if (i > 0 && i < n - 1 || n <= 3) put(rand() < 0.5 ? 'Balcony_Simple_Straight' : 'Balcony_Cross_Straight', c, y, L / 2, 0) })
   }
   const top = o.floors * H
   put(`Roof_RoundTiles_${W}x${L}`, 0, top, 0)

@@ -52,7 +52,7 @@ export const JOBS: Record<JobId, JobDef> = {
       { id: 'cleave', name: '대지 가르기', cost: 25, cooldown: 9, desc: '앞쪽 넓은 범위를 내려친다' }
     ],
     ultimate: { id: 'roar', name: '불굴의 함성', cost: 0, cooldown: 0, desc: '주변 적에게 큰 피해, 8초간 피해 감소' },
-    stats: { hp: 420, mp: 100, atk: 22, def: 12, spd: 7.2 }
+    stats: { hp: 420, mp: 100, atk: 24, def: 12, spd: 7.2 }
   },
   archer: {
     id: 'archer',
@@ -90,7 +90,7 @@ export const JOBS: Record<JobId, JobDef> = {
       { id: 'afterimage', name: '잔상 베기', cost: 30, cooldown: 10, desc: '주변을 여러 번 베는 연속기' }
     ],
     ultimate: { id: 'swords', name: '만검귀종', cost: 0, cooldown: 0, desc: '하늘에서 검의 비가 쏟아진다' },
-    stats: { hp: 330, mp: 100, atk: 26, def: 8, spd: 8.2 }
+    stats: { hp: 330, mp: 100, atk: 23, def: 8, spd: 8.2 }
   },
   mage: {
     id: 'mage',
@@ -147,7 +147,7 @@ export const JOBS: Record<JobId, JobDef> = {
       { id: 'stomp', name: '진각', cost: 22, cooldown: 9, desc: '땅을 굴러 주변 적을 기절시킨다' }
     ],
     ultimate: { id: 'hundredfist', name: '백보신권', cost: 0, cooldown: 0, desc: '거대한 권기를 앞으로 내지른다' },
-    stats: { hp: 380, mp: 100, atk: 24, def: 10, spd: 8.0 }
+    stats: { hp: 380, mp: 100, atk: 23, def: 10, spd: 8.0 }
   }
 }
 
