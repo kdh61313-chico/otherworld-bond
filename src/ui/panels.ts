@@ -10,6 +10,7 @@ export interface PanelCtx {
   save: SaveData
   player: Player
   toast(t: string): void
+  sideHtml?: () => string
 }
 
 const RANK: Record<string, number> = { 일반: 0, 고급: 1, 희귀: 2, 영웅: 3, 전설: 4 }
@@ -179,6 +180,7 @@ export function questHtml(c: PanelCtx) {
   const cur = QUESTS[s.quest]
   return `<div class="qpage">
     ${cur ? `<h3>${esc(cur.title)}</h3><p>${esc(cur.goal)}${cur.count ? ` (${s.questCount}/${cur.count})` : ''}</p>` : '<p>지금 받은 퀘스트를 모두 마쳤어요.</p>'}
+    ${c.sideHtml?.() ?? ''}
     <h4>지난 이야기</h4>
     <ol class="done">${done.map((q) => `<li>${esc(q.title)}</li>`).join('') || '<li class="note">아직 없어요</li>'}</ol>
   </div>`

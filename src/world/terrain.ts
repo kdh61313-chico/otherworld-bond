@@ -33,6 +33,8 @@ export const PLACES = {
   grave: new THREE.Vector2(-268, -212), // 옛 전장 묘지 (2장)
   yeti: new THREE.Vector2(-262, -268), // 북쪽 구릉 (2장)
   forest: new THREE.Vector2(10, -190), // 북쪽 고요한 숲
+  altar: new THREE.Vector2(-10, -224), // 4장: 숲속 가면 결사의 제단
+  wreck: new THREE.Vector2(-262, 0), // 서쪽 끝 해변의 오래된 난파선 (z는 해안선에 맞춰요)
   hut: new THREE.Vector2(-112, 56), // 어부 고든의 오두막 (3장)
   camp: new THREE.Vector2(-140, 72), // 밀수꾼 해변 야영지 (3장)
   cove: new THREE.Vector2(-180, 106), // 검은 돛 은신처 (3장)
@@ -185,3 +187,20 @@ export function buildTerrain(quality: 'low' | 'high') {
   mesh.receiveShadow = true
   return mesh
 }
+
+// 아무도 모르는 바다 위 작은 섬과, 물 밑에 숨은 징검돌 (이스터에그)
+export const ISLE = { x: 216, z: 172, r: 6.5 }
+export function isleStones(): { x: number; z: number }[] {
+  const sx = 194, sz = coastZ(194) - 1.5
+  const out: { x: number; z: number }[] = []
+  const dx = ISLE.x - sx, dz = ISLE.z - sz, len = Math.hypot(dx, dz)
+  const n = Math.ceil(len / 1.9)
+  for (let i = 1; i < n; i++) {
+    const t = i / n
+    // 살짝 굽은 줄 (곧게 놓이면 너무 눈에 띄어요)
+    const bend = Math.sin(t * Math.PI) * 5
+    out.push({ x: sx + dx * t + (-dz / len) * bend, z: sz + dz * t + (dx / len) * bend })
+  }
+  return out
+}
+PLACES.wreck.y = coastZ(PLACES.wreck.x) - 2.5

@@ -234,9 +234,22 @@ export const QUESTS: QuestDef[] = [
   { id: 'c3_cove', chapter: 3, title: '검은 돛 은신처', goal: '해안 절벽 아래 은신처 찾아가기', kind: 'reach', target: 'cove', marker: [-180, 104] },
   { id: 'c3_captain', chapter: 3, title: '검은 돛의 선장', goal: '밀수 선장 바르바로사 쓰러뜨리기', kind: 'kill', target: 'captain', count: 1, marker: [-180, 108] },
   { id: 'c3_end', chapter: 3, title: '3장 끝', goal: '항구장 브람에게 돌아가기', kind: 'talk', target: 'bram', marker: [9, 55.5] },
+  // ── 4장 「가면 쓴 손님」 ──
+  { id: 'c4_orban', chapter: 4, title: '도둑맞은 문돌', goal: '광장의 오르반 찾아가기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'c4_leona', chapter: 4, title: '습격당한 초소', goal: '서쪽 왕국 기사단 초소의 레오나 만나기', kind: 'talk', target: 'leona', marker: [-201, -26] },
+  { id: 'c4_felix', chapter: 4, title: '마지막 한 조각', goal: '국경 마을 하젤의 펠릭스에게 문돌 조각 보여 주기', kind: 'talk', target: 'felix', marker: [-157, -204] },
+  { id: 'c4_forest', chapter: 4, title: '고요한 숲의 가면들', goal: '북쪽 고요한 숲의 가면 결사원과 가면 망령 처치', kind: 'kill', target: 'mask', count: 8, marker: [10, -190] },
+  { id: 'c4_altar', chapter: 4, title: '숲속 제단', goal: '고요한 숲 남서쪽 깊은 곳의 제단 찾기', kind: 'reach', marker: [-10, -224] },
+  { id: 'c4_morg', chapter: 4, title: '가면 결사 부단장', goal: '제단을 지키는 부단장 모르그 쓰러뜨리기', kind: 'kill', target: 'morg', marker: [-10, -224] },
+  { id: 'c4_sylvia', chapter: 4, title: '그림자의 보고', goal: '하젤의 실비아에게 제단에서 찾은 쪽지 보여 주기', kind: 'talk', target: 'sylvia', marker: [-140, -213] },
+  { id: 'c4_ruin', chapter: 4, title: '보름 밤의 문', goal: '서쪽 들판의 고대 유적으로 가기', kind: 'reach', marker: [-315, -75] },
+  { id: 'c4_hold', chapter: 4, title: '문을 지켜라', goal: '펠릭스가 봉인을 버티는 동안 쏟아지는 괴물 처치', kind: 'kill', target: 'ruin', count: 12, marker: [-315, -75] },
+  { id: 'c4_colossus', chapter: 4, title: '문에서 나온 거신', goal: '변이 거신 쓰러뜨리기', kind: 'kill', target: 'colossus', marker: [-315, -75] },
+  { id: 'c4_after', chapter: 4, title: '떨어진 패', goal: '유적에 남은 레오나와 이야기하기', kind: 'talk', target: 'leona', marker: [-309, -64] },
+  { id: 'c4_end', chapter: 4, title: '4장 끝', goal: '교역 도시 광장의 오르반에게 패 보여 주기', kind: 'talk', target: 'orban', marker: [4, 6] },
 ]
 
-export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」' }
+export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」', 4: '4장 「가면 쓴 손님」' }
 
 export const DIALOG: Record<string, string[]> = {
   arrive: [
@@ -379,6 +392,81 @@ export const DIALOG: Record<string, string[]> = {
     '브람: 자네 덕에 항구가 살았네. 이건 우리 항구의 감사 표시야. 사양하지 말게!',
     '— 3장 「검은 돛」 끝 —'
   ],
+  // ── 4장 ──
+  c4_orban: [
+    '오르반: 왔군. 좋지 않은 소식이야. 어젯밤 기사단 초소가 습격당했네.',
+    '오르반: 브람이 넘긴 문돌 궤짝을... 회색 가면을 쓴 놈들이 통째로 가져갔다더군.',
+    '오르반: 가면 쓴 손님. 바르바로사가 말한 그자의 무리일 거야. 레오나가 자네를 찾고 있네. 어서 가 보게.',
+  ],
+  c4_leona: [
+    '레오나: 왔구나. ...부끄럽지만 우리가 당했다. 보초 셋이 다쳤고, 궤짝은 사라졌어.',
+    '레오나: 놈들은 소리 없이 왔다가 안개처럼 사라졌다. 얼굴엔 하나같이 회색 가면을 쓰고 있었고.',
+    '레오나: 그래도 하나는 남겼지. 도망치던 놈이 떨어뜨린 문돌 조각이다. 아직 보랏빛이 살아 있어.',
+    '레오나: 하젤의 펠릭스 교수라면 이 조각에서 뭔가 읽어 낼 수 있을 거야. 이걸 가져가 줘.',
+  ],
+  c4_felix: [
+    '펠릭스: 오, 문돌! 그것도 막 깎아 낸 거군요. 잠깐만요... 이건... 아, 이런.',
+    '펠릭스: 이 돌들은 서로를 불러요. 많이 모일수록 더 크게 울리죠. 그리고 이 울림은 단 한 곳을 향해요.',
+    '펠릭스: 1장에서 당신이 봤던 고대 유적의 문. 그 문은 반쯤만 열려 있어요. 문돌을 충분히 모아 박아 넣으면... 활짝 열 수 있어요.',
+    '펠릭스: 조각의 울림은 지금 북쪽을 가리켜요. 고요한 숲. 실비아가 먼저 숲으로 정찰을 나갔어요.',
+    '펠릭스: 놈들이 숲에서 무언가를 준비하고 있다면, 먼저 그 숲의 가면들부터 치워야 할 거예요.',
+  ],
+  c4_forest_done: [
+    '(쓰러진 결사원의 가면이 땅에 떨어지자, 그 안에서 보랏빛 연기가 새어 나와 흩어진다.)',
+    '(가면 망령들이 날아오던 쪽, 숲의 남서쪽 깊은 곳에서 희미한 보랏빛이 깜빡인다.)',
+  ],
+  c4_altar: [
+    '(나무 사이로 둥근 돌바닥이 나타난다. 선돌 여섯 개가 가면을 쓴 검은 비석을 둘러싸고 있다.)',
+    '(비석의 가면 눈구멍에서 보랏빛이 번진다. 그 앞에 서 있던 거구의 사내가 천천히 돌아선다.)',
+    '모르그: 손님의 제단에 발을 들이다니. 운이 나쁘군, 모험가.',
+    '모르그: 문돌은 이미 떠났다. 보름 밤, 첫 번째 문 앞에서 손님께서 길을 여실 거다. 너는 그걸 보지 못하겠지만.',
+  ],
+  c4_morg_done: [
+    '모르그: 크흑... 소용없다... 문은... 열린다...',
+    '(모르그의 품에서 접힌 쪽지가 떨어진다. 낯선 글씨에 동쪽 제국의 붉은 인장이 찍혀 있다.)',
+    '(쪽지에는 짧은 글뿐이다. 「보름 밤. 첫 번째 문. 서쪽 왕국이 눈치채기 전에.」)',
+  ],
+  c4_sylvia: [
+    '실비아: 숲에서 살아 돌아왔네. 제단까지 찾아냈다고? ...보여 줘.',
+    '실비아: 이 인장... 제국 상단이 아니야. 제국 황궁 밀정이 쓰는 인장이야. 정보부 서고에서 딱 한 번 본 적 있어.',
+    '실비아: 보름 밤이면 바로 오늘 밤이야. 레오나는 이미 기사들을 이끌고 유적으로 출발했어. 펠릭스도 봉인 도구를 챙겨서 따라갔고.',
+    '실비아: 나도 먼저 간다. 유적에서 보자. ...늦지 마.',
+  ],
+  c4_ruin: [
+    '(유적은 이미 보랏빛으로 들끓고 있다. 문 둘레에 문돌들이 박혀 하나씩 빛을 낸다.)',
+    '가면 쓴 손님: 아아, 서쪽의 기사, 학원의 교수, 정보부의 그림자... 그리고 교역 도시의 모험가. 손님이 이렇게 많을 줄이야.',
+    '레오나: 거기서 멈춰라! 서쪽 왕국 기사 레오나 발크레스트의 이름으로 명한다!',
+    '가면 쓴 손님: 이름은 무겁지. 하지만 문은 이름을 묻지 않아. ...자, 열려라.',
+    '(마지막 문돌이 박히는 순간, 문이 비명을 지르듯 활짝 열리고 괴물들이 쏟아져 나온다.)',
+    '펠릭스: 봉인을 다시 걸게요! 시간이 필요해요, 제 쪽으로 오는 놈들을 막아 줘요!',
+  ],
+  c4_hold_done: [
+    '펠릭스: 거의 다... 아니, 잠깐만요! 문 안쪽에서 뭔가 큰 게 올라와요!',
+    '가면 쓴 손님: 첫 번째 손님을 소개하지. 문 너머에서 아주 오래 기다렸거든.',
+    '(땅이 울리고, 문 안에서 보랏빛 결정을 등에 짊어진 거대한 변이체가 기어 나온다.)',
+  ],
+  c4_colossus_done: [
+    '(거신이 무너지며 내뿜은 빛에 문돌들이 하나둘 금이 가 부서진다. 펠릭스의 봉인이 문을 다시 반쯤 닫는다.)',
+    '가면 쓴 손님: ...흥미롭군. 오늘은 여기까지 하지.',
+    '실비아: 놓치지 않아!',
+    '(실비아의 단검이 가면 쓴 손님의 소매를 스친다. 손님은 안개처럼 흩어졌지만, 땅에 무언가가 떨어져 있다.)',
+  ],
+  c4_after: [
+    '레오나: 다들 무사한가. ...펠릭스, 문은?',
+    '펠릭스: 반쯤 닫았어요. 문돌이 다 깨져서 당분간은 아무도 못 열어요. 당분간은요.',
+    '실비아: 놈이 떨어뜨린 거야. 붉은 옻칠을 한 패. 동쪽 제국 문양이 새겨져 있어.',
+    '레오나: 결국 동쪽인가. 기사단은 국경을 지켜야 한다. 나는 왕궁에 보고하러 가야 해.',
+    '레오나: 이 패는... 네가 가져가. 오르반 어르신이라면 무언가 알고 계실 거야. 우리 중 동쪽을 아는 사람은 그분뿐이니까.',
+  ],
+  c4_end: [
+    '오르반: ...이 패를 어디서 났나. 아니, 대답하지 않아도 알겠군.',
+    '오르반: 이건 동쪽 제국 천룡위의 패야. 20년 전 전쟁 때, 문 앞에서 똑같은 패를 단 자들을 본 적이 있네.',
+    '오르반: 그때도 누군가 문을 열려 했지. 그리고 그 대가로... 아니, 그 얘긴 아직 이르군.',
+    '오르반: 서쪽의 일은 끝났네. 자네가 끝냈어. 하지만 가면의 주인은 동쪽에 있어.',
+    '오르반: 동쪽 성문 밖으로 큰길이 이어지네. 무협의 땅, 제국의 땅이지. 준비가 되면... 함께 가 보세.',
+    '— 4장 「가면 쓴 손님」 끝 · 서쪽 이야기 끝 —'
+  ],
+  masked_idle: ['가면 쓴 손님: ...(가면 너머의 눈이 당신을 지그시 바라볼 뿐, 아무 말도 하지 않는다.)'],
   bram_idle: ['브람: 항구는 이제 조용하네. 그래도 밤바다는 늘 조심하게.'],
   gordon_idle: ['고든: 그물은 새로 짰어. 다음엔 고기 잡는 법이라도 알려 줄까?'],
   felix_idle: ['펠릭스: 선돌, 봉인, 차원문... 전부 하나로 이어져 있어요. 연구할 게 산더미군요!'],
@@ -388,8 +476,8 @@ export const DIALOG: Record<string, string[]> = {
   merchant: ['상인: 어서 오세요! 처음 오신 모험가께는 회복약을 공짜로 드려요. (회복약 3개를 받았다)']
 }
 
-export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain'
-export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain']
+export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain' | 'cultist' | 'wraith' | 'morg' | 'colossus'
+export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus']
 export interface EnemyDef {
   kind: EnemyKind
   name: string
@@ -413,10 +501,15 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   // ── 3장 ──
   smuggler: { kind: 'smuggler', name: '검은 돛 밀수꾼', hp: 1300, atk: 70, speed: 5, range: 2.6, xp: 340, scale: 1 },
   corsair: { kind: 'corsair', name: '검은 돛 해적', hp: 1100, atk: 76, speed: 5.6, range: 2.6, xp: 360, scale: 1 },
-  captain: { kind: 'captain', name: '검은 돛 선장 바르바로사', hp: 11000, atk: 90, speed: 5.2, range: 3.4, xp: 3000, scale: 1.6 }
+  captain: { kind: 'captain', name: '검은 돛 선장 바르바로사', hp: 11000, atk: 90, speed: 5.2, range: 3.4, xp: 3000, scale: 1.6 },
+  // ── 4장 ──
+  cultist: { kind: 'cultist', name: '회색 가면 결사원', hp: 1600, atk: 84, speed: 5.1, range: 2.6, xp: 430, scale: 1 },
+  wraith: { kind: 'wraith', name: '가면 망령', hp: 1300, atk: 88, speed: 5.6, range: 3, xp: 440, scale: 1.1 },
+  morg: { kind: 'morg', name: '가면 결사 부단장 모르그', hp: 13000, atk: 100, speed: 5.4, range: 3.4, xp: 3800, scale: 1.45 },
+  colossus: { kind: 'colossus', name: '변이 거신', hp: 22000, atk: 112, speed: 4.6, range: 6.5, xp: 6500, scale: 3 },
 }
 
-// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19 정도에서 끝나요)
+// 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19, 4장은 Lv 21~23 정도에서 끝나요)
 export const XP_TABLE = [0, 60, 150, 280, 450, 680, 960, 1300, 1700, 2200, 2800, 3500, 4300, 5200, 6200, 7400, 8800, 10400, 12200, 14200, 16500, 19000, 21800, 24900, 28300, 32000, 36000, 40500, 45500, 51000]
 export const MAX_LEVEL = 30
 export const JOB_ORDER: JobId[] = ['warrior', 'mage', 'archer', 'swordsman', 'taoist', 'monk']

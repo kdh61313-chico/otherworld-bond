@@ -31,6 +31,13 @@ const LINES_CH3 = [
   '부두에 보랏빛 나는 상자가 있다는 소문 들었어요? 만지면 손이 저린대요.',
   '항구장 브람 아저씨 요즘 잠을 못 잔대요. 배가 자꾸 사라진다고.',
 ]
+const LINES_CH4 = [
+  '기사단 초소가 털렸다면서요? 회색 가면을 쓴 놈들이래요. 소름 끼쳐.',
+  '북문 밖 고요한 숲에서 밤마다 보랏빛이 깜빡인대요. 나무꾼들이 숲에 안 들어가요.',
+  '오늘이 보름이래요. 우리 할머니가 보름엔 유적 쪽으로 가지 말랬는데...',
+  '동쪽 제국 상단 배가 요즘 항구에 안 들어와요. 뭔가 낌새가 이상해요.',
+  '모험가 길드 게시판 봤어요? 날마다 의뢰가 새로 붙어요. 돈벌이로 그만이죠.',
+]
 const ROLE_LINES: Record<string, string[]> = {
   guard: ['성문은 해 지면 반만 열어요. 늦게 다니지 마세요.', '수상한 사람 보면 경비대에 알려 줘요.', '요즘 서쪽 왕국 기사들이 자주 오가요. 무슨 일이 있긴 한가 봐요.'],
   knight: ['여기부터는 서쪽 왕국 땅이다. 소란 피우지 말도록.', '레오나 경은 기사단 초소에 계신다. 큰길을 따라 서쪽으로 가라.', '교역 도시 사람이군. 통행은 자유지만 무기는 함부로 꺼내지 마라.'],
@@ -137,6 +144,9 @@ export class Townsfolk {
     })
   }
 
+  /** 머리 위 ! ? 표시 */
+  setMarks(fn: (name: string) => string) { for (const w of this.walkers) { const m = fn(w.name); if (w.label.dataset.mark !== m) w.label.dataset.mark = m } }
+
   /** 가까운 주민 (말 걸기용) */
   near(p: THREE.Vector3, r = 2.6) { return this.walkers.find((w) => w.avatar.root.visible && w.pos.distanceTo(p) < r) ?? null }
 
@@ -144,7 +154,7 @@ export class Townsfolk {
     let pool: string[]
     if (w.town === 'hazel') pool = LINES_HAZEL
     else if (w.role && ROLE_LINES[w.role]) pool = ROLE_LINES[w.role]
-    else pool = chapter >= 3 ? [...LINES_CH3, ...LINES_CH1.slice(5)] : chapter >= 2 ? [...LINES_CH2, ...LINES_CH1.slice(4)] : LINES_CH1
+    else pool = chapter >= 4 ? [...LINES_CH4, ...LINES_CH3.slice(2), ...LINES_CH1.slice(5)] : chapter >= 3 ? [...LINES_CH3, ...LINES_CH1.slice(5)] : chapter >= 2 ? [...LINES_CH2, ...LINES_CH1.slice(4)] : LINES_CH1
     w.seed++
     return `${w.name}: ${pool[w.seed % pool.length]}`
   }

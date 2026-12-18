@@ -57,6 +57,12 @@ export interface SaveData {
   life?: { gather: number; craft: number; cook: number; count: number; cooked: number }
   gear?: Partial<Record<'head' | 'body' | 'trinket', string>>
   food?: { id: string; until: number }
+  side?: Record<string, { step: number; n: number }> // 진행 중인 서브 퀘스트
+  sideDone?: string[]
+  talkN?: Record<string, number> // 사람마다 말 건 횟수 (숨은 이야기)
+  board?: { day: string; acc: Record<string, number>; done: string[] } // 오늘의 의뢰
+  boardN?: number
+  eggs?: string[] // 찾은 비밀
   pos: [number, number, number]
   settings: Settings
   hasVrm: boolean

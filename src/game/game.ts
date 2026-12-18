@@ -15,17 +15,21 @@ import { ITEMS, addItem, weaponsFor } from '../items'
 import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
 import { TouchControls } from '../ui/touch'
-import { dialogBox, inkTransition, menuScreen, radialMenu } from '../ui/screens'
+import { dialogBox, inkTransition, menuScreen, radialMenu, esc } from '../ui/screens'
 import { bagHtml, statsHtml, treeHtml, questHtml, shopHtml, panelAct, type PanelCtx } from '../ui/panels'
 import { gearHtml, achHtml, codexHtml, journalHtml, socialHtml, lifeHtml, mountHtml, extraAct, type ExtraCtx } from '../ui/panels2'
 import { Systems, HOME_DOOR } from './systems'
 import { Townsfolk } from './townsfolk'
 import { titleName } from '../content'
+import { SideQuests } from './side'
+import { checkSecrets, EGGS, type Egg } from './secrets'
 
 interface Npc { id: string; name: string; avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement; yaw: number }
 
 const QI = (id: string) => QUESTS.findIndex((q) => q.id === id)
 const DEN_OUTSIDE = new THREE.Vector3(PLACES.den.x + 9, 0, PLACES.den.y + 10)
+// 모험가 길드 문 옆의 의뢰 게시판
+const BOARD_AT = { x: SPOTS.guildDoor.x - 4.6, z: SPOTS.guildDoor.z + 1.6, yaw: 0 }
 
 export class Game implements EnemyHost, PlayerHost {
   scene: THREE.Scene
@@ -39,6 +43,7 @@ export class Game implements EnemyHost, PlayerHost {
   touch: TouchControls | null = null
   npcs: Npc[] = []
   folk!: Townsfolk
+  side!: SideQuests
   xpTable = XP_TABLE
   private npcLayer: HTMLDivElement
   private dialogOpen = false
@@ -81,6 +86,21 @@ export class Game implements EnemyHost, PlayerHost {
     this.folk = new Townsfolk(this.scene, this.world, this.npcLayer, save.settings.quality)
     this.setupSpawns()
     this.sys = new Systems(this)
+    this.side = new SideQuests({
+      save: this.save,
+      talk: (l, d) => this.talk(l, d),
+      toast: (m) => this.toast(m),
+      give: (id, n, from) => this.give(id, n, from),
+      giveGold: (n) => this.giveGold(n),
+      giveWeapon: (r, sl, from) => this.giveWeapon(r, sl, from),
+      gainXp: (n) => this.player.gainXp(n),
+      isNight: () => this.isNight(),
+      playerPos: () => this.player.pos,
+      persist: () => this.persist(),
+      log: (m) => this.hud.log(m, 'sys'),
+      setDialogOpen: (on) => { this.dialogOpen = on },
+    })
+    this.buildBoard()
     if (vrm) this.player.avatar.loadVrm(vrm).catch(() => this.toast('VRM 모델을 불러오지 못했어요. 기본 모델로 할게요'))
 
     if (save.settings.online) {
@@ -128,6 +148,7 @@ export class Game implements EnemyHost, PlayerHost {
     mk('sylvia', '실비아', { model: 1, body: 'f', style: 'ranger', hairStyle: 2, hair: '#1c1820', skin: '#f6dccb', outfit: '#2a2a34', height: 0.98, acc: { hood: true } } as Look, -138, -214, -1.2, { name: '단검', kind: 'dual', range: 2, speed: 1, power: 1 }, 'idle')
     mk('bram', '항구장 브람', { model: 0, body: 'm', style: 'peasant', hairStyle: 0, beard: true, hair: '#8a4a2a', skin: '#e8b898', outfit: '#2a4a6a', height: 1.08, acc: { hat: 7 } } as Look, SPOTS.bram.x, SPOTS.bram.z, Math.PI, undefined, 'fold')
     mk('gordon', '어부 고든', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#b0a898', skin: '#d8a888', outfit: '#5a6a4a', height: 0.98, acc: { hat: 2 } } as Look, PLACES.hut.x + 3, PLACES.hut.y + 4, 0.6, undefined, 'idle')
+    mk('masked', '가면 쓴 손님', { model: 0, body: 'm', style: 'ranger', hairStyle: 5, hair: '#1a1820', skin: '#d8d2dc', outfit: '#3a3446', height: 1.06, acc: { hood: true, pauldron: true } } as Look, PLACES.portal.x, PLACES.portal.y - 7, 0, undefined, 'channel')
     this.placeNpcs()
     mk('merchant', '상인', { model: 2, body: 'm', style: 'peasant', hairStyle: 2, hair: '#5a3424', skin: '#f2d2bc', outfit: '#ffe7b0', height: 0.97 }, 9.5, -10, 2.4, undefined, 'counter')
   }
@@ -152,6 +173,14 @@ export class Game implements EnemyHost, PlayerHost {
     // 실비아: 구릉에서 만난 뒤로 하젤에 머물러요
     set('sylvia', -140, -213, -1.2, qi > QI('c2_yeti'))
     set('felix', -157, -204, 2.6, qi >= QI('c2_hazel'))
+    // 4장: 보름 밤, 유적 앞에 모두 모여요
+    const { x: px, y: pz } = PLACES.portal
+    if (qi >= QI('c4_ruin') && qi <= QI('c4_after')) {
+      set('leona', px + 6, pz + 11, Math.PI * 0.85)
+      set('felix', px - 5, pz + 9, Math.PI * 1.1)
+      set('sylvia', px + 11, pz + 4, -Math.PI / 2)
+    }
+    set('masked', px, pz - 7, 0, qi >= QI('c4_ruin') && qi <= QI('c4_colossus'))
   }
 
   private setupSpawns() {
@@ -174,6 +203,13 @@ export class Game implements EnemyHost, PlayerHost {
     const { x: vx, y: vz } = PLACES.cove
     for (const [dx, dz] of [[-9, -6], [9, -5]]) this.enemies.addSpawn('corsair', vx + dx, vz + dz, true, 1)
     if (this.save.quest === QI('c3_captain')) this.wakeCaptain(false)
+    // 4장: 고요한 숲의 가면 결사, 유적에서 쏟아지는 괴물
+    const { x: fx0, y: fz0 } = PLACES.forest
+    for (const [dx, dz, k] of [[-6, -4, 'c'], [8, -10, 'w'], [-14, -16, 'c'], [2, -22, 'w'], [-20, -6, 'c'], [12, 4, 'c'], [-4, 10, 'w'], [18, -18, 'c'], [-26, -24, 'w']] as const) this.enemies.addSpawn(k === 'c' ? 'cultist' : 'wraith', fx0 + dx, fz0 + dz, true, 1)
+    this.world.setAltar(this.save.quest >= QI('c4_altar') && this.save.quest <= QI('c4_morg'))
+    if (this.save.quest === QI('c4_morg')) this.wakeMorg(false)
+    if (this.save.quest >= QI('c4_hold')) this.ruinWave()
+    if (this.save.quest === QI('c4_colossus')) this.wakeColossus(false)
     CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, this.save.quest < QI('c3_crates') ? 0 : this.save.quest > QI('c3_crates') || this.save.flags?.['crate' + i] ? 2 : 1))
   }
 
@@ -182,6 +218,31 @@ export class Game implements EnemyHost, PlayerHost {
     this.enemies.removeSpawnsOf('captain')
     this.enemies.addSpawn('captain', PLACES.cove.x, PLACES.cove.y + 4, false, 1)
     if (fresh) { this.shake(0.5); this.hint('captain', '선장은 체력이 절반 아래가 되면 바닷속 촉수를 불러내요. 붉은 원이 보이면 바로 피하세요') }
+  }
+
+  private wakeMorg(fresh: boolean) {
+    if (this.enemies.boss()) return
+    this.enemies.removeSpawnsOf('morg')
+    this.enemies.addSpawn('morg', PLACES.altar.x, PLACES.altar.y + 4, false, 1)
+    if (fresh) { this.shake(0.4); this.hint('morg', '모르그는 체력이 절반 아래가 되면 가면 문양을 여러 개 불러내요. 원이 겹치지 않는 곳으로 피하세요') }
+  }
+
+  // 유적 둘레에서 괴물이 계속 쏟아져요 (4장 뒤로는 유적이 사냥터가 돼요)
+  private ruinWave() {
+    if ((this as unknown as { _wave?: boolean })._wave) return
+    ;(this as unknown as { _wave?: boolean })._wave = true
+    const { x, y } = PLACES.portal
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.4, r = 11 + (i % 2) * 4
+      this.enemies.addSpawn((['wraith', 'cultist', 'mutant'] as const)[i % 3], x + Math.cos(a) * r, y + Math.sin(a) * r, true, 2, 7)
+    }
+  }
+
+  private wakeColossus(fresh: boolean) {
+    if (this.enemies.boss()) return
+    this.enemies.removeSpawnsOf('colossus')
+    this.enemies.addSpawn('colossus', PLACES.portal.x, PLACES.portal.y - 2, false, 1)
+    if (fresh) { this.shake(0.8); this.hint('colossus', '거신의 지진(큰 원)은 몸에서 멀리 떨어져야 피할 수 있어요. 체력이 절반 아래면 하늘에서 결정이 쏟아져요') }
   }
 
   private openPortalArea(fresh: boolean) {
@@ -270,6 +331,21 @@ export class Game implements EnemyHost, PlayerHost {
       if (r() < 0.25) this.give('mutant_shard')
       if (r() < 0.04) this.give('g_chain')
       if (r() < 0.1) this.giveWeapon('희귀'); else if (r() < 0.04) this.giveWeapon('영웅')
+    } else if (k === 'cultist' || k === 'wraith') {
+      this.giveGold(48 + Math.floor(r() * 26))
+      if (r() < 0.35) this.give('mutant_shard')
+      if (r() < 0.05) this.give('g_shard_ring'); else if (r() < 0.04) this.give('g_robe')
+      if (r() < 0.1) this.giveWeapon('희귀'); else if (r() < 0.05) this.giveWeapon('영웅')
+    } else if (k === 'morg') {
+      this.giveGold(1000)
+      this.give('mutant_shard', 5)
+      this.giveWeapon('영웅'); this.giveWeapon('영웅')
+      if (r() < 0.5) this.giveWeapon('전설')
+    } else if (k === 'colossus') {
+      this.giveGold(1600)
+      this.give('crystal', 3); this.give('iron_plate', 4)
+      this.giveWeapon('전설'); this.giveWeapon('영웅')
+      if (r() < 0.4) this.give('g_plate')
     } else if (k === 'captain') {
       this.giveGold(900)
       this.give('iron_plate', 4)
@@ -291,11 +367,12 @@ export class Game implements EnemyHost, PlayerHost {
 
   onKill(e: Enemy) {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
+    this.side.onKill(e.def.kind)
     this.player.gainXp(e.def.xp)
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
     const q = this.quest
-    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')))
+    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45))
     if (q && match) {
       this.save.questCount++
       if (this.save.questCount >= (q.count ?? 1)) {
@@ -304,6 +381,18 @@ export class Game implements EnemyHost, PlayerHost {
         else if (q.id === 'c2_skel') this.talk(DIALOG.c2_skel_done, () => this.advance())
         else if (q.id === 'c2_yeti') this.talk(DIALOG.c2_yeti_done, () => { this.advance(); this.placeNpcs() })
         else if (q.id === 'c3_camp') this.talk(DIALOG.c3_camp_done, () => this.advance())
+        else if (q.id === 'c4_forest') this.talk(DIALOG.c4_forest_done, () => this.advance())
+        else if (q.id === 'c4_morg') { this.toast('부단장 모르그를 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c4_morg_done, () => { this.advance(); this.world.setAltar(false); this.give('c4_note', 1) }), 1800) }
+        else if (q.id === 'c4_hold') this.talk(DIALOG.c4_hold_done, () => { this.advance(); this.wakeColossus(true) })
+        else if (q.id === 'c4_colossus') {
+          this.toast('변이 거신을 쓰러뜨렸어요!')
+          setTimeout(() => this.talk(DIALOG.c4_colossus_done, () => {
+            const m = this.npcs.find((n) => n.id === 'masked')
+            if (m) this.fx.burst(m.pos.clone().setY(m.pos.y + 1.2), 0x8a6aa0, 2)
+            this.advance()
+            this.give('c4_token', 1)
+          }), 1800)
+        }
         else if (q.id === 'c3_captain') { this.toast('검은 돛 선장 바르바로사를 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c3_captain_done, () => this.advance()), 1800) }
         else if (q.id === 'c2_guard') { this.world.setSeal(false); this.toast('고대 용 유적의 수호자를 쓰러뜨렸어요!'); setTimeout(() => this.talk(DIALOG.c2_guard_done, () => this.advance()), 1800) }
         else if (q.id === 'boss') {
@@ -340,7 +429,7 @@ export class Game implements EnemyHost, PlayerHost {
     return null
   }
 
-  private talk(lines: string[], done?: () => void) {
+  talk(lines: string[], done?: () => void) {
     this.dialogOpen = true
     if (document.pointerLockElement) document.exitPointerLock()
     dialogBox(lines, () => {
@@ -354,6 +443,10 @@ export class Game implements EnemyHost, PlayerHost {
     npc.avatar.root.rotation.y = Math.atan2(this.player.pos.x - npc.pos.x, this.player.pos.z - npc.pos.z)
     const q = this.quest
     if (npc.id === 'orban') {
+      const hr = this.hour()
+      if (hr >= 2 && hr < 4 && !this.save.eggs?.includes('e_owl') && !this.dialogOpen) {
+        return this.talk(['오르반: 쿨... 음냐... 발크레스트... 그 문은 열지 말라니까...', '오르반: ...응? 아, 자네로군. 이 시간에 뭘 하나. 늙은이 잠꼬대는 못 들은 걸로 하게.'], () => this.findEgg('e_owl'))
+      }
       if (q?.id === 'arrive') return this.talk(DIALOG.arrive, () => { this.advance(); this.hint('compass', '목표 방향은 나침반과 미니맵의 ◆ 표시예요. 자동 이동은 없으니 직접 찾아가 보세요') })
       if (q?.id === 'wolves_report') return this.talk(DIALOG.wolves_report, () => this.advance())
       if (q?.id === 'report') return this.talk(DIALOG.report, () => this.advance())
@@ -366,12 +459,23 @@ export class Game implements EnemyHost, PlayerHost {
       })
       if (q?.id === 'c2_letter') return this.talk(DIALOG.c2_letter, () => this.advance())
       if (q?.id === 'c3_rumor') return this.talk(DIALOG.c3_rumor, () => this.advance())
+      if (q?.id === 'c4_orban') return this.talk(DIALOG.c4_orban, () => this.advance())
+      if (q?.id === 'c4_end') return this.talk(DIALOG.c4_end, () => {
+        this.advance()
+        this.hud.banner('4장 「가면 쓴 손님」', '완료 · 서쪽 이야기 끝')
+        this.giveGold(1500)
+        this.giveWeapon('전설', undefined, '오르반의 선물:')
+        setTimeout(() => this.toast('5장부터는 동쪽 이야기가 이어져요. 다음 업데이트를 기다려 주세요! 그동안 서브 퀘스트와 비밀을 찾아보세요.'), 3800)
+      })
+      if (this.side.talk('orban')) return
       return this.talk(DIALOG.orban_idle)
     }
     if (npc.id === 'leona') {
       if (q?.id === 'watch') return this.talk(DIALOG.watch, () => this.advance())
       if (q?.id === 'c2_hazel') return this.talk(DIALOG.c2_hazel, () => this.advance())
       if (q?.id === 'c2_back') return this.talk(DIALOG.c2_back, () => this.advance())
+      if (q?.id === 'c4_leona') return this.talk(DIALOG.c4_leona, () => this.advance())
+      if (q?.id === 'c4_after') return this.talk(DIALOG.c4_after, () => { this.advance(); this.placeNpcs() })
       if (q?.id === 'c2_oath') return this.talk(DIALOG.c2_oath, () => {
         this.advance()
         this.hud.banner('2장 「기사의 맹세」', '완료')
@@ -380,13 +484,21 @@ export class Game implements EnemyHost, PlayerHost {
         // 잠시 뒤 3장이 시작돼요
         setTimeout(() => { if (this.quest?.id === 'c3_rumor' && !this.dialogOpen) { this.hud.banner('3장 「검은 돛」', '항구에 드리운 그림자'); this.toast('새 목표: 교역 도시 광장의 오르반 찾아가기') } }, 4200)
       })
+      if (this.side.talk('leona')) return
       return this.talk(DIALOG.leona_idle)
     }
     if (npc.id === 'felix') {
       if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(M)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
+      if (q?.id === 'c4_felix') return this.talk(DIALOG.c4_felix, () => this.advance())
+      if (this.side.talk('felix')) return
       return this.talk(DIALOG.felix_idle)
     }
-    if (npc.id === 'sylvia') return this.talk(DIALOG.sylvia_idle)
+    if (npc.id === 'sylvia') {
+      if (q?.id === 'c4_sylvia') return this.talk(DIALOG.c4_sylvia, () => { this.advance(); this.placeNpcs() })
+      if (this.side.talk('sylvia')) return
+      return this.talk(DIALOG.sylvia_idle)
+    }
+    if (npc.id === 'masked') return this.talk(DIALOG.masked_idle)
     if (npc.id === 'bram') {
       if (q?.id === 'c3_bram') return this.talk(DIALOG.c3_bram, () => { this.advance(); CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, 1)); this.hint('crate', '보랏빛이 새는 상자 앞에서 상호작용(E)으로 살펴볼 수 있어요') })
       if (q?.id === 'c3_end') return this.talk(DIALOG.c3_end, () => {
@@ -394,15 +506,20 @@ export class Game implements EnemyHost, PlayerHost {
         this.hud.banner('3장 「검은 돛」', '완료')
         this.giveGold(800)
         this.giveWeapon('영웅', undefined, '브람의 선물:')
-        setTimeout(() => this.toast('4장은 다음 업데이트에서 이어져요. 그동안 자유롭게 모험해 보세요!'), 3800)
+        setTimeout(() => { if (this.quest?.id === 'c4_orban' && !this.dialogOpen) { this.hud.banner('4장 「가면 쓴 손님」', '사라진 문돌'); this.toast('새 목표: 교역 도시 광장의 오르반 찾아가기') } }, 4200)
       })
+      if (this.side.talk('bram')) return
       return this.talk(DIALOG.bram_idle)
     }
     if (npc.id === 'gordon') {
       if (q?.id === 'c3_gordon') return this.talk(DIALOG.c3_gordon, () => this.advance())
+      if (this.side.talk('gordon')) return
       return this.talk(DIALOG.gordon_idle)
     }
     if (npc.id === 'merchant') {
+      const tn = this.save.talkN ??= {}
+      tn.merchant = (tn.merchant ?? 0) + 1
+      if (tn.merchant >= 30 && !this.save.eggs?.includes('e_regular')) return this.talk([`상인: ${this.save.name} 님! 이제 얼굴만 봐도 알겠네요. 오늘도 오셨군요, 우리 단골!`, '상인: 단골에게만 하는 얘긴데... 사실 저도 이 도시에 온 지 한 달밖에 안 됐어요. 쉿!'], () => this.findEgg('e_regular'))
       if (!this.save.flags?.merchantGift) {
         return this.talk(DIALOG.merchant, () => { this.save.potions = Math.min(20, this.save.potions + 3); (this.save.flags ??= {}).merchantGift = true; this.persist(); this.openPanel('shop', true) })
       }
@@ -452,6 +569,7 @@ export class Game implements EnemyHost, PlayerHost {
       return { name: '교역 도시', sub: '두 나라의 길이 만나는 곳' }
     }
     if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 26) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
+    if (Math.hypot(p.x - PLACES.altar.x, p.z - PLACES.altar.y) < 16) return { name: '고요한 숲 · 가면의 제단', sub: '선돌이 둘러선 검은 비석' }
     const near = (v: THREE.Vector2, r: number) => Math.hypot(p.x - v.x, p.z - v.y) < r
     if (near(PLACES.den, 30)) return { name: '바위 굴 입구', sub: '짐승의 발자국이 끊긴 곳' }
     if (near(PLACES.bgate, 18)) return { name: '왕국 국경 관문', sub: '여기부터 서쪽 왕국 땅' }
@@ -492,11 +610,9 @@ export class Game implements EnemyHost, PlayerHost {
       document.documentElement.style.setProperty('--accent', '#c79bff')
       document.documentElement.style.setProperty('--line', 'rgba(199,155,255,.45)')
     } else {
-      r.setSkyColors(0x4b86d6, 0xa9d0f2, 0xf3e3c8, 0xbfd8ee)
-      fog.near = 80; fog.far = 380
-      r.hemi.intensity = 1.4
-      r.hemi.color.set(0xcfe6ff); r.hemi.groundColor.set(0x5b6b45)
-      r.sun.intensity = 2.6
+      fog.near = 80
+      r.hemi.groundColor.set(0x5b6b45)
+      this.applyDaylight(true)
       document.documentElement.style.setProperty('--accent', '#e8c77a')
       document.documentElement.style.setProperty('--line', 'rgba(232,199,122,.45)')
     }
@@ -523,7 +639,8 @@ export class Game implements EnemyHost, PlayerHost {
     }
     for (const n of this.npcs) if (!(n as Npc & { hidden?: boolean }).hidden && n.pos.distanceTo(p) < 3.6) return { text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) }
     const w = this.folk.near(p)
-    if (w) return { text: `${w.name}에게 말 걸기`, run: () => this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) }
+    if (w) return { text: `${w.name}에게 말 걸기`, run: () => { if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) } }
+    if (Math.hypot(p.x - BOARD_AT.x, p.z - BOARD_AT.z) < 2.8) return { text: '의뢰 게시판 보기', run: () => this.side.openBoard() }
     if (Math.hypot(p.x - HOME_DOOR.x, p.z - HOME_DOOR.z) < 3) return { text: '내 집에 들어가기', run: () => this.fade(() => this.sys.enterHome()) }
     const deer = this.sys.nearDeer()
     if (deer) return { text: '사슴 길들이기 (들풀 3개)', run: () => this.sys.tameDeer(deer) }
@@ -581,12 +698,110 @@ export class Game implements EnemyHost, PlayerHost {
       this.talk(DIALOG.c2_spy, () => { this.advance(); n.avatar.root.visible = false; n.label.style.display = 'none'; (n as Npc & { hidden?: boolean }).hidden = true })
     }
     if (q.id === 'c3_cove') this.talk(DIALOG.c3_cove, () => { this.advance(); this.wakeCaptain(true) })
+    if (q.id === 'c4_altar') { this.world.setAltar(true); this.talk(DIALOG.c4_altar, () => { this.advance(); this.wakeMorg(true) }) }
+    if (q.id === 'c4_ruin') { ;(this.save.flags ??= {}).met_masked = true; this.shake(0.6); this.talk(DIALOG.c4_ruin, () => { this.advance(); this.ruinWave(); this.hint('hold', '유적 둘레에서 쏟아지는 괴물을 쓰러뜨려 펠릭스를 지켜요') }) }
     if (q.id === 'c2_tomb') this.talk(DIALOG.c2_tomb, () => { this.advance(); this.wakeGuardian(true) })
     // 'den' 은 굴에 들어가면 진행돼요
   }
 
+  // ───── 감정 표현 ─────
+  private command(t: string) {
+    const EMOTES: Record<string, [Anim, number]> = {
+      '/환호': ['cheer', 3], '/끄덕': ['yes', 2], '/인사': ['yes', 2], '/도리': ['no', 3], '/앉기': ['sit', 9999],
+      '/절': ['interact', 2.2], '/팔짱': ['fold', 9999], '/두리번': ['look', 9999], '/말하기': ['talk', 9999],
+    }
+    const e = EMOTES[t.split(' ')[0]]
+    if (!e) { this.hud.log('감정 표현: /인사 /환호 /끄덕 /도리 /절 /앉기 /팔짱 /두리번 /말하기', 'sys'); return }
+    if (this.player.ride || this.player.dead) return
+    this.player.emote = e[0]; this.player.emoteT = e[1]
+  }
+
+  // ───── 낮과 밤 (현실 1분 = 게임 1시간, 모두 같은 시간을 써요) ─────
+  timeShift = 0
+  hour() { return (((Date.now() / 60000 + this.timeShift) % 24) + 24) % 24 }
+  isNight() { const h = this.hour(); return h >= 20 || h < 5 }
+  private dayT = 1
+  private slowT = 0
+  private applyDaylight(force = false) {
+    if (this.zone !== 'field' || this.sys?.inHome) return
+    const h = this.hour()
+    const el = Math.sin(((h - 6) / 12) * Math.PI) // 해의 높이 (-1 ~ 1)
+    const d = THREE.MathUtils.smoothstep(el, -0.18, 0.3)
+    const dusk = Math.max(0, 1 - Math.abs(el) / 0.28) * (h > 12 ? 1 : 0.7)
+    if (!force && Math.abs(d - this.dayT) < 0.004 && dusk < 0.01) return
+    this.dayT = d
+    const C = (a: number, b: number, k: number) => new THREE.Color(a).lerp(new THREE.Color(b), k)
+    const mix = (night: number, day: number, duskC: number) => C(night, day, d).lerp(new THREE.Color(duskC), dusk * 0.55).getHex()
+    const r = this.renderer
+    r.setSkyColors(mix(0x0b1430, 0x4b86d6, 0x4a4a8a), mix(0x1c2a52, 0xa9d0f2, 0xf09a6a), mix(0x151d34, 0xf3e3c8, 0xf0c090), mix(0x1a2442, 0xbfd8ee, 0xd8a088))
+    r.hemi.intensity = 0.32 + d * 1.08
+    r.hemi.color.set(mix(0x5a6aa8, 0xcfe6ff, 0xffd0b0))
+    r.sun.intensity = 0.2 + d * 2.4
+    r.sun.color.set(mix(0x9fb4ff, 0xfff1d6, 0xffa860))
+    ;(r.scene.fog as THREE.Fog).far = 260 + d * 120
+  }
+
+  // ───── 비밀 ─────
+  findEgg(id: string) {
+    const e = EGGS.find((x) => x.id === id)
+    const eggs = (this.save.eggs ??= [])
+    if (!e || eggs.includes(id)) return
+    eggs.push(id)
+    this.onEgg(e)
+  }
+  private onEgg(e: Egg) {
+    this.hud.banner('✦ 비밀을 찾았어요', e.name)
+    this.hud.log(`비밀 「${e.name}」: ${e.desc} (${this.save.eggs!.length} / ${EGGS.length})`, 'sys')
+    this.fx.ring(this.player.pos.clone(), 0xffe6a0, 6, 1)
+    if (e.id === 'e_moon') {
+      const l = new THREE.PointLight(0xbfd8ff, 14, 16); l.position.set(SPOTS.park.x, 1.5, SPOTS.park.z); this.scene.add(l)
+      setTimeout(() => l.removeFromParent(), 8000)
+    }
+    if (e.id === 'e_bow') this.shake(0.3)
+    this.sys.checkAchievements()
+    this.persist()
+  }
+  // 비밀을 모두 찾으면 몸 둘레에 별빛이 맴돌아요
+  private aura: THREE.Points | null = null
+  private updateAura(dt: number) {
+    if ((this.save.eggs?.length ?? 0) < EGGS.length) return
+    if (!this.aura) {
+      const n = 28, pos = new Float32Array(n * 3)
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; pos[i * 3] = Math.cos(a) * 0.9; pos[i * 3 + 1] = 0.3 + (i % 7) * 0.25; pos[i * 3 + 2] = Math.sin(a) * 0.9 }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+      this.aura = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffe6a0, size: 0.09, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }))
+      this.scene.add(this.aura)
+    }
+    this.aura.position.copy(this.player.avatar.root.position)
+    this.aura.rotation.y += dt * 0.8
+    this.aura.visible = this.player.avatar.root.visible
+  }
+
+  // ───── 모험가 길드 의뢰 게시판 ─────
+  private buildBoard() {
+    const g = new THREE.Group()
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.9 })
+    for (const dx of [-1.1, 1.1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.3, 0.14), wood); p.position.set(dx, 1.15, 0); g.add(p) }
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(2.5, 1.3, 0.1), new THREE.MeshStandardMaterial({ color: 0x8a6a40, roughness: 0.85 }))
+    plank.position.set(0, 1.55, 0); g.add(plank)
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.5), wood); roof.position.set(0, 2.3, 0.08); roof.rotation.x = 0.25; g.add(roof)
+    const paper = new THREE.MeshStandardMaterial({ color: 0xf2e8d0, roughness: 1 })
+    for (const [x, y, r] of [[-0.75, 1.7, 0.05], [-0.1, 1.45, -0.08], [0.6, 1.75, 0.06], [0.75, 1.3, -0.04], [-0.6, 1.25, 0.1]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.55), paper); m.position.set(x, y, 0.06); m.rotation.z = r; g.add(m) }
+    g.position.set(BOARD_AT.x, this.world.groundAt(BOARD_AT.x, BOARD_AT.z), BOARD_AT.z)
+    g.rotation.y = BOARD_AT.yaw
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    this.scene.add(g)
+    this.world.colliders.push({ x: BOARD_AT.x, z: BOARD_AT.z, r: 0.6 })
+  }
+
   // ───── 채팅, 파티 ─────
   sendChat(text: string, party: boolean) {
+    if (text.startsWith('/')) return this.command(text.trim())
+    if (/야호/.test(text) && this.player.pos.y > 30 && !this.save.eggs?.includes('e_echo')) {
+      setTimeout(() => this.hud.log('...야호...', 'sys'), 900)
+      setTimeout(() => this.hud.log('......호......', 'sys'), 1900)
+      setTimeout(() => this.findEgg('e_echo'), 2600)
+    }
     if (party && !this.net?.party.size) { this.hud.log('파티원이 없어요', 'sys'); return }
     this.hud.log(`${party ? '[파티] ' : ''}${this.save.name}: ${text}`, party ? 'pt' : '')
     this.net?.chat(text, party)
@@ -659,6 +874,7 @@ export class Game implements EnemyHost, PlayerHost {
     const net = this.net
     const ctx: ExtraCtx & PanelCtx = {
       save: this.save, player: this.player, toast: (t) => this.toast(t),
+      sideHtml: () => this.side.listHtml(esc),
       social: net ? {
         nearby: () => [...net.remotes.values()].filter((r) => r.state && r.avatar && r.avatar.root.position.distanceTo(this.player.pos) < 40).map((r) => ({ id: r.peerId, name: r.state!.n })),
         online: (n) => !!net.peerByName(n),
@@ -778,6 +994,17 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.input.consume('interact') && target) target.run()
     this.checkReach()
     this.setZoneLook()
+    this.side.update(rawDt, this.dialogOpen || !this.canControl())
+    this.updateAura(rawDt)
+    if ((this.slowT += rawDt) > 0.5) {
+      this.slowT = 0
+      this.applyDaylight()
+      const h = this.hour()
+      this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`)
+      if (this.canControl() && !this.dialogOpen) checkSecrets({ save: this.save, hour: () => h, playerPos: () => this.player.pos, emote: () => this.player.emote, found: (e) => this.findEgg(e.id) })
+      for (const n of this.npcs) n.label.dataset.mark = this.side.mark(n.id)
+      this.folk.setMarks((name) => this.side.mark(name))
+    }
     this.sys.update(rawDt)
     if (this.canControl() && this.input.consume('mount')) void this.sys.toggleMount()
     if (this.canControl() && this.input.consume('build')) this.sys.toggleEdit()

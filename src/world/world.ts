@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
-import { buildTerrain, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y } from './terrain'
+import { buildTerrain, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y, ISLE, isleStones } from './terrain'
 import { buildTradeCity, type Deck, type Bob } from './city'
 
 const UP = new THREE.Vector3(0, 1, 0)
@@ -48,6 +48,7 @@ export class World {
     this.buildDen()
     this.buildOutposts()
     this.buildCoast()
+    this.buildSecrets()
     this.exitPortal = this.buildDungeon()
     this.buildChapter2()
   }
@@ -124,7 +125,8 @@ export class World {
       Math.hypot(x, z) > WALL_R + 6 && pathDist(x, z) > pathGap && seaD(x, z) < -7 &&
       Math.hypot(x - PLACES.camp.x, z - PLACES.camp.y) > 16 && Math.hypot(x - PLACES.cove.x, z - PLACES.cove.y) > 36 && Math.hypot(x - PLACES.hut.x, z - PLACES.hut.y) > 10 && Math.hypot(x - PLACES.bgate.x, z - PLACES.bgate.y) > 14 &&
       Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) > 18 && Math.hypot(x - PLACES.den.x, z - PLACES.den.y) > 13 &&
-      Math.hypot(x - PLACES.watch.x, z - PLACES.watch.y) > 24 && Math.hypot(x - PLACES.border.x, z - PLACES.border.y) > 34 && Math.hypot(x - PLACES.dragon.x, z - PLACES.dragon.y) > 30 && Math.hypot(x - PLACES.grave.x, z - PLACES.grave.y) > 18 && RUNE_STONES.every((r) => Math.hypot(x - r.x, z - r.y) > 5)
+      Math.hypot(x - PLACES.watch.x, z - PLACES.watch.y) > 24 && Math.hypot(x - PLACES.border.x, z - PLACES.border.y) > 34 && Math.hypot(x - PLACES.dragon.x, z - PLACES.dragon.y) > 30 && Math.hypot(x - PLACES.grave.x, z - PLACES.grave.y) > 18 && RUNE_STONES.every((r) => Math.hypot(x - r.x, z - r.y) > 5) &&
+      Math.hypot(x - PLACES.altar.x, z - PLACES.altar.y) > 13 && Math.hypot(x - PLACES.wreck.x, z - PLACES.wreck.y) > 12
     const rx = () => BOUNDS.minX + 4 + rand() * (BOUNDS.maxX - BOUNDS.minX - 8)
     const rz = () => BOUNDS.minZ + 4 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 8)
 
@@ -596,6 +598,94 @@ export class World {
     this.group.add(g)
   }
 
+  // ───── 4장 제단, 서쪽 끝 난파선, 바다 위 숨은 섬 ─────
+  altarLight!: THREE.PointLight
+  private altarGlow: THREE.MeshStandardMaterial[] = []
+  private buildSecrets() {
+    const g = new THREE.Group()
+    const shade = (o: THREE.Object3D) => o.traverse((n) => { if ((n as THREE.Mesh).isMesh) { n.castShadow = true; n.receiveShadow = true } })
+    // 고요한 숲의 제단: 둥근 돌바닥, 선돌 여섯, 가면이 새겨진 검은 비석
+    {
+      const { x, y: z } = PLACES.altar
+      const y = heightAt(x, z)
+      const floor = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.6, 0.5, 40), new THREE.MeshStandardMaterial({ color: 0x6a6a62, roughness: 0.95 }))
+      floor.position.set(x, y + 0.05, z); floor.receiveShadow = true; g.add(floor)
+      const moss = new THREE.Mesh(new THREE.RingGeometry(5.4, 7.1, 40), new THREE.MeshStandardMaterial({ color: 0x4f6a3a, roughness: 1 }))
+      moss.rotation.x = -Math.PI / 2; moss.position.set(x, y + 0.31, z); g.add(moss)
+      const stoneM = new THREE.MeshStandardMaterial({ color: 0x4a4852, roughness: 0.9 })
+      const glyph = new THREE.MeshStandardMaterial({ color: 0x2a2030, emissive: 0x8a4aff, emissiveIntensity: 0, roughness: 0.6 })
+      this.altarGlow.push(glyph)
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + 0.3
+        const sx = x + Math.cos(a) * 6.2, sz = z + Math.sin(a) * 6.2
+        const st = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.6 + (k % 3) * 0.5, 0.6), stoneM)
+        st.position.set(sx, y + 1.3, sz); st.rotation.set((k % 2 ? 0.06 : -0.05), -a, (k % 3 - 1) * 0.05); shade(st); g.add(st)
+        const gl = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.05), glyph)
+        gl.position.set(sx - Math.cos(a) * 0.32, y + 1.9, sz - Math.sin(a) * 0.32); gl.rotation.y = -a + Math.PI / 2; g.add(gl)
+        this.colliders.push({ x: sx, z: sz, r: 0.7 })
+      }
+      const ob = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.9, 3.6, 5), new THREE.MeshStandardMaterial({ color: 0x1c1a22, roughness: 0.5, metalness: 0.2 }))
+      ob.position.set(x, y + 2.05, z); shade(ob); g.add(ob)
+      // 하얀 가면 (캔버스로 그려요)
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 160
+      const c = cv.getContext('2d')!
+      c.fillStyle = '#e8e4dc'; c.beginPath(); c.ellipse(64, 80, 50, 70, 0, 0, Math.PI * 2); c.fill()
+      c.fillStyle = '#1a1420'; c.beginPath(); c.ellipse(42, 66, 13, 7, 0.3, 0, Math.PI * 2); c.ellipse(86, 66, 13, 7, -0.3, 0, Math.PI * 2); c.fill()
+      c.strokeStyle = '#7a3ad0'; c.lineWidth = 4; c.beginPath(); c.moveTo(64, 18); c.lineTo(64, 50); c.moveTo(46, 118); c.quadraticCurveTo(64, 126, 82, 118); c.stroke()
+      const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace
+      const mask = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.05), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.5 }))
+      for (const ry of [0, Math.PI]) { const mm = mask.clone(); mm.position.set(x + Math.sin(ry) * 0.72, y + 2.6, z + Math.cos(ry) * 0.72); mm.rotation.y = ry; g.add(mm) }
+      this.colliders.push({ x, z, r: 1.1 })
+      const bowlM = new THREE.MeshStandardMaterial({ color: 0x3a3440, roughness: 0.7 })
+      for (const k of [0, 1]) {
+        const bx = x + (k ? 3 : -3), bz = z + 2.6
+        const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.3, 0.9, 10), bowlM); bowl.position.set(bx, y + 0.75, bz); g.add(bowl)
+        const fire = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.8, 7), glyph); fire.position.set(bx, y + 1.5, bz); g.add(fire)
+        this.colliders.push({ x: bx, z: bz, r: 0.6 })
+      }
+      this.altarLight = new THREE.PointLight(0xa060ff, 0, 22)
+      this.altarLight.position.set(x, y + 3.5, z); g.add(this.altarLight)
+    }
+    // 서쪽 끝 해변: 반쯤 묻힌 오래된 배
+    {
+      const { x, y: z } = PLACES.wreck
+      const o = src('harbor.glb', 'Ship_Small').clone(true)
+      o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.setScalar(1.6)
+      o.traverse((n) => { const m = n as THREE.Mesh; if (m.isMesh) { const mt = (m.material as THREE.MeshStandardMaterial).clone(); mt.color.multiply(new THREE.Color(0x8a8078)); m.material = mt } })
+      const w = new THREE.Group(); w.add(o); w.position.set(x, heightAt(x, z) - 0.9, z); w.rotation.set(0.12, 2.2, 0.55)
+      shade(w); g.add(w)
+      this.colliders.push({ x, z, r: 2.8 })
+    }
+    // 바다 위 작은 섬: 물 밑 징검돌을 밟아야 닿아요
+    {
+      const top = WATER_Y + 0.62
+      const sand = new THREE.MeshStandardMaterial({ color: 0xe0cfa0, roughness: 1 })
+      const isle = new THREE.Mesh(new THREE.CylinderGeometry(ISLE.r, ISLE.r + 2.4, 2.4, 28), sand)
+      isle.position.set(ISLE.x, top - 1.2, ISLE.z); isle.receiveShadow = true; g.add(isle)
+      this.isles.push({ x: ISLE.x, z: ISLE.z, r: ISLE.r, y: top })
+      const tree = src('nature.glb', 'CommonTree_3').clone(true)
+      tree.position.set(ISLE.x - 1.5, top, ISLE.z - 1); tree.scale.setScalar(0.7); shade(tree); g.add(tree)
+      this.colliders.push({ x: ISLE.x - 1.5, z: ISLE.z - 1, r: 0.5 })
+      const chest = src('harbor.glb', 'Prop_Chest_Gold').clone(true)
+      chest.position.set(ISLE.x + 2, top, ISLE.z + 1.5); chest.rotation.y = -0.6; chest.scale.setScalar(1.1); shade(chest); g.add(chest)
+      this.colliders.push({ x: ISLE.x + 2, z: ISLE.z + 1.5, r: 0.8 })
+      const stoneM = new THREE.MeshStandardMaterial({ color: 0x4a5a5e, roughness: 0.6 })
+      for (const st of isleStones()) {
+        const y = WATER_Y + 0.1
+        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 0), stoneM)
+        m.scale.set(1, 0.28, 1); m.position.set(st.x, y - 0.12, st.z); m.rotation.y = st.x * 7.3; m.receiveShadow = true; g.add(m)
+        this.isles.push({ x: st.x, z: st.z, r: 1.25, y })
+      }
+    }
+    this.group.add(g)
+  }
+
+  /** 4장: 제단의 보랏빛 */
+  setAltar(on: boolean) {
+    this.altarLight.intensity = on ? 9 : 0
+    for (const m of this.altarGlow) m.emissiveIntensity = on ? 2 : 0
+  }
+
   private buildDen() {
     const { x, y: z } = PLACES.den
     const g = new THREE.Group()
@@ -668,7 +758,15 @@ export class World {
     if (x < -600) return 0
     const h = heightAt(x, z)
     if (z > 55) { const d = this.deckAt(x, z); if (d) return Math.max(h, d.y) }
+    if (x > 150 && z > 110) { const i = this.isleAt(x, z); if (i) return Math.max(h, i.y) }
     return h
+  }
+
+  /** 바다 위 숨은 섬과 징검돌 */
+  isles: { x: number; z: number; r: number; y: number }[] = []
+  isleAt(x: number, z: number, pad = 0) {
+    for (const i of this.isles) if (Math.hypot(x - i.x, z - i.z) < i.r + pad) return i
+    return null
   }
 
   inDungeon(x: number) { return x > 600 }
@@ -720,7 +818,14 @@ export class World {
     }
     // 바다: 잔교 위가 아니면 물가에서 멈춰요 (모래사장은 발목까지 들어갈 수 있어요)
     const allow = Math.abs(pos.x) < 84 && pos.z < 120 ? -0.4 : 1.6
-    if (seaD(pos.x, pos.z) > allow && !this.deckAt(pos.x, pos.z, -radius * 0.5)) {
+    if (seaD(pos.x, pos.z) > allow && !this.deckAt(pos.x, pos.z, -radius * 0.5) && !this.isleAt(pos.x, pos.z, -radius * 0.3)) {
+      // 징검돌이나 섬에서 한 발 헛디디면 가장 가까운 돌 가장자리로 돌아와요
+      const near = this.isleAt(pos.x, pos.z, 2.2)
+      if (near) {
+        const dx = pos.x - near.x, dz = pos.z - near.z, d = Math.hypot(dx, dz) || 1, k = Math.max(0.1, near.r - radius * 0.3 - 0.05)
+        pos.x = near.x + (dx / d) * k; pos.z = near.z + (dz / d) * k
+        return
+      }
       const d = this.deckAt(pos.x, pos.z, 1.6)
       if (d) { pos.x = Math.max(d.x0 + radius, Math.min(d.x1 - radius, pos.x)); pos.z = Math.min(d.z1 - radius, pos.z) }
       else pos.z = coastZ(pos.x) + allow

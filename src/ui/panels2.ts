@@ -4,6 +4,7 @@ import { ITEMS, addItem, removeItem, itemCount } from '../items'
 import { GEAR_SLOT_NAME, ACHIEVEMENTS, CODEX_ENEMIES, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
 import { esc } from './screens'
 import type { PanelCtx } from './panels'
+import { EGGS } from '../game/secrets'
 
 export interface SocialHooks {
   nearby(): { id: string; name: string }[]
@@ -42,6 +43,7 @@ export function achHtml(c: ExtraCtx) {
   return `<div class="achpage"><p>지금 칭호: <b>${esc(ACHIEVEMENTS.find((a) => a.id === s.title)?.title ?? '없음')}</b> ${s.title ? '<button class="btn sm" data-act="title" data-v="">떼기</button>' : ''}</p>
     ${ACHIEVEMENTS.map((a) => {
       const done = got.has(a.id)
+      if (a.secret && !done) return `<div class="ach un"><div class="am">?</div><div class="ab"><b>???</b><small class="note">숨겨진 업적</small></div></div>`
       const pr = a.progress?.(s)
       const bonus = a.titleBonus ? Object.entries(a.titleBonus).map(([k, v]) => `${({ atk: '공격력', hp: '체력', def: '방어력', crit: '치명타' } as Record<string, string>)[k]} +${v}%`).join(', ') : ''
       return `<div class="ach ${done ? 'done' : ''}"><div class="am">${done ? '✦' : '◇'}</div><div class="ab"><b>${a.name}</b><small class="note">${a.desc}</small>
@@ -59,6 +61,7 @@ export function codexHtml(c: ExtraCtx) {
   return `<div class="codex">
     <h4>몬스터</h4>${CODEX_ENEMIES.map((e) => k[e.kind] ? `<div class="cx"><b>${e.name}</b> <small class="note">처치 ${k[e.kind]}</small><p class="note">${e.desc}<br>사는 곳: ${e.where}</p></div>` : `<div class="cx un"><b>???</b><p class="note">아직 만나지 못했어요. 사는 곳: ${e.where}</p></div>`).join('')}
     <h4>인물</h4>${CODEX_PEOPLE.map((p) => s.flags?.['met_' + p.id] ? `<div class="cx"><b>${p.name}</b><p class="note">${p.desc}</p></div>` : `<div class="cx un"><b>???</b></div>`).join('')}
+    <h4>비밀 <small class="note">${(s.eggs ?? []).length} / ${EGGS.length}</small></h4>${EGGS.filter((e) => s.eggs?.includes(e.id)).map((e) => `<div class="cx"><b>✦ ${e.name}</b><p class="note">${e.desc}</p></div>`).join('')}${EGGS.length > (s.eggs?.length ?? 0) ? `<div class="cx un"><b>??? × ${EGGS.length - (s.eggs?.length ?? 0)}</b><p class="note">아직 아무도 모르는 곳이 있어요.</p></div>` : ''}
     <h4>지역 <small class="note">${zones.size} / ${ZONES.length}</small></h4><div class="zl">${ZONES.map((z) => `<span class="${zones.has(z) ? 'on' : ''}">${zones.has(z) ? z : '???'}</span>`).join('')}</div>
   </div>`
 }
@@ -70,6 +73,8 @@ const JOURNAL: Record<string, string[]> = {
   c2_letter: DIALOG.c2_letter, c2_hazel: DIALOG.c2_hazel, c2_skel: DIALOG.c2_skel_done, c2_back: DIALOG.c2_back, c2_felix: DIALOG.c2_felix,
   c2_runes: DIALOG.c2_runes_done, c2_spy: DIALOG.c2_spy, c2_yeti: DIALOG.c2_yeti_done, c2_tomb: DIALOG.c2_tomb, c2_guard: DIALOG.c2_guard_done, c2_oath: DIALOG.c2_oath,
   c3_rumor: DIALOG.c3_rumor, c3_bram: DIALOG.c3_bram, c3_crates: DIALOG.c3_crates_done, c3_gordon: DIALOG.c3_gordon, c3_camp: DIALOG.c3_camp_done, c3_cove: DIALOG.c3_cove, c3_captain: DIALOG.c3_captain_done, c3_end: DIALOG.c3_end,
+  c4_orban: DIALOG.c4_orban, c4_leona: DIALOG.c4_leona, c4_felix: DIALOG.c4_felix, c4_forest: DIALOG.c4_forest_done, c4_altar: DIALOG.c4_altar, c4_morg: DIALOG.c4_morg_done, c4_sylvia: DIALOG.c4_sylvia,
+  c4_ruin: DIALOG.c4_ruin, c4_hold: DIALOG.c4_hold_done, c4_colossus: DIALOG.c4_colossus_done, c4_after: DIALOG.c4_after, c4_end: DIALOG.c4_end,
 }
 let openEntry = ''
 export function journalHtml(c: ExtraCtx) {

@@ -32,6 +32,7 @@ export class Hud {
       </div>
       <div class="party" data-k="party"></div>
       <div class="compass panel" data-k="compass"><div class="strip" data-k="strip"></div></div>
+      <div class="clock" data-k="clock"></div>
       <div class="bossbar panel hidden" data-k="boss"><div data-k="bossname"></div><div class="bar hp"><i data-k="bosshp"></i></div></div>
       <div class="minimap panel" data-k="minimap"><canvas width="340" height="340" data-k="map"></canvas></div>
       <div class="zone" data-k="zone"></div>
@@ -202,6 +203,8 @@ export class Hud {
     this.el.mict.textContent = talking ? '말하는 중' : this.game.save.settings.voiceMode === 'ptt' ? 'V 키로 말하기' : '듣는 중'
   }
   setDead(on: boolean) { this.el.dead.classList.toggle('hidden', !on) }
+
+  setClock(t: string) { if (this.el.clock && this.el.clock.textContent !== t) this.el.clock.textContent = t }
 
   setPrompt(text: string | null) {
     if (!text) { this.el.prompt.classList.add('hidden'); return }

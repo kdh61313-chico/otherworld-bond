@@ -18,6 +18,7 @@ export const MAP_LABELS: Label[] = [
   { name: '국경 마을 하젤', x: PLACES.border.x, z: PLACES.border.y - 34 },
   { name: '용의 무덤', x: PLACES.dragon.x, z: PLACES.dragon.y - 30 },
   { name: '옛 전장 묘지', x: PLACES.grave.x, z: PLACES.grave.y + 24 },
+  { name: '숲속 제단', x: PLACES.altar.x, z: PLACES.altar.y + 15 },
   { name: '설산 기슭', x: PLACES.yeti.x + 36, z: PLACES.yeti.y + 16 },
   { name: '고요한 숲', x: PLACES.forest.x, z: PLACES.forest.y - 44, big: true },
   { name: '어부 오두막', x: PLACES.hut.x + 6, z: PLACES.hut.y - 13 },

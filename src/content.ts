@@ -85,7 +85,7 @@ export const FURNITURE: Furniture[] = [
 ]
 
 // ───── 업적과 칭호 ─────
-export interface Achievement { id: string; name: string; desc: string; title?: string; titleBonus?: Partial<Record<'atk' | 'hp' | 'def' | 'crit', number>>; check(s: SaveData): boolean; progress?(s: SaveData): [number, number] }
+export interface Achievement { id: string; name: string; desc: string; secret?: boolean; title?: string; titleBonus?: Partial<Record<'atk' | 'hp' | 'def' | 'crit', number>>; check(s: SaveData): boolean; progress?(s: SaveData): [number, number] }
 const kills = (s: SaveData, k?: string) => (k ? s.kills?.[k] ?? 0 : Object.values(s.kills ?? {}).reduce((a, b) => a + b, 0))
 const qDone = (s: SaveData, id: string) => s.quest > QUESTS.findIndex((q) => q.id === id)
 export const ACHIEVEMENTS: Achievement[] = [
@@ -107,6 +107,31 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_tame', name: '들판의 친구', desc: '사슴 길들이기', title: '사슴 친구', check: (s) => !!s.mounts?.includes('stag') },
   { id: 'a_home', name: '내 집 마련', desc: '집에 가구 5개 놓기', title: '집주인', check: (s) => (s.house?.length ?? 0) >= 5, progress: (s) => [s.house?.length ?? 0, 5] },
   { id: 'a_friend', name: '동료', desc: '친구 1명 추가', title: '좋은 이웃', check: (s) => (s.friends?.length ?? 0) >= 1 },
+  // ── 4장 ──
+  { id: 'a_ch4', name: '가면 쓴 손님', desc: '4장을 마쳐요', title: '서쪽의 영웅', titleBonus: { hp: 5, atk: 3 }, check: (s) => qDone(s, 'c4_end') },
+  { id: 'a_colossus', name: '거신을 쓰러뜨린 자', desc: '변이 거신 처치', title: '거신 사냥꾼', titleBonus: { atk: 6, crit: 2 }, check: (s) => kills(s, 'colossus') >= 1 },
+  { id: 'a_mask40', name: '가면 사냥꾼', desc: '가면 결사원과 가면 망령 40 처치', title: '가면 벗기는 자', titleBonus: { def: 5 }, check: (s) => kills(s, 'cultist') + kills(s, 'wraith') >= 40, progress: (s) => [kills(s, 'cultist') + kills(s, 'wraith'), 40] },
+  // ── 서브 퀘스트 ──
+  { id: 'a_side5', name: '이웃의 부탁', desc: '서브 퀘스트 5개 완료', title: '친절한 모험가', titleBonus: { hp: 2 }, check: (s) => (s.sideDone?.length ?? 0) >= 5, progress: (s) => [s.sideDone?.length ?? 0, 5] },
+  { id: 'a_board10', name: '믿음직한 일꾼', desc: '게시판 의뢰 10번 완료', title: '길드의 일꾼', titleBonus: { def: 2 }, check: (s) => (s.boardN ?? 0) >= 10, progress: (s) => [s.boardN ?? 0, 10] },
+  { id: 'a_s_teo', name: '노래 속 주인공', desc: '서브 퀘스트 「노래의 재료」 완료', title: '노래 속 주인공', check: (s) => !!s.sideDone?.includes('s_teo') },
+  { id: 'a_s_leona', name: '은빛 매', desc: '레오나의 이야기 「아버지의 기사단」 완료', title: '은빛 매의 벗', titleBonus: { def: 4, hp: 2 }, check: (s) => !!s.sideDone?.includes('s_leona') },
+  { id: 'a_s_felix', name: '학원의 조수', desc: '펠릭스의 이야기 「학자의 고집」 완료', title: '학원의 조수', titleBonus: { atk: 3 }, check: (s) => !!s.sideDone?.includes('s_felix') },
+  { id: 'a_s_sylvia', name: '그림자의 친구', desc: '실비아의 이야기 「지워진 이름」 완료', title: '그림자의 친구', titleBonus: { crit: 3 }, check: (s) => !!s.sideDone?.includes('s_sylvia') },
+  { id: 'a_s_bram', name: '등대의 벗', desc: '브람의 이야기 「등대지기의 부탁」 완료', title: '등대의 벗', titleBonus: { hp: 4 }, check: (s) => !!s.sideDone?.includes('s_bram') },
+  { id: 'a_s_gordon', name: '바다의 친구', desc: '고든의 이야기 「바다가 삼킨 그물」 완료', title: '바다의 친구', titleBonus: { def: 3 }, check: (s) => !!s.sideDone?.includes('s_gordon') },
+  { id: 'a_s_orban', name: '길잡이의 제자', desc: '오르반의 이야기 「길잡이의 옛길」 완료', title: '길잡이의 제자', titleBonus: { hp: 3, atk: 3 }, check: (s) => !!s.sideDone?.includes('s_orban') },
+  // ── 숨겨진 것들 (찾기 전에는 ??? 로 보여요) ──
+  { id: 'a_h_bell', name: '잊힌 종', desc: '백 년 동안 울지 않던 종을 울렸어요', secret: true, title: '종지기', titleBonus: { hp: 4, crit: 2 }, check: (s) => !!s.sideDone?.includes('h_bell') },
+  { id: 'a_e_isle', name: '수평선 너머', desc: '바다 위 작은 섬에 닿았어요', secret: true, title: '수평선을 본 자', check: (s) => !!s.eggs?.includes('e_isle') },
+  { id: 'a_e_moon', name: '자정의 연못', desc: '연못에 뜬 두 번째 달을 봤어요', secret: true, title: '달빛 손님', check: (s) => !!s.eggs?.includes('e_moon') },
+  { id: 'a_e_bow', name: '옛 용에게 올리는 절', desc: '용의 무덤 앞에서 절을 올렸어요', secret: true, title: '용의 벗', check: (s) => !!s.eggs?.includes('e_bow') },
+  { id: 'a_e_edge', name: '세상의 끝', desc: '대륙 북서쪽 끝에 닿았어요', secret: true, title: '끝을 본 자', check: (s) => !!s.eggs?.includes('e_edge') },
+  { id: 'a_e_regular', name: '단골의 단골', desc: '상인이 당신 이름을 외웠어요', secret: true, title: '광장의 단골', check: (s) => !!s.eggs?.includes('e_regular') },
+  { id: 'a_e_owl', name: '밤을 지새운 길잡이', desc: '새벽에 조는 오르반을 만났어요', secret: true, title: '올빼미', check: (s) => !!s.eggs?.includes('e_owl') },
+  { id: 'a_e_sunset', name: '노을의 끝자락', desc: '잔교 끝에 앉아 노을을 봤어요', secret: true, title: '노을 구경꾼', check: (s) => !!s.eggs?.includes('e_sunset') },
+  { id: 'a_e_echo', name: '메아리', desc: '산이 대답했어요', secret: true, title: '산의 목소리', check: (s) => !!s.eggs?.includes('e_echo') },
+  { id: 'a_e_all', name: '비밀을 캐는 자', desc: '숨겨진 비밀을 모두 찾았어요. 몸에 별빛이 맴돌아요', secret: true, title: '비밀을 캐는 자', titleBonus: { atk: 5, hp: 5, crit: 3 }, check: (s) => (s.eggs?.length ?? 0) >= 8 },
 ]
 
 // ───── 도감 ─────
@@ -121,6 +146,10 @@ export const CODEX_ENEMIES: { kind: string; name: string; desc: string; where: s
   { kind: 'smuggler', name: '검은 돛 밀수꾼', desc: '유적의 문돌을 몰래 빼돌리는 무리. 찌르기가 날카로워요.', where: '밀수꾼 야영지' },
   { kind: 'corsair', name: '검은 돛 해적', desc: '빠른 칼놀림으로 몰아치는 여자 해적. 돌며 베기를 조심하세요.', where: '밀수꾼 야영지, 검은 돛 은신처' },
   { kind: 'captain', name: '검은 돛 선장 바르바로사', desc: '가면 쓴 손님에게 문돌을 팔아넘기던 거구의 선장. 바닷속 촉수를 부려요.', where: '검은 돛 은신처' },
+  { kind: 'cultist', name: '회색 가면 결사원', desc: '얼굴을 회색 가면으로 가린 결사의 일원. 가끔 발밑에 저주를 내려요.', where: '고요한 숲, 고대 유적' },
+  { kind: 'wraith', name: '가면 망령', desc: '가면에 깃든 원념이 떠다니는 것. 갑자기 돌진해 와요.', where: '고요한 숲, 고대 유적' },
+  { kind: 'morg', name: '가면 결사 부단장 모르그', desc: '숲속 제단을 지키던 거구. 가면 문양을 불러내 터뜨려요.', where: '고요한 숲 · 가면의 제단' },
+  { kind: 'colossus', name: '변이 거신', desc: '활짝 열린 문에서 기어 나온 거대한 변이체. 등에 보랏빛 결정을 짊어졌어요.', where: '고대 유적' },
 ]
 export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
   { id: 'orban', name: '오르반', desc: '교역 도시의 길잡이. 은퇴한 모험가로, 20년 전의 일을 무언가 알고 있어요.' },
@@ -129,9 +158,10 @@ export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
   { id: 'felix', name: '펠릭스 아더윈', desc: '마법 학원의 교수. 차원문과 옛 봉인을 연구해요. 학자는 원래 불친절하다고 우겨요.' },
   { id: 'bram', name: '항구장 브람', desc: '교역 도시 항구를 맡은 덩치 큰 사내. 목소리만큼 마음도 커요.' },
   { id: 'gordon', name: '어부 고든', desc: '서쪽 해안 오두막에 사는 늙은 어부. 바다 일이라면 모르는 게 없어요.' },
+  { id: 'masked', name: '가면 쓴 손님', desc: '문돌을 모아 첫 번째 문을 억지로 연 자. 동쪽 제국 천룡위의 패를 지니고 있었어요.' },
   { id: 'sylvia', name: '실비아 녹턴', desc: '왕국 정보부의 첩보원. 레오나를 감시하라는 명령을 받았지만, 지금은 일행의 편이에요.' },
 ]
-export const ZONES = ['교역 도시', '교역 도시 · 중앙 광장', '교역 도시 · 서문 시장', '교역 도시 · 창고 거리', '교역 도시 · 항구', '교역 도시 · 물빛 공원', '서쪽 들판', '고요한 숲', '남쪽 해안', '어부 오두막', '밀수꾼 야영지', '검은 돛 은신처', '왕국 국경 관문', '서쪽 왕국', '기사단 초소', '서쪽 왕국 · 북쪽 구릉', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '동쪽 문 밖']
+export const ZONES = ['교역 도시', '교역 도시 · 중앙 광장', '교역 도시 · 서문 시장', '교역 도시 · 창고 거리', '교역 도시 · 항구', '교역 도시 · 물빛 공원', '서쪽 들판', '고요한 숲', '남쪽 해안', '어부 오두막', '밀수꾼 야영지', '검은 돛 은신처', '왕국 국경 관문', '서쪽 왕국', '기사단 초소', '서쪽 왕국 · 북쪽 구릉', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '고요한 숲 · 가면의 제단', '동쪽 문 밖']
 
 // 방어구, 음식, 칭호에서 오는 능력치 (모두 +%)
 export function extraMods(s: SaveData) {

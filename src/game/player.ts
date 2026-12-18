@@ -67,6 +67,8 @@ export class Player {
   critRate = 0.15
   mods!: TotalMods
   ride: { speed: number; height: number } | null = null // 탈것을 탄 동안
+  emote: Anim | null = null // 감정 표현 (/앉기, /환호 …)
+  emoteT = 0
   private skillWin = 0
   private overloadT = 0
   private counterCd = 0
@@ -898,12 +900,14 @@ export class Player {
     else if (this.animLock > 0 && !(moving && this.lockT <= 0 && this.avatar.anim !== 'hit')) { /* 동작 끝날 때까지 유지 */ }
     else if (this.gliding) this.avatar.play('glide')
     else if (!this.onGround) { if (this.animLock <= 0) this.avatar.play('fall') }
+    else if (this.emote && !moving && this.inCombatT <= 0 && (this.emoteT -= dt) > 0) this.avatar.play(this.emote)
     else if (moving) {
+      this.emote = null
       const sprint = this.moveSpeed > 6
       this.avatar.play(sprint ? 'sprint' : 'run')
       this.avatar.setLoopSpeed(sprint ? this.moveSpeed / 7 : Math.max(0.6, this.moveSpeed / 4.2))
       this.animLock = 0
-    } else this.avatar.play(this.inCombatT > 0 ? 'combat' : 'idle')
+    } else { this.emote = null; this.avatar.play(this.inCombatT > 0 ? 'combat' : 'idle') }
     this.avatar.root.position.copy(this.pos)
     if (this.ride) this.avatar.root.position.y += this.ride.height
     this.avatar.root.rotation.y = this.yaw
