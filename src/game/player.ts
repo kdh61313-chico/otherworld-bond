@@ -1127,13 +1127,8 @@ export class Player {
     ).multiplyScalar(this.camDist)
     const desired = look.clone().add(off)
     const world = this.host.world
-    if (world.inDungeon(this.pos.x)) {
-      // 굴 벽 안으로 카메라가 들어가지 않게
-      const c = world.dungeonCenter
-      const dx = desired.x - c.x, dz = desired.z - c.z, d = Math.hypot(dx, dz)
-      const max = c.r - 5
-      if (d > max) { desired.x = c.x + (dx / d) * max; desired.z = c.z + (dz / d) * max }
-    }
+    // 굴 벽 안으로 카메라가 들어가지 않게
+    world.clampCam(desired)
     const g = world.groundAt(desired.x, desired.z) + 0.6
     if (desired.y < g) desired.y = g
     // 회전은 즉시, 거리 변화만 부드럽게 (마우스 회전이 늦게 따라오면 어지러워요)

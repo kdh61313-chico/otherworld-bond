@@ -122,23 +122,43 @@ export const ISLES: Isle[] = [
   { x: 2700, z: 2200, r: 110, h: 10 },
   { x: -3100, z: 1500, r: 140, h: 12 },
   { x: 6400, z: 1800, r: 160, h: 14 },
+  // 대륙 둘레 바다의 섬들
+  { x: -10000, z: -4600, r: 520, h: 34 }, // 서쪽 바다 안개섬
+  { x: -9500, z: 1200, r: 180, h: 12 },
+  { x: -8600, z: -8200, r: 420, h: 40 }, // 북서쪽 얼음섬
+  { x: 4200, z: -8350, r: 340, h: 30 },
+  { x: 9300, z: -6600, r: 480, h: 38 }, // 동쪽 바다 용비늘섬
+  { x: 9250, z: -3400, r: 150, h: 14 },
+  { x: 8900, z: 1700, r: 190, h: 12 },
+  { x: -5600, z: 2050, r: 170, h: 12 },
 ]
 
 // ───── 산맥 (선분 둘레로 솟아요) ─────
 type Range = [number, number, number, number, number, number] // ax az bx bz 폭 높이
 const RANGES: Range[] = [
-  [-1300, -600, 1200, -560, 300, 80], // 교역 도시 북쪽 장벽
-  [-3600, -4100, -600, -4500, 650, 170], // 용등 산맥 서쪽
-  [-600, -4500, 1200, -4300, 600, 190],
-  [1000, -4200, 3300, -2600, 560, 160], // 그라니트를 품은 동쪽 줄기
-  [-6300, -3200, -6050, 800, 430, 150], // 서쪽 장벽 (사막과 왕국 사이)
-  [4300, -2700, 7600, -2300, 600, 170], // 운무산
-  [-6300, -3600, -4200, -4100, 500, 110], // 변경백령 북쪽 언덕
-  [2600, -6600, 5800, -5200, 500, 120], // 황무지 바위 능선
-  [-10400, -8500, 9600, -8500, 900, 320], // 북쪽 끝 설산
-  [-4000, -7800, 3500, -7800, 650, 200],
-  [9500, -8000, 9500, 2000, 700, 210], // 동쪽 끝
-  [-10300, -8000, -10300, 2000, 600, 130], // 서쪽 끝 모래 절벽
+  [-1300, -600, 1200, -560, 300, 95], // 교역 도시 북쪽 장벽
+  [-3600, -4100, -600, -4500, 700, 290], // 용등 산맥 서쪽
+  [-600, -4500, 1200, -4300, 650, 330],
+  [1000, -4200, 3300, -2600, 600, 260], // 그라니트를 품은 동쪽 줄기
+  [-6300, -3200, -6050, 800, 460, 200], // 서쪽 장벽 (사막과 왕국 사이)
+  [4300, -2700, 7600, -2300, 650, 280], // 운무산
+  [-6300, -3600, -4200, -4100, 520, 150], // 변경백령 북쪽 언덕
+  [2600, -6600, 5800, -5200, 520, 170], // 황무지 바위 능선
+  [-4000, -7600, 3200, -7700, 700, 300], // 북쪽 끝 설산
+  [-8800, -3900, -7300, -5700, 520, 230], // 사막 북쪽 고원
+  [6200, -4100, 8300, -5600, 620, 280], // 동쪽 봉우리들
+  [-3100, -5700, -1300, -5300, 460, 170], // 설원 아랫자락
+  [7900, -1700, 8800, -3200, 420, 150], // 늪 동쪽 언덕
+  [-9400, -1500, -9000, -3500, 380, 120], // 서쪽 모래 절벽
+]
+// 홀로 솟은 큰 산 (x, z, 반지름, 높이)
+export const PEAKS: [number, number, number, number][] = [
+  [-300, -5200, 900, 520], // 천주봉 (대륙에서 가장 높은 산)
+  [6400, -3750, 650, 360], // 동쪽 영봉 (불을 뿜는 산)
+  [-7900, -4700, 600, 300],
+  [4800, -3600, 500, 260],
+  [-4700, -5200, 600, 280],
+  [1600, -7100, 550, 330],
 ]
 function segD(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
   const abx = bx - ax, abz = bz - az
@@ -152,6 +172,11 @@ export function mountainAmt(x: number, z: number) {
     const d = segD(x, z, r[0], r[1], r[2], r[3])
     if (d < r[4]) m = Math.max(m, r[5] * smooth(1 - d / r[4]))
   }
+  for (const [px, pz, pr, ph] of PEAKS) {
+    if (Math.abs(x - px) > pr || Math.abs(z - pz) > pr) continue
+    const d = Math.hypot(x - px, z - pz) / pr
+    if (d < 1) m = Math.max(m, ph * Math.pow(1 - d, 1.6))
+  }
   return m
 }
 
@@ -164,9 +189,37 @@ export const eastK = (x: number, z: number) => smooth(clamp01((x - 800) / 900)) 
 export const marchK = (x: number, z: number) => smooth(clamp01(1 - Math.hypot(x + 5100, z + 2800) / 1500))
 export const forestK = (x: number, z: number) => clamp01((fbm(x * 0.0016 + 21, z * 0.0016 - 3) - 0.42) * 3.2 + marchK(x, z) * 0.6 + smooth(clamp01(1 - Math.hypot(x - 400, z + 1700) / 1200)) * 0.35)
 
+// ───── 작은 바이옴들 (이름은 어디에도 안 떠요. 땅 색과 나무, 풀, 날씨로만 알 수 있어요) ─────
+/** 가장자리가 구불구불한 둥근 지역 */
+const blob = (x: number, z: number, cx: number, cz: number, r: number, seed: number) => {
+  const d = Math.hypot(x - cx, z - cz)
+  if (d > r * 1.6) return 0
+  const rr = r * (0.75 + fbm(x * 0.0012 + seed, z * 0.0012 - seed) * 0.6)
+  return smooth(clamp01((rr - d) / (r * 0.35)))
+}
+/** 정글: 동쪽 끝 바닷가 */
+export const jungleK = (x: number, z: number) => Math.max(blob(x, z, 8700, -1800, 1000, 3.1), blob(x, z, 9300, -6600, 380, 8.2)) * (1 - swampK(x, z) * 0.6)
+/** 사바나: 서쪽 왕국 서쪽 끝 마른 들판 */
+export const savannaK = (x: number, z: number) => blob(x, z, -5000, -900, 750, 5.4) * (1 - desertK(x, z))
+/** 버섯숲: 변경백령 북쪽 축축한 반도 */
+export const mushroomK = (x: number, z: number) => blob(x, z, -6300, -4500, 600, 7.7)
+/** 화산 지대: 동쪽 영봉 둘레 */
+export const VOLCANO = { x: 6400, z: -3750, r: 120 }
+export const volcanoK = (x: number, z: number) => blob(x, z, 6400, -3750, 850, 1.9)
+/** 자작나무 숲: 호수 공국 서북쪽 */
+export const birchK = (x: number, z: number) => blob(x, z, -2600, -3700, 750, 9.3) * (1 - snowK(x, z))
+/** 바위 고원: 검은 숲 북쪽 높은 땅 */
+export const plateauK = (x: number, z: number) => blob(x, z, -4800, -3900, 550, 4.6)
+/** 꽃들판: 들판 군데군데 */
+export const flowerK = (x: number, z: number) => {
+  const f = fbm(x * 0.0021 + 13, z * 0.0021 - 6)
+  if (f < 0.6) return 0
+  return smooth(clamp01((f - 0.6) / 0.08)) * (1 - desertK(x, z)) * (1 - snowK(x, z)) * (1 - wasteK(x, z)) * (1 - swampK(x, z)) * (1 - marchK(x, z)) * (1 - volcanoK(x, z))
+}
+
 // ───── 해안선 ─────
 export function coastMacro(x: number) {
-  return 380 + 0.055 * Math.abs(x) + Math.sin(x * 0.0011) * 160 + (fbm(x * 0.0018 + 2, 7.3) - 0.5) * 300
+  return 380 + 0.055 * Math.abs(x) + Math.sin(x * 0.0011) * 160 + (fbm(x * 0.0018 + 2, 7.3) - 0.5) * 300 + (fbm(x * 0.0005 + 6.6, 2.2) - 0.5) * 1300 + coastBend(x)
 }
 
 // ───── 큰길 ─────
@@ -248,6 +301,109 @@ export const LANDMARKS: Landmark[] = [
 ]
 for (const l of LANDMARKS) if (l.kind === 'wreck') l.z = Math.round(coastMacro(l.x) - 10)
 
+// ───── 대륙 모양 ─────
+/** 1보다 작으면 대륙 땅, 크면 바다 (남쪽 해안은 coastMacro가 따로 정해요) */
+// 대륙은 여러 덩어리(땅 조각)가 이어 붙은 모양이에요: x, z, 가로 반지름, 세로 반지름, 기울기
+const LOBES: [number, number, number, number, number][] = [
+  [-600, -2300, 3900, 2700, 0.1], // 가운데 몸통 (교역 도시, 서쪽 왕국 동부, 호수 공국)
+  [-4700, -1500, 2300, 1900, -0.3], // 서쪽 왕국과 변경백령
+  [-8000, -900, 1900, 1500, 0.4], // 사막 왕국
+  [-9000, 600, 900, 1500, -0.5], // 사막 남서쪽 반도
+  [-5400, -4300, 1500, 1000, 0.6], // 변경백령 북쪽 숲 반도
+  [-1000, -6500, 3300, 1500, -0.08], // 북방 설원
+  [-6600, -6600, 1300, 700, 0.5], // 북서쪽 얼음 곶
+  [1900, -4100, 1900, 1500, -0.4], // 용등 산맥과 자유시
+  [4300, -5700, 2100, 1300, 0.25], // 변이 황무지
+  [4400, -1400, 2500, 1800, -0.15], // 동쪽 제국
+  [6300, -3300, 1600, 1100, 0.5], // 운무산 동쪽
+  [7500, -150, 1500, 1000, 0.3], // 늪지 반도
+  [8700, -1500, 900, 1300, -0.2],
+  [2300, 500, 700, 700, 0], // 교역 도시 동남쪽 곶
+]
+export function landN(x: number, z: number) {
+  // 물가가 구불구불하도록 자리를 흔들어요
+  const wx = x + (fbm(x * 0.0004 + 1.3, z * 0.0004 - 2.2) - 0.5) * 1300 + (fbm(x * 0.0016, z * 0.0016 + 4) - 0.5) * 520 + (fbm(x * 0.006 + 2, z * 0.006) - 0.5) * 120
+  const wz = z + (fbm(x * 0.0004 - 5.1, z * 0.0004 + 3.3) - 0.5) * 1300 + (fbm(x * 0.0016 + 8, z * 0.0016) - 0.5) * 520 + (fbm(x * 0.006, z * 0.006 + 7) - 0.5) * 120
+  let sum = 0
+  const K = 0.07
+  for (const [cx, cz, rx, rz, ang] of LOBES) {
+    const c = Math.cos(ang), s2 = Math.sin(ang), dx = wx - cx, dz = wz - cz
+    const u = (dx * c + dz * s2) / rx, v = (-dx * s2 + dz * c) / rz
+    sum += Math.exp(-Math.hypot(u, v) / K)
+  }
+  let n = -K * Math.log(sum + 1e-30)
+  n += (fbm(x * 0.003 + 9, z * 0.003) - 0.5) * 0.03
+  for (const b of BAYS) { const d = Math.hypot(x - b[0], z - b[1]); if (d < b[2]) n += b[3] * smooth(1 - d / b[2]) }
+  // 교역 도시 일대와 마을 둘레는 꼭 땅으로
+  if (coreDist(x, z) < 1200) n = Math.min(n, 0.6 + 0.3 * coreDist(x, z) / 1200)
+  for (const t of CTOWNS) { if (t.isle) continue; const d = Math.hypot(x - t.x, z - t.z); if (d < t.r + 500) n = Math.min(n, 0.9 + 0.04 * (d / (t.r + 500))) }
+  return n
+}
+// 바다가 깊게 파고드는 만(+)과 바다로 뻗은 곶(-): x, z, 반지름, 세기
+const BAYS: [number, number, number, number][] = [
+  [2600, -7900, 1100, 0.25], // 북쪽 얼음 만
+  [-3300, -3600, 500, 0.0],
+]
+/** 남쪽 해안을 더 들쭉날쭉하게: 만과 반도 */
+function coastBend(x: number) {
+  let d = 0
+  for (const [cx, w, amt] of [[-6700, 650, -520], [-9300, 900, 900], [2700, 500, 520], [6100, 600, -420], [8600, 700, 700], [-2600, 380, -260]] as const) { const t = (x - cx) / w; d += amt * Math.exp(-t * t) }
+  return d
+}
+
+// ───── 강 (산에서 바다나 호수로) ─────
+export interface River { id: string; name: string; pts: [number, number][]; w0: number; w1: number; lv: number[] }
+export const RIVERS: River[] = [
+  { id: 'silver', name: '은빛강', pts: [[-2350, -1850], [-2150, -1450], [-1950, -1050], [-1700, -600], [-1640, -300], [-1600, 40], [-1560, 400], [-1520, 800]], w0: 10, w1: 28, lv: [] },
+  { id: 'mirror', name: '거울강', pts: [[-3650, -1380], [-3720, -1000], [-3780, -650], [-3880, -300], [-4000, 0], [-4120, 300], [-4180, 700]], w0: 12, w1: 26, lv: [] },
+  { id: 'jade', name: '비취강', pts: [[5050, -1560], [4900, -1250], [4780, -900], [4860, -550], [5000, -250], [5100, 150], [5160, 600]], w0: 12, w1: 30, lv: [] },
+  { id: 'moss', name: '이끼강', pts: [[6300, -2050], [6450, -1500], [6650, -900], [6800, -300], [6950, 300], [7050, 700]], w0: 10, w1: 26, lv: [] },
+  { id: 'frost', name: '서리강', pts: [[-420, -6560], [-520, -6950], [-460, -7400], [-250, -7800], [150, -8300], [250, -8800]], w0: 10, w1: 26, lv: [] },
+  { id: 'dragon', name: '용등강', pts: [[2350, -3870], [2600, -3500], [2900, -3000], [3050, -2450], [3150, -1900], [3300, -1400], [3550, -950], [3750, -400], [3850, 150], [3900, 600]], w0: 8, w1: 30, lv: [] },
+  { id: 'sand', name: '마른 강', pts: [[-7780, -900], [-7700, -400], [-7650, 100], [-7600, 600]], w0: 8, w1: 16, lv: [] },
+]
+export interface Bridge { x: number; z: number; ang: number; len: number; y: number; river: string }
+export const BRIDGES: Bridge[] = []
+function segT(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
+  const abx = bx - ax, abz = bz - az
+  return clamp01(((x - ax) * abx + (z - az) * abz) / (abx * abx + abz * abz || 1))
+}
+/** 강까지 거리와 그 자리 물높이, 강폭 */
+export function riverAt(x: number, z: number, pad = 60): { d: number; y: number; w: number; r: River; ang: number } | null {
+  let best: { d: number; y: number; w: number; r: River; ang: number } | null = null
+  for (const r of RIVERS) {
+    const n = r.pts.length
+    for (let i = 0; i < n - 1; i++) {
+      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]
+      if (x < Math.min(ax, bx) - pad || x > Math.max(ax, bx) + pad || z < Math.min(az, bz) - pad || z > Math.max(az, bz) + pad) continue
+      const t = segT(x, z, ax, az, bx, bz)
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t
+      // 물가가 구불구불하도록 살짝 흔들어요
+      const d = Math.hypot(x - px, z - pz) + (fbm(x * 0.01 + 3, z * 0.01) - 0.5) * 8
+      if (!best || d < best.d) {
+        const f = (i + t) / (n - 1)
+        best = { d, y: r.lv[i] + (r.lv[i + 1] - r.lv[i]) * t, w: r.w0 + (r.w1 - r.w0) * f, r, ang: Math.atan2(bz - az, bx - ax) }
+      }
+    }
+  }
+  return best
+}
+function riverCarve(h: number, x: number, z: number) {
+  const rv = riverAt(x, z, 80)
+  if (!rv) return h
+  const half = rv.w / 2, bank = 30
+  if (rv.d > half + bank) return h
+  // 다리 위는 길 높이 그대로
+  for (const b of BRIDGES) {
+    if (Math.abs(x - b.x) > b.len || Math.abs(z - b.z) > b.len) continue
+    const c = Math.cos(b.ang), s2 = Math.sin(b.ang), lx = (x - b.x) * c + (z - b.z) * s2, lz = -(x - b.x) * s2 + (z - b.z) * c
+    if (Math.abs(lx) < b.len / 2 + 2 && Math.abs(lz) < 3.2) return b.y
+  }
+  if (rv.d < half) { const k = 1 - (rv.d / half) ** 2; return Math.min(h, rv.y - 0.4 - 1.9 * k) }
+  const k = smooth((rv.d - half) / bank)
+  return Math.min(h, lerp(rv.y + 0.35, Math.max(h, rv.y + 0.35), k))
+}
+
 // ───── 높이 ─────
 function baseH(x: number, z: number) {
   return 9 + (fbm(x * 0.00065 + 11.3, z * 0.00065 - 4.1) - 0.45) * 40 + (fbm(x * 0.0024 + 3, z * 0.0024 + 9) - 0.5) * 16
@@ -277,6 +433,34 @@ for (const t of CTOWNS) {
   t.y = roadLevel(t.x, t.z) + Math.min(40, mountainAmt(t.x, t.z) * 0.2)
 }
 for (const l of LAKES) l.y = roadLevel(l.x, l.z) - 1.2
+// 강물 높이: 하류로 갈수록 낮아지고, 바다에 닿으면 바다 높이
+for (const r of RIVERS) {
+  let prev = Infinity
+  r.lv = r.pts.map(([x, z], i) => {
+    const last = i === r.pts.length - 1
+    let y = last ? -0.55 : Math.min(prev - 0.15, roadLevel(x, z) - 1.4)
+    const lk = lakeAt(x, z, 1.15)
+    if (i === 0 && lk) y = lk.y
+    if (z > coastMacro(x) - 40 || landN(x, z) > 0.95) y = -0.55
+    prev = y
+    return Math.max(-0.55, y)
+  })
+}
+// 큰길이 강을 건너는 곳마다 다리
+for (const road of ROADS) for (let i = 0; i < road.length - 1; i++) {
+  const [ax, az] = road[i], [bx, bz] = road[i + 1]
+  for (const r of RIVERS) for (let j = 0; j < r.pts.length - 1; j++) {
+    const [cx, cz] = r.pts[j], [dx, dz] = r.pts[j + 1]
+    const den = (bx - ax) * (dz - cz) - (bz - az) * (dx - cx)
+    if (Math.abs(den) < 1e-6) continue
+    const t = ((cx - ax) * (dz - cz) - (cz - az) * (dx - cx)) / den, u = ((cx - ax) * (bz - az) - (cz - az) * (bx - ax)) / den
+    if (t < 0 || t > 1 || u < 0 || u > 1) continue
+    const x = ax + (bx - ax) * t, z = az + (bz - az) * t
+    const w = r.w0 + (r.w1 - r.w0) * ((j + u) / (r.pts.length - 1))
+    const ry = r.lv[j] + (r.lv[j + 1] - r.lv[j]) * u
+    BRIDGES.push({ x, z, ang: Math.atan2(bz - az, bx - ax), len: w + 14, y: Math.max(ry + 2.2, roadLevel(x, z)), river: r.id })
+  }
+}
 
 /** 호수 테두리를 구불구불하게: 1보다 작으면 물속 */
 export function lakeN(l: Lake, x: number, z: number) {
@@ -323,8 +507,19 @@ export function macroHeight(x: number, z: number, coastZ: number): number {
     h = lerp(h, 0.6, smooth(clamp01((sd + 70) / 70)))
     if (sd > 0) h = 0.6 - Math.min(16, sd * 0.05 + sd * sd * 0.0004)
   }
+  // 대륙 둘레 바다: 들쭉날쭉한 해안선 밖은 깊어져요
+  const ln = landN(x, z)
+  if (ln > 0.94) {
+    const k = smooth(clamp01((ln - 0.94) / 0.035))
+    h = Math.min(h, lerp(h, 0.6, smooth(clamp01((ln - 0.94) / 0.02))))
+    if (ln > 0.96) h = Math.min(h, 0.6 - Math.min(18, (ln - 0.96) * 900))
+    void k
+  }
+  // 강
+  h = riverCarve(h, x, z)
+  { const vd = Math.hypot(x - VOLCANO.x, z - VOLCANO.z); if (vd < VOLCANO.r * 1.6) { const k = smooth(clamp01(1 - vd / (VOLCANO.r * 1.6))); h -= k * k * 150 } }
   // 섬
-  if (z > 1000) for (const i of ISLES) {
+  for (const i of ISLES) {
     if (Math.abs(x - i.x) > i.r * 1.4 || Math.abs(z - i.z) > i.r * 1.4) continue
     const n = isleN(i, x, z)
     if (n < 1) {

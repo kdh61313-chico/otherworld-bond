@@ -2,7 +2,7 @@ import { earthy } from '../engine/atmos'
 import * as THREE from 'three'
 
 import { fbm, noise, hash, smooth, clamp01 } from './noise'
-import { WORLD, CORE, BLEND, coreDist, coastMacro, macroHeight, roadDist, desertK, snowK, swampK, wasteK, eastK, marchK, mountainAmt, CTOWNS, lakeAt, LANDMARKS } from './continent'
+import { WORLD, CORE, BLEND, coreDist, coastMacro, macroHeight, roadDist, desertK, snowK, swampK, wasteK, eastK, marchK, mountainAmt, CTOWNS, lakeAt, LANDMARKS, riverAt, jungleK, savannaK, mushroomK, volcanoK, birchK, plateauK, flowerK } from './continent'
 export { fbm }
 
 // 지도 위의 주요 장소
@@ -241,7 +241,9 @@ function groundDetail() {
 const C = (h: number) => new THREE.Color(h)
 const GRASS_A = C(0x6fae4c), GRASS_B = C(0x9cc25a), DIRT = C(0xc8a874), STONE = C(0xb9b3a6), ROCK = C(0x8a8578), ROCK2 = C(0x6e6a62)
 const SAND = C(0xe2cf9c), WET = C(0x8a7a58), FOREST = C(0x4f7d3a), EAST_A = C(0x9db65a), EAST_B = C(0xbfbf6a), MARCH = C(0x3f6534), LAKE_G = C(0x62a85e)
-const DUNE_A = C(0xe6c88e), DUNE_B = C(0xd4a466), SNOW_A = C(0xf2f6fa), SNOW_B = C(0xcdd8e6), SWAMP_A = C(0x5c6c3a), SWAMP_B = C(0x46522e), MUD = C(0x3c3826)
+const DUNE_A = C(0xe6c88e), DUNE_B = C(0xd4a466), SNOW_A = C(0xdfe6ee), SNOW_B = C(0xbcc8d6), SWAMP_A = C(0x5c6c3a), SWAMP_B = C(0x46522e), MUD = C(0x3c3826)
+const JUNGLE_A = C(0x2c6626), JUNGLE_B = C(0x3f7a2c), SAV_A = C(0xc4b062), SAV_B = C(0xa6964e), MYC_A = C(0x7a5c78), MYC_B = C(0x5a4658)
+const ASH_A = C(0x37332f), ASH_B = C(0x5a524a), EMBER = C(0x7a3a22), BIRCH_G = C(0x94c45e), PLAT_A = C(0x9e9686), PLAT_B = C(0x7f7a6c), MEADOW = C(0x8ccc5c)
 const WASTE_A = C(0x6c5a74), WASTE_B = C(0x8e6a8e), PAVE = C(0xb2a690), SNOWROAD = C(0xbcc4cc), DESROAD = C(0xc89a5a)
 const tmpA = new THREE.Color(), tmpB = new THREE.Color(), tmpM = new THREE.Color()
 
@@ -267,13 +269,20 @@ function macroColor(x: number, z: number, h: number, slope: number, c: THREE.Col
   const dk = desertK(x, z); if (dk > 0) c.lerp(tmpA.copy(DUNE_A).lerp(DUNE_B, f1 * 1.2 - 0.1), dk)
   const sk = swampK(x, z); if (sk > 0) { tmpA.copy(SWAMP_A).lerp(SWAMP_B, f1); if (h < 1.0) tmpA.lerp(MUD, 0.7); c.lerp(tmpA, sk) }
   const wk = wasteK(x, z); if (wk > 0) c.lerp(tmpA.copy(WASTE_A).lerp(WASTE_B, f1 * 1.3 - 0.2), wk)
+  const jk = jungleK(x, z); if (jk > 0) c.lerp(tmpA.copy(JUNGLE_A).lerp(JUNGLE_B, f1), jk * 0.85)
+  const vk2 = savannaK(x, z); if (vk2 > 0) c.lerp(tmpA.copy(SAV_A).lerp(SAV_B, f1 * 1.2 - 0.1).lerp(GRASS_B, clamp01(f2 - 0.55) * 0.8), vk2 * 0.9)
+  const mu = mushroomK(x, z); if (mu > 0) c.lerp(tmpA.copy(MYC_A).lerp(MYC_B, f1).lerp(MARCH, clamp01(0.5 - f2) * 0.8), mu * 0.85)
+  const bk = birchK(x, z); if (bk > 0) c.lerp(BIRCH_G, bk * 0.55)
+  const pk = plateauK(x, z); if (pk > 0) c.lerp(tmpA.copy(PLAT_A).lerp(PLAT_B, f1 * 1.3 - 0.15).lerp(GRASS_B, clamp01(0.45 - f2) * 0.7), pk * 0.85)
+  const fk = flowerK(x, z); if (fk > 0) c.lerp(MEADOW, fk * 0.6)
+  const vo = volcanoK(x, z); if (vo > 0) { tmpA.copy(ASH_A).lerp(ASH_B, f1 * 1.3 - 0.2); const cr = fbm(x * 0.05 + 3, z * 0.05); if (cr > 0.62) tmpA.lerp(EMBER, clamp01((cr - 0.62) * 8) * 0.8); c.lerp(tmpA, vo) }
   const nk = snowK(x, z)
   // 산비탈은 바위, 높은 곳은 눈
   const m = mountainAmt(x, z)
   const rocky = clamp01((slope - 0.42) * 3.2) * (m > 10 || h > 30 ? 1 : 0.6)
-  if (rocky > 0) c.lerp(tmpA.copy(ROCK).lerp(ROCK2, f1), rocky)
+  if (rocky > 0) c.lerp(tmpA.copy(ROCK).lerp(ROCK2, f1).lerp(ASH_A, vo * 0.85), rocky)
   if (nk > 0) c.lerp(tmpA.copy(SNOW_A).lerp(SNOW_B, f1 * 0.8 + rocky * 0.4), nk * (1 - rocky * 0.55))
-  const cap = clamp01((h - 135 + f2 * 40) / 25) * (1 - rocky * 0.5)
+  const cap = clamp01((h - 135 + f2 * 40) / 25) * (1 - rocky * 0.5) * (1 - vo)
   if (cap > 0) c.lerp(SNOW_A, cap)
   // 길
   const rd = roadDist(x, z)
@@ -282,6 +291,8 @@ function macroColor(x: number, z: number, h: number, slope: number, c: THREE.Col
   const sd = z - coastZ(x)
   if (sd > -45) c.lerp(SAND, clamp01((sd + 45) / 28))
   if (sd > 0 || h < 0.3) c.copy(SAND).lerp(WET, clamp01(-h / 3))
+  const rv = riverAt(x, z, 50)
+  if (rv && rv.d < rv.w / 2 + 7) c.lerp(sk > 0.3 ? MUD : tmpA.copy(SAND).lerp(WET, 0.35), smooth(clamp01((rv.w / 2 + 7 - rv.d) / 6)) * 0.8)
   const lake = lakeAt(x, z, 1.12)
   if (lake && h < lake.y + 1.2) c.lerp(sk > 0.3 ? MUD : SAND, 0.75)
   // 도시 안 땅

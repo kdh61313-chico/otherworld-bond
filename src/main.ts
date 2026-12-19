@@ -154,7 +154,15 @@ async function startGame(save: SaveData) {
     location.reload()
   })
   mode = 'game'
-  if (location.search.includes('debug')) (globalThis as unknown as { __game: Game }).__game = game
+  if (location.search.includes('debug')) {
+    (globalThis as unknown as { __game: Game }).__game = game
+    void import('./world/caves').then(({ caveAt, caveDoor, CAVES }) => {
+      const G = globalThis as unknown as Record<string, unknown>
+      G.__chestOf = (x: number) => { const c = caveAt(x)!; return [c.chest.x + 1.2, 0, c.chest.z + 1.2] }
+      G.__door = (i: number) => caveDoor(CAVES[i])
+      G.__exitOf = (x: number) => { const c = caveAt(x)!; return [c.exit.x, 0, c.exit.z] }
+    })
+  }
 }
 
 let last = performance.now()

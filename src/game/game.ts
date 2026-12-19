@@ -33,7 +33,10 @@ import { buildTown, buildLandmark } from '../world/towns'
 import { Travel, CORE_STONE, CORE_FERRY } from './travel'
 import { trialQuests, masterGuide, mastersIn, masterOf, trialSpot } from './masters'
 import type { EnemyKind } from '../data'
-import { CTOWNS as CTOWNS_ALL, type CTown } from '../world/continent'
+import { CTOWNS as CTOWNS_ALL, type CTown, desertK, snowK, jungleK, mushroomK, volcanoK, flowerK, savannaK } from '../world/continent'
+import { Weather, type WeatherKind } from '../engine/weather'
+import { CAVES, CAVE_LOOK, caveAt, caveDoor, type CaveLayout } from '../world/caves'
+ITEMS.cave_gem = { id: 'cave_gem', name: '굴 결정', type: 'material', rarity: '희귀', desc: '깊은 굴 바닥에서 자란 빛나는 결정. 장인들이 비싸게 사 가요', price: 120 }
 
 interface Npc { id: string; name: string; avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement; yaw: number }
 
@@ -166,7 +169,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.hud.hint('move', this.touch
       ? '왼쪽 조이스틱으로 이동하고, 화면 오른쪽을 끌어 카메라를 돌려요. 길 안내는 위쪽 나침반의 ◆ 표시예요'
       : '이동은 WASD, 화면을 클릭하면 마우스로 카메라를 돌려요. 길 안내는 위쪽 나침반의 ◆ 표시를 따라가요')
-    if (this.world.inDungeon(this.player.pos.x)) this.enterDungeon(false)
+    { const cv = caveAt(this.player.pos.x); if (cv) this.enterCave(cv, false); else if (this.world.inDungeon(this.player.pos.x)) this.enterDungeon(false) }
   }
 
   // ───── 대륙: 도시·이름난 곳을 가까이 가면 짓고, 멀어지면 치워요 ─────
@@ -754,11 +757,54 @@ export class Game implements EnemyHost, PlayerHost {
     this.setZoneLook()
   }
 
+  // ───── 들어갈 수 있는 동굴 ─────
+  private caveSpawns: unknown[] = []
+  private enterCave(c: CaveLayout, fromOutside: boolean) {
+    const p = this.player
+    if (fromOutside) { p.pos.copy(c.spawn); p.camYaw = 0; p.yaw = Math.PI }
+    for (const s of this.caveSpawns) this.enemies.removeSpawn(s)
+    this.caveSpawns = []
+    const L = CAVE_LOOK[c.def.theme], n = c.rooms.length - 2
+    c.rooms.forEach((room, k) => {
+      if (k === 0) return
+      const group = L.foes[k % L.foes.length]
+      group.forEach((kind, j) => { const a = j * 2.3 + k; this.caveSpawns.push(this.enemies.addSpawn(kind, room.x + Math.cos(a) * room.r * 0.4, room.z + Math.sin(a) * room.r * 0.4, true, c.level, 90)) })
+      if (k === n) this.caveSpawns.push(this.enemies.addSpawn(L.boss, room.x, room.z, true, c.level + 3, 600))
+    })
+    this.setZoneLook()
+    this.renderer.hemi.color.set(L.light)
+    this.renderer.hemi.groundColor.set(new THREE.Color(L.floor).multiplyScalar(0.6))
+    this.hud.banner(c.def.name, c.def.desc)
+    this.onZone(c.def.name)
+  }
+  private leaveCave(c: CaveLayout) {
+    for (const s of this.caveSpawns) this.enemies.removeSpawn(s)
+    this.caveSpawns = []
+    const d = caveDoor(c.def)
+    this.player.pos.set(d.x, this.world.groundAt(d.x, d.z), d.z)
+    this.player.camYaw = d.face
+    this.player.yaw = d.face
+    this.setZoneLook()
+  }
+  private openCaveChest(c: CaveLayout) {
+    ;(this.save.caveDay ??= {})[c.def.id] = new Date().toDateString()
+    this.giveGold(120 + c.level * 10)
+    this.give('cave_gem', 1 + (Math.random() < 0.4 ? 1 : 0), '상자에서:')
+    if (Math.random() < 0.5) this.give('mutant_shard', 2, '상자에서:')
+    const roll = Math.random()
+    if (roll < 0.08) this.giveWeapon('영웅', undefined, '상자에서:')
+    else if (roll < 0.38) this.giveWeapon('희귀', undefined, '상자에서:')
+    this.fx.ring(c.chest.clone().setY(0.5), 0xffd76a, 4, 0.8)
+    this.persist()
+  }
+
   private fade(fn: () => void) { inkTransition(fn) }
 
   zoneInfo(): { name: string; sub: string } {
     const p = this.player.pos
     if (this.sys?.inHome) return { name: '내 집', sub: `${this.save.name}의 보금자리` }
+    const cv = caveAt(p.x)
+    if (cv) return { name: cv.def.name, sub: cv.def.desc }
     if (this.world.inDungeon(p.x)) return { name: '철갑 짐승의 굴', sub: '변이의 숨결이 고인 곳' }
     if (Math.hypot(p.x, p.z) < WALL_R + 2) {
       if (p.z > 54) return { name: '교역 도시 · 항구', sub: '배와 짐과 소문이 모이는 부두' }
@@ -880,7 +926,17 @@ export class Game implements EnemyHost, PlayerHost {
     const node = this.sys.nearNode()
     if (node) cands.push({ d: 2.2, text: node.kind === 'herb' ? '약초 캐기' : node.kind === 'ore' ? '광석 캐기' : '낚시하기', run: () => this.sys.gather(node) })
     if (cands.length) { cands.sort((a, b) => a.d - b.d); return cands[0] }
+    const inCave = caveAt(p.x)
+    if (inCave) {
+      if (Math.hypot(p.x - inCave.exit.x, p.z - inCave.exit.z) < 3.4) return { text: '굴 밖으로 나가기', run: () => this.fade(() => this.leaveCave(inCave)) }
+      if (Math.hypot(p.x - inCave.chest.x, p.z - inCave.chest.z) < 2.8) {
+        if (this.save.caveDay?.[inCave.def.id] === new Date().toDateString()) return { text: '빈 상자 (내일 다시 채워져요)', run: () => {} }
+        return { text: '보물 상자 열기', run: () => this.openCaveChest(inCave) }
+      }
+      return null
+    }
     if (!this.world.inDungeon(p.x)) {
+      for (const c of CAVES) if (Math.hypot(p.x - c.x, p.z - c.z) < 6.5) return { text: `${c.name}에 들어가기`, run: () => this.fade(() => this.enterCave(caveAt(40000 + CAVES.indexOf(c) * 900)!, true)) }
       if (Math.hypot(p.x - PLACES.den.x, p.z - PLACES.den.y) < 8) {
         if (this.save.quest >= QI('den')) return { text: '굴로 들어가기', run: () => this.fade(() => this.enterDungeon(true)) }
         return { text: '어두운 굴 (아직은 들어갈 이유가 없어요)', run: () => {} }
@@ -998,7 +1054,8 @@ export class Game implements EnemyHost, PlayerHost {
     r.hemi.color.set(mix(0x5a6aa8, 0xcfe6ff, 0xffd0b0))
     r.sun.intensity = 0.2 + d * 2.4
     r.sun.color.set(mix(0x9fb4ff, 0xfff1d6, 0xffa860))
-    ;(r.scene.fog as THREE.Fog).far = 260 + d * 120
+    this.fogBase = 260 + d * 120
+    ;(r.scene.fog as THREE.Fog).far = this.fogBase
   }
 
   // ───── 비밀 ─────
@@ -1023,6 +1080,21 @@ export class Game implements EnemyHost, PlayerHost {
   }
   // 비밀을 모두 찾으면 몸 둘레에 별빛이 맴돌아요
   private aura: THREE.Points | null = null
+  private weather: Weather | null = null
+  private fogBase = 380
+  // 그 자리의 하늘: 이름 대신 내리는 것과 안개로 땅이 달라졌음을 느껴요
+  private pickWeather(): WeatherKind {
+    const p = this.player.pos
+    if (this.zone !== 'field' || this.sys.inHome) return 'none'
+    const x = p.x, z = p.z
+    if (volcanoK(x, z) > 0.45) return 'ash'
+    if (snowK(x, z) > 0.55 || p.y > 140) return 'snow'
+    if (desertK(x, z) > 0.6 && Math.sin(this.hour() * 0.7 + x * 0.0003) > -0.2) return 'sand'
+    if (mushroomK(x, z) > 0.45) return 'spore'
+    if (jungleK(x, z) > 0.5 && Math.sin(this.hour() * 0.9) > 0.1) return 'rain'
+    if ((flowerK(x, z) > 0.4 || savannaK(x, z) > 0.6) && !this.isNight()) return 'pollen'
+    return 'none'
+  }
   private updateAura(dt: number) {
     if ((this.save.eggs?.length ?? 0) < EGGS.length) return
     if (!this.aura) {
@@ -1388,11 +1460,15 @@ export class Game implements EnemyHost, PlayerHost {
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())
     this.updateAura(rawDt)
+    if (!this.weather) this.weather = new Weather(this.scene)
+    this.weather.update(rawDt, this.player.pos)
+    if (this.zone === 'field' && !this.sys.inHome) (this.renderer.scene.fog as THREE.Fog).far = this.fogBase * this.weather.fogScale()
     if ((this.slowT += rawDt) > 0.5) {
       this.slowT = 0
       if (!this.world.inDungeon(this.player.pos.x) && !this.sys.inHome) this.fog.reveal(this.player.pos.x, this.player.pos.z, Math.abs(this.player.pos.x) < 500 && Math.abs(this.player.pos.z) < 450 ? 70 : 180)
       if (!this.world.inDungeon(this.player.pos.x) && !this.sys.inHome) this.travel.update()
       this.applyDaylight()
+      this.weather?.set(this.pickWeather())
       const h = this.hour()
       this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`)
       if (this.canControl() && !this.dialogOpen) checkSecrets({ save: this.save, hour: () => h, playerPos: () => this.player.pos, emote: () => this.player.emote, found: (e) => this.findEgg(e.id) })

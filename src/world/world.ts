@@ -3,6 +3,8 @@ import { tickEnemyFx } from '../game/enemy'
 import { interiors, watery, windowPanes } from '../engine/atmos'
 import * as THREE from 'three'
 import { INTERIORS, WINDOW_PANES, Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
+import { WORLD, VOLCANO } from './continent'
+import { buildCaveInteriors, buildCaveEntrances, caveAt, caveClamp } from './caves'
 import { OFFMAP, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y, ISLE, isleStones } from './terrain'
 import { buildTradeCity, signBoard, type Deck, type Bob } from './city'
 import { buildRealms, type RealmOut, type RealmId } from './realms'
@@ -53,6 +55,9 @@ export class World {
     this.stream = new Streamer({ group: this.group, chunks: this.chunks, addDynamic: (k, c, b) => this.addDynamic(k, c, b), removeDynamic: (k) => this.removeDynamic(k) }, quality)
     this.water = this.buildCity()
     this.buildSea()
+    this.buildLava()
+    buildCaveInteriors(this.group)
+    buildCaveEntrances(this.group)
     this.buildField(quality)
     this.portalCore = this.buildPortal()
     this.buildDen()
@@ -82,13 +87,53 @@ export class World {
     return c.water
   }
 
+  // ───── 동쪽 영봉 분화구의 용암 ─────
+  private buildLava() {
+    const n = 512, cv = document.createElement('canvas'); cv.width = cv.height = n
+    const c = cv.getContext('2d')!
+    const bg = c.createRadialGradient(n / 2, n / 2, 20, n / 2, n / 2, n / 2)
+    bg.addColorStop(0, '#ff8a2a'); bg.addColorStop(0.55, '#c83a0a'); bg.addColorStop(1, '#3a0e04')
+    c.fillStyle = bg; c.fillRect(0, 0, n, n)
+    let sd = 5
+    const r = () => ((sd = (sd * 16807) % 2147483647) / 2147483647)
+    // 식어서 굳은 검은 껍질 조각들
+    for (let k = 0; k < 70; k++) {
+      const x = r() * n, y = r() * n, w = 14 + r() * 46
+      c.fillStyle = `rgba(${30 + r() * 30},${8 + r() * 10},4,${0.55 + r() * 0.35})`
+      c.beginPath(); c.moveTo(x + w, y)
+      for (let a = 0.6; a < 6.3; a += 0.6) c.lineTo(x + Math.cos(a) * w * (0.6 + r() * 0.5), y + Math.sin(a) * w * (0.5 + r() * 0.5))
+      c.closePath(); c.fill()
+    }
+    // 껍질 틈으로 흐르는 밝은 줄기
+    c.lineCap = 'round'; c.shadowColor = '#ffb040'; c.shadowBlur = 10
+    for (let k = 0; k < 30; k++) {
+      c.strokeStyle = r() > 0.5 ? '#ffd870' : '#ff8a20'; c.lineWidth = 1.5 + r() * 3
+      let x = r() * n, y = r() * n
+      c.beginPath(); c.moveTo(x, y)
+      for (let j = 0; j < 3; j++) { const nx = x + (r() - 0.5) * 120, ny = y + (r() - 0.5) * 120; c.quadraticCurveTo(x + (r() - 0.5) * 80, y + (r() - 0.5) * 80, nx, ny); x = nx; y = ny }
+      c.stroke()
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.wrapS = tex.wrapT = THREE.MirroredRepeatWrapping; tex.repeat.set(1.4, 1.4); tex.colorSpace = THREE.SRGBColorSpace
+    const m = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.7 })
+    const lava = new THREE.Mesh(new THREE.CircleGeometry(VOLCANO.r * 0.62, 40), m)
+    lava.rotation.x = -Math.PI / 2
+    lava.position.set(VOLCANO.x, heightAt(VOLCANO.x, VOLCANO.z) + 9, VOLCANO.z)
+    lava.onBeforeRender = () => { tex.offset.x = Math.sin(performance.now() * 0.00005) * 0.15; tex.offset.y = Math.cos(performance.now() * 0.00004) * 0.15 }
+    this.group.add(lava)
+  }
+
   // ───── 바다: 해안선을 따라 자른 넓은 물판 ─────
   private buildSea() {
     const shape = new THREE.Shape()
-    const x0 = BOUNDS.minX - 1500, x1 = BOUNDS.maxX + 1500
-    shape.moveTo(x0, -(coastZ(x0) - 2))
-    for (let x = x0 + 4; x <= x1; x += Math.abs(x) < 700 ? 4 : 12) shape.lineTo(x, -(coastZ(x) - 2))
-    shape.lineTo(x1, -(BOUNDS.maxZ + 4000)); shape.lineTo(x0, -(BOUNDS.maxZ + 4000)); shape.closePath()
+    // 대륙 둘레 바다 전체 (땅이 위를 덮어요). 교역 도시 앞바다만 해안선을 따라 잘라요
+    const x0 = WORLD.minX - 4000, x1 = WORLD.maxX + 4000, cx0 = BOUNDS.minX - 300, cx1 = BOUNDS.maxX + 300
+    shape.moveTo(x0, -(WORLD.minZ - 4000))
+    shape.lineTo(x1, -(WORLD.minZ - 4000)); shape.lineTo(x1, -(WORLD.maxZ + 4000)); shape.lineTo(x0, -(WORLD.maxZ + 4000)); shape.closePath()
+    const hole = new THREE.Path()
+    hole.moveTo(cx0, -(coastZ(cx0) - 2))
+    for (let x = cx0; x <= cx1; x += 4) hole.lineTo(x, -(coastZ(x) - 2))
+    hole.lineTo(cx1, -(BOUNDS.minZ - 300)); hole.lineTo(cx0, -(BOUNDS.minZ - 300)); hole.closePath()
+    shape.holes.push(hole)
     const geo = new THREE.ShapeGeometry(shape)
     geo.rotateX(-Math.PI / 2)
     const uv = geo.attributes.uv as THREE.BufferAttribute, pos = geo.attributes.position as THREE.BufferAttribute
@@ -1007,6 +1052,14 @@ export class World {
   }
 
   inDungeon(x: number) { return x > OFFMAP }
+  /** 굴이나 던전 안에서 카메라가 벽 밖으로 나가지 않게 */
+  clampCam(p: THREE.Vector3) {
+    if (!this.inDungeon(p.x)) return
+    const cv = caveAt(p.x)
+    if (cv) { caveClamp(cv, p, 1.5); return }
+    const dx = p.x - DUNGEON.x, dz = p.z - DUNGEON.z, d = Math.hypot(dx, dz), max = DUNGEON.r - 5
+    if (d > max) { p.x = DUNGEON.x + (dx / d) * max; p.z = DUNGEON.z + (dz / d) * max }
+  }
 
   dungeonCenter = DUNGEON
 
@@ -1045,6 +1098,8 @@ export class World {
   resolve(pos: THREE.Vector3, radius = 0.5) {
     if (pos.x < -OFFMAP) return
     if (this.inDungeon(pos.x)) {
+      const cv = caveAt(pos.x)
+      if (cv) { caveClamp(cv, pos, radius); return }
       const dx = pos.x - DUNGEON.x, dz = pos.z - DUNGEON.z
       const d = Math.hypot(dx, dz)
       if (d > DUNGEON.r) { pos.x = DUNGEON.x + (dx / d) * DUNGEON.r; pos.z = DUNGEON.z + (dz / d) * DUNGEON.r }

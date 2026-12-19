@@ -187,7 +187,7 @@ export class Renderer {
             uv -= dir;
             vec3 s = texture2D(tDiffuse, clamp(uv, 0.0, 1.0)).rgb;
             float l = dot(s, vec3(0.299, 0.587, 0.114));
-            acc += s * smoothstep(0.82, 1.15, l) * decay;
+            acc += s * smoothstep(0.95, 1.35, l) * decay;
             decay *= 0.955;
           }
           acc /= 40.0;
@@ -196,7 +196,7 @@ export class Renderer {
         }`,
     })
     this.composer.addPass(this.rays)
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.36, 0.5, 0.86)
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.34, 0.5, 1.3)
     this.composer.addPass(this.bloom)
     this.composer.addPass(new OutputPass())
     // 색감: 따뜻한 빛, 짙은 채도, 부드러운 대비, 가장자리 어둡게

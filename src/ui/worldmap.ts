@@ -1,6 +1,7 @@
 // 대륙 전체 양피지 지도: 32m마다 땅 높이를 재서 바탕을 칠하고, 길·나라 경계·도시·이름난 곳을 잉크로 그려요.
 // 처음 한 번만 그리고 미니맵과 큰 지도가 같이 써요. 교역 도시 일대는 자세한 지도(mapart)를 위에 겹쳐요.
 import { heightAt, fbm, WATER_Y } from '../world/terrain'
+import { RIVERS, BRIDGES } from '../world/continent'
 import { WORLD, NATIONS, CTOWNS, LANDMARKS, LAKES, nationAt, roadSegs, mountainAmt, desertK, snowK, swampK, wasteK, lakeAt, type CTown } from '../world/continent'
 
 export const WS = 0.125 // 1m = 0.125px (8m가 1픽셀)
@@ -64,6 +65,21 @@ export function paintWorld(): HTMLCanvasElement {
     if (a !== b2 || a !== c2) x.fillRect(i * G * WS - 1, j * G * WS - 1, 2.4, 2.4)
   }
   for (const l of LAKES) { x.beginPath(); x.ellipse(px(l.x), pz(l.z), l.r * WS * 0.92, l.r * WS * 0.8, 0, 0, 7); x.strokeStyle = 'rgba(58,36,18,0.35)'; x.lineWidth = 1; x.stroke() }
+
+  // 강: 파란 잉크 선 (하류로 갈수록 굵게), 이름
+  for (const r of RIVERS) {
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      x.beginPath(); x.moveTo(px(r.pts[i][0]), pz(r.pts[i][1])); x.lineTo(px(r.pts[i + 1][0]), pz(r.pts[i + 1][1]))
+      x.strokeStyle = 'rgba(52, 96, 140, 0.85)'; x.lineWidth = 1.2 + 2.2 * (i / (r.pts.length - 1)); x.lineCap = 'round'; x.stroke()
+    }
+    const m = r.pts[Math.floor(r.pts.length / 2)]
+    x.save(); x.font = 'italic 10px serif'; x.fillStyle = 'rgba(40, 80, 130, 0.9)'; x.textAlign = 'left'; x.fillText(r.name, px(m[0]) + 6, pz(m[1])); x.restore()
+  }
+  for (const b of BRIDGES) { x.fillStyle = 'rgba(58,36,18,0.9)'; x.fillRect(px(b.x) - 2, pz(b.z) - 2, 4, 4) }
+  // 바다 이름
+  x.save(); x.font = 'italic 16px serif'; x.fillStyle = 'rgba(30, 60, 100, 0.55)'; x.textAlign = 'center'
+  for (const [n, sx, sz] of [['서쪽 큰바다', -10000, -2500], ['북쪽 얼음바다', -200, -8900], ['동쪽 해', 9250, -2300], ['남쪽 청파해', 0, 2300], ['안쪽 바다', 4000, -4000]] as const) x.fillText(n, px(sx), pz(sz))
+  x.restore()
 
   // 3) 산 봉우리 그림
   let seed = 3

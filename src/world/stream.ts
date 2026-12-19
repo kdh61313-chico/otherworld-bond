@@ -2,6 +2,8 @@
 // 땅 조각 → 나무·풀·바위 → 몬스터 순서로 채우고, 도시와 마을은 가까이 가면 지어요
 import * as THREE from 'three'
 import { heightAt, groundColor, terrainMaterial, coastZ, WATER_Y } from './terrain'
+import { CAVES } from './caves'
+import { RIVERS, BRIDGES, riverAt, jungleK, savannaK, mushroomK, volcanoK, birchK, plateauK, flowerK, VOLCANO } from './continent'
 import { CORE, WORLD, coreDist, CTOWNS, LAKES, LANDMARKS, lakeAt, lakeN, roadDist, townAt, desertK, snowK, swampK, wasteK, eastK, marchK, forestK, mountainAmt, levelAt, nationAt, type CTown, type Landmark } from './continent'
 import { rng, fbm, smooth, clamp01 } from './noise'
 import { Scatter, type Chunk, type Box } from './kit'
@@ -101,6 +103,70 @@ function procKind(name: string): Proc {
   } else if (name === 'snowrock') {
     const g = new THREE.DodecahedronGeometry(1.2, 0); g.scale(1.3, 0.7, 1)
     p = { parts: [{ geo: g, mat: std(0xe8eef4, { flatShading: true }) }] }
+  } else if (name === 'giantshroom' || name === 'shroomlet') {
+    // 큰 버섯: 굵은 줄기, 넓은 갓, 갓 밑의 주름, 갓 위의 흰 점
+    const big = name === 'giantshroom'
+    const H = big ? 5.5 : 1.1, R = big ? 3.2 : 0.7
+    const stem: THREE.BufferGeometry[] = [T(new THREE.CylinderGeometry(R * 0.16, R * 0.24, H, 10), 0, H / 2, 0, 0.05, 0, 0.04)]
+    if (big) stem.push(T(new THREE.TorusGeometry(R * 0.2, R * 0.05, 5, 12), 0, H * 0.72, 0, Math.PI / 2))
+    const cg = new THREE.SphereGeometry(R, 18, 8, 0, Math.PI * 2, 0, Math.PI * 0.42); cg.scale(1, 0.55, 1)
+    const under = T(new THREE.CircleGeometry(R * 0.93, 18), 0, H + R * 0.12, 0, Math.PI / 2)
+    const dots: THREE.BufferGeometry[] = []
+    for (let k = 0; k < (big ? 14 : 6); k++) { const a = k * 2.4, rr = R * (0.25 + (k % 4) * 0.17); const y = Math.sqrt(Math.max(0, 1 - (rr / R) ** 2)) * R * 0.55; dots.push(T(new THREE.SphereGeometry(R * 0.07, 6, 4), Math.cos(a) * rr, H + y - R * 0.02, Math.sin(a) * rr)) }
+    const capC = big ? 0x9a4a8a : 0xb05a3a
+    p = { parts: [
+      { geo: merge(stem), mat: std(0xb8ab98) },
+      { geo: T(cg, 0, H - R * 0.05, 0), mat: std(capC, { roughness: 0.6 }) },
+      { geo: under, mat: std(0xd8b8d0, { side: THREE.DoubleSide, emissive: big ? 0x6a3aa0 : 0x000000, emissiveIntensity: 0.5 }) },
+      { geo: merge(dots), mat: std(0xf4f0e8, { emissive: big ? 0xb090ff : 0x000000, emissiveIntensity: 0.6 }) },
+    ] }
+  } else if (name === 'acacia') {
+    // 사바나 나무: 가늘게 갈라진 줄기 위로 납작하고 넓은 잎
+    const tr: THREE.BufferGeometry[] = [T(new THREE.CylinderGeometry(0.2, 0.3, 3.2, 7), 0, 1.6, 0, 0, 0, 0.12)]
+    const lf: THREE.BufferGeometry[] = []
+    for (const [a, l] of [[0.5, 2.6], [2.6, 2.2], [4.4, 2.4]] as const) {
+      const dx = Math.cos(a), dz = Math.sin(a)
+      tr.push(T(new THREE.CylinderGeometry(0.1, 0.16, l, 6), 0.2 + dx * l * 0.35, 3.0 + l * 0.35, dz * l * 0.35, dz * 0.75, 0, -dx * 0.75))
+      const g = new THREE.SphereGeometry(2.1, 10, 5); g.scale(1, 0.22, 1)
+      lf.push(T(g, 0.2 + dx * l * 0.75, 3.2 + l * 0.72, dz * l * 0.75))
+    }
+    const g = new THREE.SphereGeometry(2.6, 12, 5); g.scale(1, 0.2, 1); lf.push(T(g, 0.3, 4.6, 0))
+    const lm = std(0x7a8a3a, { flatShading: true }); windy(lm, 0.3)
+    p = { parts: [{ geo: merge(tr), mat: std(0x5a4430) }, { geo: merge(lf), mat: lm }] }
+  } else if (name === 'jungletree') {
+    // 정글 나무: 곧게 솟은 줄기, 뿌리, 위쪽 큰 잎 덩어리, 늘어진 덩굴
+    const tr: THREE.BufferGeometry[] = [T(new THREE.CylinderGeometry(0.32, 0.5, 11, 9), 0, 5.5, 0)]
+    for (let k = 0; k < 5; k++) { const a = k * 1.26; tr.push(T(new THREE.ConeGeometry(0.35, 1.8, 5), Math.cos(a) * 0.55, 0.6, Math.sin(a) * 0.55, Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6)) }
+    const lf: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 7; k++) { const a = k * 0.9, rr = k ? 2.1 : 0; const g = new THREE.IcosahedronGeometry(k ? 1.8 : 2.4, 0); g.scale(1, 0.6, 1); lf.push(T(g, Math.cos(a) * rr, 11 + (k % 3) * 0.5, Math.sin(a) * rr)) }
+    for (let k = 0; k < 9; k++) { const g = new THREE.PlaneGeometry(1.1, 2.4); lf.push(T(g, Math.cos(k * 0.7) * 2.6, 10, Math.sin(k * 0.7) * 2.6, -0.9, k * 0.7, 0)) }
+    const vine: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 6; k++) { const a = k * 1.05 + 0.3, l = 3 + (k % 3) * 1.6; vine.push(T(new THREE.CylinderGeometry(0.04, 0.04, l, 4), Math.cos(a) * 2.3, 10.5 - l / 2, Math.sin(a) * 2.3)) }
+    const lm = std(0x2f7a2a, { flatShading: true, side: THREE.DoubleSide }); windy(lm, 0.4)
+    p = { parts: [{ geo: merge(tr), mat: std(0x6a5a44) }, { geo: merge(lf), mat: lm }, { geo: merge(vine), mat: std(0x3e6a26) }] }
+  } else if (name === 'fern_big') {
+    const lv: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 8; k++) {
+      const g = new THREE.PlaneGeometry(0.7, 2.6, 1, 5)
+      const pp = g.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < pp.count; i++) { const v = pp.getY(i) + 1.3; pp.setXYZ(i, pp.getX(i) * (1 - v / 2.9), v * 0.7 - v * v * 0.12, -v * 0.8) }
+      g.computeVertexNormals(); lv.push(T(g, 0, 0.1, 0, 0, k * 0.785, 0))
+    }
+    const m = std(0x3a8a32, { side: THREE.DoubleSide }); windy(m, 0.7)
+    p = { parts: [{ geo: merge(lv), mat: m }] }
+  } else if (name === 'lavarock') {
+    // 화산암: 검은 바위 틈으로 붉은 빛이 새어 나와요
+    const g = new THREE.DodecahedronGeometry(1.2, 0); g.scale(1.3, 0.8, 1.1)
+    const cr: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 4; k++) { const a = k * 1.6; cr.push(T(new THREE.BoxGeometry(0.06, 0.9, 1.3), Math.cos(a) * 0.95, 0.15, Math.sin(a) * 0.95, 0.2, a, 0.15)) }
+    p = { parts: [{ geo: g, mat: std(0x2a2624, { flatShading: true, roughness: 1 }) }, { geo: merge(cr), mat: std(0xff6a1a, { emissive: 0xff4a0a, emissiveIntensity: 2.2 }) }] }
+  } else if (name === 'charred') {
+    const tr: THREE.BufferGeometry[] = [T(new THREE.CylinderGeometry(0.12, 0.3, 5, 6), 0, 2.5, 0, 0.05)]
+    for (let k = 0; k < 3; k++) { const a = k * 2.1; tr.push(T(new THREE.CylinderGeometry(0.05, 0.1, 1.8, 5), Math.cos(a) * 0.5, 3.3 + k * 0.5, Math.sin(a) * 0.5, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9)) }
+    p = { parts: [{ geo: merge(tr), mat: std(0x1e1a18, { roughness: 1 }) }] }
+  } else if (name === 'termite') {
+    const g: THREE.BufferGeometry[] = [T(new THREE.ConeGeometry(0.9, 2.8, 8), 0, 1.4, 0), T(new THREE.ConeGeometry(0.45, 1.6, 7), 0.5, 1.6, 0.2, 0, 0, -0.15)]
+    p = { parts: [{ geo: merge(g), mat: std(0xb07a4a, { flatShading: true, roughness: 1 }) }] }
   } else {
     p = { parts: [] }
   }
@@ -112,6 +178,11 @@ function procKind(name: string): Proc {
 function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   const wk = wasteK(x, z), dk = desertK(x, z), sk = snowK(x, z), wk2 = swampK(x, z), ek = eastK(x, z), mk = marchK(x, z)
   const m = mountainAmt(x, z)
+  if (volcanoK(x, z) > 0.5) return r() < 0.3 ? ['colossus'] : r() < 0.6 ? ['skknight', 'skeleton', 'skeleton'] : ['mutant', 'mutant']
+  if (jungleK(x, z) > 0.5) return r() < 0.4 ? ['assassin', 'assassin'] : r() < 0.7 ? ['wolf', 'wolf', 'wolf'] : ['wraith', 'mutant']
+  if (mushroomK(x, z) > 0.5) return r() < 0.5 ? ['wraith', 'wraith', 'cultist'] : ['mutant', 'wraith']
+  if (savannaK(x, z) > 0.5) return r() < 0.5 ? ['wolf', 'wolf', 'wolf', 'wolf'] : ['bandit', 'bandit', 'assassin']
+  if (plateauK(x, z) > 0.5) return r() < 0.5 ? ['yeti'] : ['bandit', 'bandit', 'skknight']
   if (wk > 0.4) return r() < 0.15 ? ['colossus'] : r() < 0.5 ? ['mutant', 'mutant', 'mutant'] : ['wraith', 'mutant']
   if (dk > 0.5) return r() < 0.4 ? ['skeleton', 'skeleton', 'skknight'] : r() < 0.7 ? ['assassin', 'assassin'] : ['skknight', 'skeleton']
   if (sk > 0.5) return r() < 0.5 ? ['yeti'] : ['wolf', 'wolf', 'wolf']
@@ -189,6 +260,61 @@ export class Streamer {
       m.receiveShadow = true
       this.host.group.add(m)
       this.lakeWater.push(m)
+    }
+    // 강: 물줄기를 따라 띠 모양 물
+    const rmat = mat.clone(); rmat.color.set(0x5aa0c0); rmat.side = THREE.DoubleSide
+    watery(rmat)
+    for (const r of RIVERS) {
+      const pos: number[] = [], uvs: number[] = [], idx: number[] = []
+      const n = r.pts.length
+      let along = 0
+      for (let i = 0; i < n - 1; i++) {
+        const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1]
+        const len = Math.hypot(bx - ax, bz - az), steps = Math.max(2, Math.ceil(len / 16))
+        for (let k = i ? 1 : 0; k <= steps; k++) {
+          const t = k / steps, x = ax + (bx - ax) * t, z = az + (bz - az) * t
+          // 앞뒤 방향의 평균으로 옆쪽을 정해요
+          const nx = -(bz - az) / len, nz = (bx - ax) / len
+          const w = (r.w0 + (r.w1 - r.w0) * ((i + t) / (n - 1))) / 2 + 6
+          const y = r.lv[i] + (r.lv[i + 1] - r.lv[i]) * t
+          const base = pos.length / 3
+          pos.push(x + nx * w, y, z + nz * w, x - nx * w, y, z - nz * w)
+          uvs.push(0, along / 14, (w * 2) / 14, along / 14)
+          if (base > 0) idx.push(base - 2, base - 1, base, base - 1, base + 1, base)
+          along += len / steps
+        }
+      }
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+      geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere()
+      const m = new THREE.Mesh(geo, rmat)
+      m.receiveShadow = true
+      this.host.group.add(m)
+      this.lakeWater.push(m)
+    }
+    // 다리: 돌 아치 다리 (길이 강을 건너는 곳마다)
+    const stone = new THREE.MeshStandardMaterial({ color: 0xa89c88, roughness: 0.9 })
+    const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: 0.9 })
+    for (const b of BRIDGES) {
+      const g = new THREE.Group()
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(b.len, 0.6, 6.4), stone); deck.position.y = -0.25
+      g.add(deck)
+      for (const s2 of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(b.len, 0.9, 0.4), stone); rail.position.set(0, 0.45, s2 * 3.1); g.add(rail)
+        for (let i = 0; i <= Math.floor(b.len / 6); i++) { const post = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.3, 0.55), stone); post.position.set(-b.len / 2 + i * 6, 0.65, s2 * 3.1); g.add(post) }
+      }
+      // 옆벽과 아치 (물이 아치 밑으로 흘러요)
+      const dark = new THREE.MeshBasicMaterial({ color: 0x0c1418 })
+      for (const s2 of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.BoxGeometry(b.len, 5, 0.6), stone); wall.position.set(0, -2.8, s2 * 3.3); g.add(wall)
+        const hole = new THREE.Mesh(new THREE.CircleGeometry(3.4, 18, 0, Math.PI), dark); hole.position.set(0, -5.3, s2 * 3.62); if (s2 < 0) hole.rotation.y = Math.PI; g.add(hole)
+      }
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2, 0.3), wood); lamp.position.set(b.len / 2 - 0.5, 1.2, 3.1); g.add(lamp)
+      g.position.set(b.x, b.y, b.z); g.rotation.y = -b.ang
+      g.traverse((o) => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; o.receiveShadow = true } })
+      this.host.group.add(g)
+      this.lakeWater.push(g as unknown as THREE.Mesh)
     }
   }
 
@@ -411,7 +537,10 @@ export class Streamer {
       if (roadDist(x, z) < gap) return true
       if (townAt(x, z, 22)) return true
       for (const l of LANDMARKS) if (Math.abs(x - l.x) < 34 && Math.abs(z - l.z) < 34) return true
+      for (const cv of CAVES) if (Math.abs(x - cv.x) < 16 && Math.abs(z - cv.z) < 16) return true
       if (lakeAt(x, z, 1.06)) return true
+      const rv = riverAt(x, z, 40)
+      if (rv && rv.d < rv.w / 2 + 3) return true
       return false
     }
     const near = this.hi ? 90 : 55
@@ -424,7 +553,8 @@ export class Streamer {
       const m = mountainAmt(x, z)
       const isle = z > coastZ(x) + 100
       const grove = smooth(clamp01((fbm(x * 0.006 - 7, z * 0.006 + 3) - 0.5) * 5)) // 들판 곳곳의 작은 숲
-      const dens = dk > 0.5 ? 0.08 + grove * 0.15 : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.16 + fk * 0.85 + grove * 0.7
+      const jk = jungleK(x, z), svk = savannaK(x, z), muk = mushroomK(x, z), vok = volcanoK(x, z), bik = birchK(x, z), plk = plateauK(x, z)
+      const dens = jk > 0.5 ? 0.95 : muk > 0.5 ? 0.75 : vok > 0.5 ? 0.12 : svk > 0.5 ? 0.07 + grove * 0.12 : plk > 0.5 ? 0.06 : bik > 0.5 ? 0.55 + fk * 0.3 : dk > 0.5 ? 0.08 + grove * 0.15 : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.16 + fk * 0.85 + grove * 0.7
       if (r() > dens) continue
       if (h < 1.0 && sw < 0.5) continue
       if (h < 0.4) continue
@@ -433,7 +563,13 @@ export class Streamer {
       if (slope > 2.2) continue
       const s = 0.85 + r() * 0.55
       let kind = ''
-      if (wk > 0.5) { if (r() < 0.4) addProc('crystal', M(x, h - 0.3, z, 0.7 + r())); else kind = `DeadTree_${1 + ((r() * 3) | 0)}` }
+      if (vok > 0.5) { if (r() < 0.5) addProc('charred', M(x, h - 0.2, z, 0.8 + r() * 0.5)); else addProc('lavarock', M(x, h - 0.3, z, 0.6 + r() * 0.9)) }
+      else if (jk > 0.5) { const p = r(); if (p < 0.45) addProc('jungletree', M(x, h - 0.2, z, 0.85 + r() * 0.5)); else if (p < 0.65) addProc('fern_big', M(x, h, z, 0.9 + r() * 0.6)); else if (p < 0.8) addProc('palm', M(x, h - 0.1, z, 0.8 + r() * 0.4)); else kind = r() < 0.4 ? 'Bush_Large' : `CommonTree_${1 + ((r() * 5) | 0)}` }
+      else if (muk > 0.5) { const p = r(); if (p < 0.45) addProc('giantshroom', M(x, h - 0.2, z, 0.7 + r() * 0.9)); else if (p < 0.72) addProc('shroomlet', M(x, h - 0.05, z, 0.8 + r() * 1.4)); else kind = r() < 0.45 ? `TwistedTree_${1 + ((r() * 3) | 0)}` : `DeadTree_${1 + ((r() * 3) | 0)}` }
+      else if (svk > 0.5) { if (r() < 0.7) addProc('acacia', M(x, h - 0.15, z, 0.8 + r() * 0.5)); else addProc('termite', M(x, h - 0.2, z, 0.7 + r() * 0.6)) }
+      else if (plk > 0.5) { if (r() < 0.6) { const big = r() < 0.4; trees.add(big ? `Rock_Big_${1 + ((r() * 2) | 0)}` : `Rock_Medium_${1 + ((r() * 4) | 0)}`, M(x, h - 0.4, z, 0.9 + r() * 1.4), 420); cols.push({ x, z, r: big ? 2.4 : 1.4 }); continue } else kind = `Pine_${1 + ((r() * 5) | 0)}` }
+      else if (bik > 0.5 && sk < 0.5 && m < 70) kind = r() < 0.82 ? `Birch_${1 + ((r() * 3) | 0)}` : `CommonTree_${1 + ((r() * 5) | 0)}`
+      else if (wk > 0.5) { if (r() < 0.4) addProc('crystal', M(x, h - 0.3, z, 0.7 + r())); else kind = `DeadTree_${1 + ((r() * 3) | 0)}` }
       else if (dk > 0.5) { const wet = lakeAt(x, z, 1.6); if (wet || r() < 0.15) addProc('palm', M(x, h - 0.1, z, 0.9 + r() * 0.4)); else if (r() < 0.75) addProc('cactus', M(x, h - 0.1, z, 0.7 + r() * 0.6)); else kind = 'DeadTree_' + (1 + ((r() * 3) | 0)) }
       else if (isle) { if (r() < 0.6) addProc('palm', M(x, h - 0.1, z, 0.9 + r() * 0.4)); else kind = r() < 0.5 ? 'Bush_Large' : 'CommonTree_' + (1 + ((r() * 5) | 0)) }
       else if (sk > 0.5 || h > 75 || m > 70) kind = r() < 0.1 ? 'GiantPine_1' : `Pine_${1 + ((r() * 5) | 0)}`
@@ -451,6 +587,7 @@ export class Streamer {
       const h = heightAt(x, z)
       if (h < 0.8 || blocked(x, z, 4)) continue
       const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z)
+      if (volcanoK(x, z) > 0.5) { if (r() < 0.6) { const sc = 0.5 + r() * 1.1; addProc('lavarock', M(x, h - 0.3, z, sc)); cols.push({ x, z, r: 1.3 * sc }) } continue }
       const rock = r() < (dk > 0.5 || wk > 0.5 || sk > 0.5 ? 0.7 : 0.3)
       if (rock) {
         const big = r() < 0.25, s = 0.6 + r() * 0.9
@@ -473,6 +610,13 @@ export class Streamer {
       const h = heightAt(x, z)
       if (h < (sw > 0.5 ? 0.5 : 1.1)) continue
       if (roadDist(x, z) < 3 || townAt(x, z, 6) || lakeAt(x, z, 1.02) || coreDist(x, z) < 2) continue
+      const vok = volcanoK(x, z)
+      if (vok > 0.5) { if (r() < 0.02) grass.add(`Pebble_Round_${1 + ((r() * 3) | 0)}`, M(x, h, z, 0.8), 75); continue }
+      if (plateauK(x, z) > 0.5 && r() < 0.7) continue
+      if (jungleK(x, z) > 0.5) { if (r() < 0.06) addProc('fern_big', M(x, h, z, 0.6 + r() * 0.5)); else grass.add(r() < 0.5 ? 'Grass_Common_Tall' : r() < 0.6 ? 'Fern_1' : 'Grass_Wide_Short', M(x, h, z, 0.9 + r() * 0.7), 75); continue }
+      if (savannaK(x, z) > 0.5) { grass.add(r() < 0.45 ? 'Grass_Wheat' : r() < 0.7 ? 'Grass_Wispy_Tall' : 'Grass_Wispy_Short', M(x, h, z, 0.8 + r() * 0.7), 75); continue }
+      if (mushroomK(x, z) > 0.5) { const q = r(); if (q < 0.05) addProc('shroomlet', M(x, h, z, 0.4 + r() * 0.6)); else grass.add(q < 0.25 ? 'Mushroom_Common' : q < 0.35 ? 'Mushroom_RedCap' : q < 0.6 ? 'Fern_2' : 'Grass_Common_Short', M(x, h, z, 0.7 + r() * 0.6), 90); continue }
+      if (flowerK(x, z) > 0.4 && r() < 0.75) { grass.add(`Flower_${[1, 2, 3, 4, 7][(r() * 5) | 0]}_Group`, M(x, h, z, 0.8 + r() * 0.6), 110); continue }
       if (sw > 0.5) { if (r() < 0.12) addProc('reeds', M(x, h - 0.1, z, 0.8 + r() * 0.5)); else grass.add(r() < 0.5 ? 'Grass_Wispy_Tall' : 'Grass_Common_Tall', M(x, h, z, 0.8 + r() * 0.6), 75); continue }
       const meadow = fbm(x * 0.05 + 9, z * 0.05)
       const p = r()
