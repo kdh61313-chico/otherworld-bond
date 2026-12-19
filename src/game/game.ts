@@ -271,11 +271,12 @@ export class Game implements EnemyHost, PlayerHost {
     }
     // 레오나: 서쪽 왕국 기사단 초소 → 2장은 국경 마을 하젤 → 3장부터 다시 초소
     const { x: wx, y: wz } = PLACES.watch
-    if (qi >= QI('c2_hazel') && qi <= QI('c2_oath')) set('leona', -146, -208, 0.4)
+    const { x: hx, y: hz } = PLACES.border
+    if (qi >= QI('c2_hazel') && qi <= QI('c2_oath')) set('leona', hx + 4, hz + 7, 0.4)
     else set('leona', wx + 4, wz + 2, Math.PI / 2)
     // 실비아: 구릉에서 만난 뒤로 하젤에 머물러요
-    set('sylvia', -140, -213, -1.2, qi > QI('c2_yeti'))
-    set('felix', -157, -204, 2.6, qi >= QI('c2_hazel'))
+    set('sylvia', hx + 10, hz + 2, -1.2, qi > QI('c2_yeti'))
+    set('felix', hx - 7, hz + 11, 2.6, qi >= QI('c2_hazel'))
     // 4장: 보름 밤, 유적 앞에 모두 모여요
     const { x: px, y: pz } = PLACES.portal
     if (qi >= QI('c4_ruin') && qi <= QI('c4_after')) {
@@ -814,26 +815,26 @@ export class Game implements EnemyHost, PlayerHost {
       if (p.x > 40 && p.z < -40) return { name: '교역 도시 · 물빛 공원', sub: '연못가에 바람이 머무는 곳' }
       return { name: '교역 도시', sub: '두 나라의 길이 만나는 곳' }
     }
+    const near = (v: THREE.Vector2, r: number) => Math.hypot(p.x - v.x, p.z - v.y) < r
+    if (near(PLACES.portal, 26)) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
+    if (near(PLACES.bgate, 18)) return { name: '왕국 국경 관문', sub: '여기부터 서쪽 왕국 땅' }
+    if (near(PLACES.watch, 24)) return { name: '기사단 초소', sub: '서쪽 왕국 기사단의 천막' }
+    if (near(PLACES.border, 45)) return { name: '국경 마을 하젤', sub: '서쪽 왕국의 동쪽 끝자락' }
+    if (near(PLACES.dragon, 48)) return { name: '용의 무덤', sub: '봉인된 고대 용 유적' }
+    if (near(PLACES.grave, 26)) return { name: '옛 전장 묘지', sub: '20년 전 쓰러진 병사들이 잠든 곳' }
+    if (near(PLACES.yeti, 42)) return { name: '북쪽 구릉', sub: '찬 바람이 내려오는 언덕' }
     const tv = this.travel?.zone(p)
     if (tv) return tv
     const tz = townZone(p, this.save)
     if (tz) return tz
-    if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 26) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
     if (Math.hypot(p.x - PLACES.altar.x, p.z - PLACES.altar.y) < 16) return { name: '고요한 숲 · 가면의 제단', sub: '선돌이 둘러선 검은 비석' }
-    const near = (v: THREE.Vector2, r: number) => Math.hypot(p.x - v.x, p.z - v.y) < r
     if (near(PLACES.den, 30)) return { name: '바위 굴 입구', sub: '짐승의 발자국이 끊긴 곳' }
-    if (near(PLACES.bgate, 18)) return { name: '왕국 국경 관문', sub: '여기부터 서쪽 왕국 땅' }
-    if (near(PLACES.watch, 24)) return { name: '기사단 초소', sub: '서쪽 왕국 기사단의 천막' }
     if (near(PLACES.cove, 30)) return { name: '검은 돛 은신처', sub: '절벽 아래 옛 해적 소굴' }
     if (near(PLACES.camp, 22)) return { name: '밀수꾼 야영지', sub: '해안에 몰래 친 천막들' }
     if (near(PLACES.hut, 16)) return { name: '어부 오두막', sub: '서쪽 해안의 작은 집' }
     if (seaD(p.x, p.z) > -24) return { name: '남쪽 해안', sub: '파도 소리가 들리는 모래밭' }
     if (near(PLACES.forest, 75)) return { name: '고요한 숲', sub: '북문 밖 깊은 숲' }
     if (near(PLACES.wolves, 60)) return { name: '늑대 언덕', sub: '서쪽 들판 남쪽' }
-    if (near(PLACES.border, 45)) return { name: '국경 마을 하젤', sub: '서쪽 왕국의 끝자락' }
-    if (near(PLACES.dragon, 48)) return { name: '용의 무덤', sub: '봉인된 고대 용 유적' }
-    if (near(PLACES.grave, 26)) return { name: '옛 전장 묘지', sub: '20년 전 쓰러진 병사들이 잠든 곳' }
-    if (near(PLACES.yeti, 42)) return { name: '설산 기슭', sub: '설산의 찬 바람이 내려오는 곳' }
     const C5 = PLACES.cheongha
     if (Math.abs(p.x - C5.x) < 56 && Math.abs(p.z - C5.y) < 46) {
       if (Math.hypot(p.x - C5.x, p.z - C5.y) < 16) return { name: '청하성 · 향로 광장', sub: '홍등 아래 사람들이 모이는 곳' }
@@ -847,9 +848,8 @@ export class Game implements EnemyHost, PlayerHost {
     if (near(PLACES.cpav, 14)) return { name: '청운 정자', sub: '언덕 위 늙은 도사의 쉼터' }
     if (p.x > EMPIRE_X - 8) return { name: '동쪽 제국 · 국경', sub: '붉은 기둥의 나라, 무림의 땅' }
     if (p.x > WALL_R) return p.z < -60 ? { name: '동쪽 구릉', sub: '풍차 언덕으로 가는 길' } : p.z > 60 ? { name: '동쪽 해안', sub: '작은 포구가 있는 바닷가' } : { name: '동쪽 큰길', sub: '동쪽 제국으로 가는 길' }
-    if (p.x < KINGDOM_X) return p.z < -110 ? { name: '서쪽 왕국 · 북쪽 구릉', sub: '국경 마을로 가는 길' } : { name: '서쪽 왕국', sub: '기사와 마법의 나라' }
     if (p.z < -110) return { name: '북쪽 구릉', sub: '숲과 들 사이' }
-    return { name: '서쪽 들판', sub: '교역 도시와 왕국 사이의 초원' }
+    return { name: '서쪽 들판', sub: '교역 도시의 땅. 서쪽 큰길을 따라 한참 가면 왕국 관문이 나와요' }
   }
   zoneName() { return this.zoneInfo().name }
   onZone(name: string) {
@@ -1082,6 +1082,7 @@ export class Game implements EnemyHost, PlayerHost {
   private aura: THREE.Points | null = null
   private weather: Weather | null = null
   private fogBase = 380
+  private borderPrev: THREE.Vector3 | null = null
   // 그 자리의 하늘: 이름 대신 내리는 것과 안개로 땅이 달라졌음을 느껴요
   private pickWeather(): WeatherKind {
     const p = this.player.pos
@@ -1446,11 +1447,16 @@ export class Game implements EnemyHost, PlayerHost {
 
     this.updateCine(rawDt)
     // 5장 전에는 제국 국경 수비대가 길을 막아요 (남쪽 바닷가는 예외)
-    if (this.save.quest <= QI('c5_road') && pp.x > EMPIRE_X + 0.5 && pp.x < EMPIRE_X + 60 && pp.z < 150 && pp.z > -300 && !this.world.inDungeon(pp.x)) {
-      pp.x = EMPIRE_X + 0.5
+    // 성벽은 바다에서 북쪽 산맥까지 이어져 있고, 산을 넘어 돌아오는 길도 수비대가 지켜요
+    if (this.save.quest <= QI('c5_road') && pp.x > EMPIRE_X + 0.5 && pp.x < 900 && pp.z > -720 && pp.z < 400 && !this.world.inDungeon(pp.x)) {
+      if (this.borderPrev && this.borderPrev.x <= EMPIRE_X + 0.5) pp.x = EMPIRE_X + 0.5
+      else if (this.borderPrev && this.borderPrev.z <= -720) pp.z = -720
+      else if (this.borderPrev && this.borderPrev.x >= 900) pp.x = 900
+      else pp.x = EMPIRE_X + 0.5
       if ((this.borderT -= rawDt) <= 0) { this.borderT = 4; this.toast(this.save.quest === QI('c5_road') ? '제국 국경이에요. 큰길의 관문으로 가 보세요' : '제국 국경 수비대가 길을 막아요. 아직은 넘어갈 수 없어요') }
     }
 
+    (this.borderPrev ??= new THREE.Vector3()).copy(pp)
     // 상호작용
     const target = this.canControl() && !this.player.dead ? this.interactTarget() : null
     this.hud.setPrompt(target?.text ?? null)

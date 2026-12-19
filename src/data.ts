@@ -206,25 +206,25 @@ export const QUESTS: QuestDef[] = [
   { id: 'arrive', chapter: 1, title: '교역 도시에 온 것을 환영해', goal: '광장의 오르반과 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] },
   { id: 'wolves', chapter: 1, title: '서쪽 들판의 이상한 기운', goal: '남서쪽 늑대 언덕의 사나운 늑대 처치', kind: 'kill', target: 'wolf', count: 6, marker: [-175, 30] },
   { id: 'wolves_report', chapter: 1, title: '낯선 눈빛', goal: '오르반에게 늑대 이야기 전하기', kind: 'talk', target: 'orban', marker: [4, 6] },
-  { id: 'watch', chapter: 1, title: '왕국 기사단 초소', goal: '국경 관문을 지나 서쪽 왕국 기사단 초소의 레오나 만나기', kind: 'talk', target: 'leona', marker: [-201, -26] },
-  { id: 'portal', chapter: 1, title: '첫 번째 문', goal: '서쪽 끝 고대 유적 조사하기', kind: 'reach', target: 'portal', marker: [-315, -75] },
-  { id: 'mutants', chapter: 1, title: '문에서 나온 것들', goal: '차원문에서 나온 변이체 처치', kind: 'kill', target: 'mutant', count: 4, marker: [-315, -75] },
+  { id: 'watch', chapter: 1, title: '왕국 기사단 초소', goal: '국경 관문을 지나 서쪽 왕국 기사단 초소의 레오나 만나기', kind: 'talk', target: 'leona', marker: [-1301, -26] },
+  { id: 'portal', chapter: 1, title: '첫 번째 문', goal: '서쪽 끝 고대 유적 조사하기', kind: 'reach', target: 'portal', marker: [-1415, -75] },
+  { id: 'mutants', chapter: 1, title: '문에서 나온 것들', goal: '차원문에서 나온 변이체 처치', kind: 'kill', target: 'mutant', count: 4, marker: [-1415, -75] },
   { id: 'report', chapter: 1, title: '오르반에게 보고', goal: '교역 도시의 오르반에게 돌아가기', kind: 'talk', target: 'orban', marker: [4, 6] },
   { id: 'den', chapter: 1, title: '철갑 짐승의 굴', goal: '남서쪽 끝 바위 굴로 들어가기', kind: 'reach', target: 'den', marker: [-345, 175] },
   { id: 'boss', chapter: 1, title: '철갑 짐승', goal: '굴 깊은 곳의 철갑 짐승 처치', kind: 'kill', target: 'boss', count: 1 },
   { id: 'end', chapter: 1, title: '1장 끝', goal: '오르반에게 돌아가 이야기하기', kind: 'talk', target: 'orban', marker: [4, 6] },
   // ── 2장 「기사의 맹세」 ──
   { id: 'c2_letter', chapter: 2, title: '국경에서 온 편지', goal: '오르반에게 레오나의 소식 듣기', kind: 'talk', target: 'orban', marker: [4, 6] },
-  { id: 'c2_hazel', chapter: 2, title: '국경 마을 하젤', goal: '북쪽 국경 마을 하젤에서 레오나 만나기', kind: 'talk', target: 'leona', marker: [-146, -208] },
-  { id: 'c2_skel', chapter: 2, title: '잠들지 못한 병사들', goal: '서쪽 옛 전장 묘지의 해골 처치', kind: 'kill', target: 'skel', count: 8, marker: [-268, -216] },
-  { id: 'c2_back', chapter: 2, title: '부서진 문장', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-146, -208] },
-  { id: 'c2_felix', chapter: 2, title: '학원의 교수', goal: '하젤 우물가의 펠릭스와 이야기하기', kind: 'talk', target: 'felix', marker: [-157, -204] },
+  { id: 'c2_hazel', chapter: 2, title: '국경 마을 하젤', goal: '북쪽 국경 마을 하젤에서 레오나 만나기', kind: 'talk', target: 'leona', marker: [-1246, -208] },
+  { id: 'c2_skel', chapter: 2, title: '잠들지 못한 병사들', goal: '서쪽 옛 전장 묘지의 해골 처치', kind: 'kill', target: 'skel', count: 8, marker: [-1368, -216] },
+  { id: 'c2_back', chapter: 2, title: '부서진 문장', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-1246, -208] },
+  { id: 'c2_felix', chapter: 2, title: '학원의 교수', goal: '하젤 우물가의 펠릭스와 이야기하기', kind: 'talk', target: 'felix', marker: [-1257, -204] },
   { id: 'c2_runes', chapter: 2, title: '세 개의 선돌', goal: '들판에 흩어진 선돌 세 개 깨우기', kind: 'event', target: 'rune', count: 3 },
-  { id: 'c2_spy', chapter: 2, title: '따라오는 그림자', goal: '설산 기슭의 수상한 그림자 쫓기', kind: 'reach', target: 'spy', marker: [-232, -258] },
-  { id: 'c2_yeti', chapter: 2, title: '설산에서 내려온 것', goal: '설산 기슭의 변이 설인 처치', kind: 'kill', target: 'yeti', count: 3, marker: [-262, -270] },
-  { id: 'c2_tomb', chapter: 2, title: '용의 무덤', goal: '서쪽 끝 용의 무덤으로 가기', kind: 'reach', target: 'tomb', marker: [-352, -225] },
-  { id: 'c2_guard', chapter: 2, title: '무덤의 수호자', goal: '고대 용 유적의 수호자 쓰러뜨리기', kind: 'kill', target: 'guardian', count: 1, marker: [-360, -225] },
-  { id: 'c2_oath', chapter: 2, title: '기사의 맹세', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-146, -208] },
+  { id: 'c2_spy', chapter: 2, title: '따라오는 그림자', goal: '설산 기슭의 수상한 그림자 쫓기', kind: 'reach', target: 'spy', marker: [-1332, -258] },
+  { id: 'c2_yeti', chapter: 2, title: '설산에서 내려온 것', goal: '설산 기슭의 변이 설인 처치', kind: 'kill', target: 'yeti', count: 3, marker: [-1362, -270] },
+  { id: 'c2_tomb', chapter: 2, title: '용의 무덤', goal: '서쪽 끝 용의 무덤으로 가기', kind: 'reach', target: 'tomb', marker: [-1452, -225] },
+  { id: 'c2_guard', chapter: 2, title: '무덤의 수호자', goal: '고대 용 유적의 수호자 쓰러뜨리기', kind: 'kill', target: 'guardian', count: 1, marker: [-1460, -225] },
+  { id: 'c2_oath', chapter: 2, title: '기사의 맹세', goal: '하젤의 레오나에게 돌아가기', kind: 'talk', target: 'leona', marker: [-1246, -208] },
   // ── 3장 「검은 돛」 ──
   { id: 'c3_rumor', chapter: 3, title: '항구의 소문', goal: '광장의 오르반에게 항구 소문 듣기', kind: 'talk', target: 'orban', marker: [4, 6] },
   { id: 'c3_bram', chapter: 3, title: '항구장 브람', goal: '부두의 항구장 브람 만나기', kind: 'talk', target: 'bram', marker: [9, 55.5] },
@@ -236,19 +236,19 @@ export const QUESTS: QuestDef[] = [
   { id: 'c3_end', chapter: 3, title: '3장 끝', goal: '항구장 브람에게 돌아가기', kind: 'talk', target: 'bram', marker: [9, 55.5] },
   // ── 4장 「가면 쓴 손님」 ──
   { id: 'c4_orban', chapter: 4, title: '도둑맞은 문돌', goal: '광장의 오르반 찾아가기', kind: 'talk', target: 'orban', marker: [4, 6] },
-  { id: 'c4_leona', chapter: 4, title: '습격당한 초소', goal: '서쪽 왕국 기사단 초소의 레오나 만나기', kind: 'talk', target: 'leona', marker: [-201, -26] },
-  { id: 'c4_felix', chapter: 4, title: '마지막 한 조각', goal: '국경 마을 하젤의 펠릭스에게 문돌 조각 보여 주기', kind: 'talk', target: 'felix', marker: [-157, -204] },
+  { id: 'c4_leona', chapter: 4, title: '습격당한 초소', goal: '서쪽 왕국 기사단 초소의 레오나 만나기', kind: 'talk', target: 'leona', marker: [-1301, -26] },
+  { id: 'c4_felix', chapter: 4, title: '마지막 한 조각', goal: '국경 마을 하젤의 펠릭스에게 문돌 조각 보여 주기', kind: 'talk', target: 'felix', marker: [-1257, -204] },
   { id: 'c4_forest', chapter: 4, title: '고요한 숲의 가면들', goal: '북쪽 고요한 숲의 가면 결사원과 가면 망령 처치', kind: 'kill', target: 'mask', count: 8, marker: [10, -190] },
   { id: 'c4_altar', chapter: 4, title: '숲속 제단', goal: '고요한 숲 남서쪽 깊은 곳의 제단 찾기', kind: 'reach', marker: [-10, -224] },
   { id: 'c4_morg', chapter: 4, title: '가면 결사 부단장', goal: '제단을 지키는 부단장 모르그 쓰러뜨리기', kind: 'kill', target: 'morg', marker: [-10, -224] },
   { id: 'c4_trail', chapter: 4, title: '숲길의 발자국', goal: '제단 동쪽으로 이어진 진흙 발자국 따라가기', kind: 'reach', marker: [26, -246] },
   { id: 'c4_fork', chapter: 4, title: '안개 속 갈림길', goal: '푸른 반딧불이가 모인 쪽 길로 숲을 빠져나가기', kind: 'reach', marker: [58, -214] },
   { id: 'c4_note', chapter: 4, title: '쓰러진 나무 밑', goal: '쓰러진 고목 밑에 숨겨진 것 살펴보기', kind: 'reach', marker: [44, -186] },
-  { id: 'c4_sylvia', chapter: 4, title: '그림자의 보고', goal: '하젤의 실비아에게 제단에서 찾은 쪽지 보여 주기', kind: 'talk', target: 'sylvia', marker: [-140, -213] },
-  { id: 'c4_ruin', chapter: 4, title: '보름 밤의 문', goal: '서쪽 들판의 고대 유적으로 가기', kind: 'reach', marker: [-315, -75] },
-  { id: 'c4_hold', chapter: 4, title: '문을 지켜라', goal: '펠릭스가 봉인을 버티는 동안 쏟아지는 괴물 처치', kind: 'kill', target: 'ruin', count: 12, marker: [-315, -75] },
-  { id: 'c4_colossus', chapter: 4, title: '문에서 나온 거신', goal: '변이 거신 쓰러뜨리기', kind: 'kill', target: 'colossus', marker: [-315, -75] },
-  { id: 'c4_after', chapter: 4, title: '떨어진 패', goal: '유적에 남은 레오나와 이야기하기', kind: 'talk', target: 'leona', marker: [-309, -64] },
+  { id: 'c4_sylvia', chapter: 4, title: '그림자의 보고', goal: '하젤의 실비아에게 제단에서 찾은 쪽지 보여 주기', kind: 'talk', target: 'sylvia', marker: [-1240, -213] },
+  { id: 'c4_ruin', chapter: 4, title: '보름 밤의 문', goal: '서쪽 들판의 고대 유적으로 가기', kind: 'reach', marker: [-1415, -75] },
+  { id: 'c4_hold', chapter: 4, title: '문을 지켜라', goal: '펠릭스가 봉인을 버티는 동안 쏟아지는 괴물 처치', kind: 'kill', target: 'ruin', count: 12, marker: [-1415, -75] },
+  { id: 'c4_colossus', chapter: 4, title: '문에서 나온 거신', goal: '변이 거신 쓰러뜨리기', kind: 'kill', target: 'colossus', marker: [-1415, -75] },
+  { id: 'c4_after', chapter: 4, title: '떨어진 패', goal: '유적에 남은 레오나와 이야기하기', kind: 'talk', target: 'leona', marker: [-1409, -64] },
   { id: 'c4_end', chapter: 4, title: '4장 끝', goal: '교역 도시 광장의 오르반에게 패 보여 주기', kind: 'talk', target: 'orban', marker: [4, 6] },
   // ── 5장 「청하성의 그림자」 ──
   { id: 'c5_road', chapter: 5, title: '동쪽 큰길', goal: '동쪽 큰길을 따라 제국 국경 관문으로 가기', kind: 'reach', marker: [292, -14] },
@@ -567,6 +567,7 @@ export const DIALOG: Record<string, string[]> = {
 }
 
 export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain' | 'cultist' | 'wraith' | 'morg' | 'colossus' | 'duelist' | 'bandit' | 'banditchief' | 'assassin'
+  | 'drake' | 'fiend' | 'skullghost' | 'skmage' | 'skrogue' | 'sporeking' | 'golem' | 'fox' | 'bison' | 'snowyeti'
 export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus', 'banditchief']
 export interface EnemyDef {
   kind: EnemyKind
@@ -602,6 +603,23 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   bandit: { kind: 'bandit', name: '흑풍채 산적', hp: 2100, atk: 96, speed: 5.4, range: 2.6, xp: 560, scale: 1 },
   banditchief: { kind: 'banditchief', name: '흑풍채 두목 흑랑', hp: 17000, atk: 116, speed: 5.4, range: 3.4, xp: 5200, scale: 1.5 },
   assassin: { kind: 'assassin', name: '검은 자객', hp: 1900, atk: 108, speed: 6.6, range: 2.4, xp: 600, scale: 1 },
+  // ── 대륙 곳곳의 야생 몬스터 ──
+  fox: { kind: 'fox', name: '붉은 여우', hp: 90, atk: 11, speed: 7, range: 1.9, xp: 22, scale: 0.9 },
+  bison: { kind: 'bison', name: '광야 들소', hp: 300, atk: 24, speed: 5.8, range: 2.8, xp: 70, scale: 1.3 },
+  skrogue: { kind: 'skrogue', name: '해골 도적', hp: 520, atk: 46, speed: 5.8, range: 2.3, xp: 140, scale: 1 },
+  skmage: { kind: 'skmage', name: '해골 주술사', hp: 480, atk: 52, speed: 4, range: 3.2, xp: 150, scale: 1 },
+  skullghost: { kind: 'skullghost', name: '늪지 해골령', hp: 950, atk: 70, speed: 5.6, range: 2.8, xp: 320, scale: 1.1 },
+  snowyeti: { kind: 'snowyeti', name: '서리 아귀', hp: 1250, atk: 66, speed: 5, range: 3, xp: 300, scale: 1.4 },
+  sporeking: { kind: 'sporeking', name: '독버섯 군주', hp: 1750, atk: 78, speed: 4.6, range: 3, xp: 450, scale: 1.2 },
+  fiend: { kind: 'fiend', name: '황무지 악귀', hp: 1450, atk: 84, speed: 5.6, range: 2.8, xp: 410, scale: 1.15 },
+  golem: { kind: 'golem', name: '바위 골렘', hp: 2300, atk: 88, speed: 4, range: 3.4, xp: 520, scale: 1.5 },
+  drake: { kind: 'drake', name: '산맥 비룡', hp: 1600, atk: 90, speed: 6.2, range: 3.2, xp: 460, scale: 1.3 },
+}
+/** 이름표에 보이는 기본 레벨 (필드 몬스터는 지역 레벨을 따라요) */
+export const ENEMY_LV: Record<EnemyKind, number> = {
+  wolf: 3, fox: 2, mutant: 5, bison: 4, boss: 8, skeleton: 11, skrogue: 11, skmage: 12, skknight: 13, yeti: 14, guardian: 15,
+  smuggler: 16, corsair: 17, captain: 19, skullghost: 17, snowyeti: 16, cultist: 20, wraith: 21, morg: 23, colossus: 24,
+  sporeking: 20, fiend: 22, golem: 23, drake: 24, duelist: 25, bandit: 25, banditchief: 27, assassin: 26,
 }
 
 // 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19, 4장은 Lv 21~23, 5장은 Lv 25~27 정도에서 끝나요)

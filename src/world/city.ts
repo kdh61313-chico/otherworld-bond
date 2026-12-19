@@ -956,31 +956,65 @@ export function buildTradeCity(ctx: Ctx): CityOut {
     const pGeo = new THREE.BoxGeometry(2.6, 0.55, 2.6), sGeo = new THREE.BoxGeometry(2.3, 0.1, 2.3)
     const seatGeo = new THREE.BoxGeometry(1.7, 0.08, 0.5), backGeo = new THREE.BoxGeometry(1.7, 0.5, 0.07), legGeo = new THREE.BoxGeometry(0.1, 0.42, 0.45)
     const potGeo = new THREE.CylinderGeometry(0.45, 0.35, 0.6, 12)
+    const grassM = new THREE.MeshStandardMaterial({ color: 0x5f8a3e, roughness: 1 })
+    const grateM = new THREE.MeshStandardMaterial({ color: 0x3a3026, roughness: 1 })
+    const kerbGeo = new THREE.TorusGeometry(0.95, 0.12, 6, 18), grateGeo = new THREE.CircleGeometry(0.9, 18)
+    const tree = () => (rand() < 0.65 ? 'CommonTree_' + (1 + ((rand() * 5) | 0)) : 'Birch_' + (1 + ((rand() * 3) | 0)))
+    const bench = (x: number, z: number, ry: number) => {
+      const grp = new THREE.Group()
+      const seat = new THREE.Mesh(seatGeo, wood); seat.position.y = 0.46
+      const back = new THREE.Mesh(backGeo, wood); back.position.set(0, 0.75, -0.24)
+      const l1 = new THREE.Mesh(legGeo, wood); l1.position.set(-0.7, 0.21, 0)
+      const l2 = l1.clone(); l2.position.x = 0.7
+      grp.add(seat, back, l1, l2); grp.position.set(x, 0, z); grp.rotation.y = ry
+      g.add(grp); col(x, z, 0.9)
+    }
+    const okSpot = (x: number, z: number) => Math.hypot(x, z) > PLAZA_R + 4 && Math.hypot(x, z) < CITY_R - 6 && z < QUAY_Z - 6
+    // 1) 가로수: 길을 따라 일정한 간격으로, 길 양쪽에 나란히 심어요 (나무 둘레엔 둥근 돌 테두리)
+    for (let k = 0; k < segs.length; k += 4) {
+      const ax = segs[k], az = segs[k + 1], bx = segs[k + 2], bz = segs[k + 3]
+      const len = Math.hypot(bx - ax, bz - az); if (len < 14) continue
+      const ux = (bx - ax) / len, uz = (bz - az) / len, nx = -uz, nz = ux
+      for (let t = 7; t < len - 7; t += 11) for (const sd of [-1, 1]) {
+        const x = ax + ux * t + nx * sd * 4.8, z = az + uz * t + nz * sd * 4.8
+        if (!okSpot(x, z) || segD(x, z) < 4.2 || !clear(x, z, 1.4)) continue
+        const kb = new THREE.Mesh(kerbGeo, planterM); kb.rotation.x = -Math.PI / 2; kb.position.set(x, 0.08, z)
+        const gr = new THREE.Mesh(grateGeo, grateM); gr.rotation.x = -Math.PI / 2; gr.position.set(x, 0.05, z)
+        g.add(kb, gr)
+        ctx.deco.push([tree(), x, z]); col(x, z, 1)
+        // 나무 사이사이 길 쪽을 보는 벤치
+        const bxp = x + ux * 4.5, bzp = z + uz * 4.5
+        if (rand() < 0.35 && okSpot(bxp, bzp) && segD(bxp, bzp) > 3.6 && clear(bxp, bzp, 1.1)) bench(bxp, bzp, Math.atan2(-nx * sd, -nz * sd))
+      }
+    }
+    // 2) 집 사이 넓은 빈터는 작은 공원으로: 잔디, 산울타리, 나무 몇 그루, 벤치, 꽃
+    let parks = 0
+    for (let k = 0; k < 2500 && parks < 30; k++) {
+      const a = rand() * Math.PI * 2, d = PLAZA_R + 10 + Math.sqrt(rand()) * (CITY_R - PLAZA_R - 18)
+      const x = Math.cos(a) * d, z = Math.sin(a) * d
+      if (!okSpot(x, z) || segD(x, z) < 8.5 || !clear(x, z, 4.6)) continue
+      const R = 4.2
+      const lawn = new THREE.Mesh(new THREE.CircleGeometry(R, 28), grassM); lawn.rotation.x = -Math.PI / 2; lawn.position.set(x, 0.04, z); lawn.receiveShadow = true
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R, 0.14, 6, 40), planterM); rim.rotation.x = -Math.PI / 2; rim.position.set(x, 0.1, z)
+      g.add(lawn, rim)
+      const facing = Math.atan2(-x, -z)
+      for (let i = 0; i < 14; i++) { const aa = facing + 0.6 + (i / 13) * (Math.PI * 2 - 1.2); ctx.deco.push([i % 4 === 0 ? 'Bush_Common_Flowers' : 'Bush_Common', x + Math.sin(aa) * (R - 0.5), z + Math.cos(aa) * (R - 0.5)]) }
+      const nt = 1 + ((rand() * 2) | 0)
+      for (let i = 0; i < nt; i++) { const aa = rand() * 6.28, rr = nt === 1 ? 0 : 1.6; ctx.deco.push([tree(), x + Math.cos(aa) * rr, z + Math.sin(aa) * rr]) }
+      bench(x + Math.sin(facing) * (R - 1.6), z + Math.cos(facing) * (R - 1.6), facing + Math.PI)
+      col(x, z, R - 0.6)
+      parks++
+    }
+    // 3) 집 벽에 붙은 꽃 화분과 짐 더미 (길에서 조금 떨어진 곳)
     let n = 0
-    for (let k = 0; k < 3000 && n < 140; k++) {
+    for (let k = 0; k < 2000 && n < 50; k++) {
       const a = rand() * Math.PI * 2, d = PLAZA_R + 6 + Math.sqrt(rand()) * (CITY_R - PLAZA_R - 12)
       const x = Math.cos(a) * d, z = Math.sin(a) * d
-      if (z > QUAY_Z - 6 || segD(x, z) < 4.2 || !clear(x, z, 2)) continue
-      const p = rand()
-      if (p < 0.45) {
-        const pl = new THREE.Mesh(pGeo, planterM); pl.position.set(x, 0.27, z)
-        const so = new THREE.Mesh(sGeo, soil); so.position.set(x, 0.56, z)
-        g.add(pl, so)
-        ctx.deco.push([rand() < 0.6 ? 'CommonTree_' + (1 + ((rand() * 5) | 0)) : 'Birch_' + (1 + ((rand() * 3) | 0)), x, z])
-        col(x, z, 1.4)
-      } else if (p < 0.7) {
+      if (!okSpot(x, z) || segD(x, z) < 4.5 || !clear(x, z, 1.8)) continue
+      if (ctx.boxes.every((bb) => Math.hypot(bb.x - x, bb.z - z) > Math.max(bb.hw, bb.hd) + 3)) continue
+      if (rand() < 0.6) {
         for (let i = 0; i < 3; i++) { const px = x + (i - 1) * 1.1, pot = new THREE.Mesh(potGeo, planterM); pot.position.set(px, 0.3, z); g.add(pot); ctx.deco.push([i === 1 ? 'Bush_Common_Flowers' : 'Bush_Large_Flowers', px, z]) }
         col(x, z, 1.7)
-      } else if (p < 0.92) {
-        const ry = Math.atan2(-x, -z), grp = new THREE.Group()
-        const seat = new THREE.Mesh(seatGeo, wood); seat.position.y = 0.46
-        const back = new THREE.Mesh(backGeo, wood); back.position.set(0, 0.75, -0.24)
-        const l1 = new THREE.Mesh(legGeo, wood); l1.position.set(-0.7, 0.21, 0)
-        const l2 = l1.clone(); l2.position.x = 0.7
-        grp.add(seat, back, l1, l2); grp.position.set(x, 0, z); grp.rotation.y = ry
-        g.add(grp)
-        ctx.deco.push(['Bush_Common', x + Math.cos(ry) * 1.4, z - Math.sin(ry) * 1.4])
-        col(x, z, 0.9)
       } else {
         for (let i = 0; i < 3; i++) b.add('village.glb', 'Prop_Crate', M(x + (i % 2) * 1.05, z, rand() * 0.3))
         b.add('harbor.glb', 'Prop_Barrel', M(x - 1.2, z + 0.8, rand() * 6))
@@ -988,6 +1022,7 @@ export function buildTradeCity(ctx: Ctx): CityOut {
       }
       n++
     }
+    void pGeo; void sGeo; void soil
   }
 
   g.add(b.build())

@@ -9,6 +9,7 @@ import { WEAPON_LOOKS, buildHeld } from './weapons'
 import type { Look, OutfitSrc } from '../save'
 import { deformFace, eyeTexture, skinTexture, hasMakeup } from './face'
 import { buildHat, buildEarrings, buildDeco, buildTie } from './accessories'
+import { furTail, animalEar, curvedHorn } from './traits'
 
 export type Anim =
   | 'idle' | 'combat' | 'walk' | 'run' | 'sprint' | 'jump' | 'djump' | 'fall' | 'glide' | 'land'
@@ -374,43 +375,43 @@ export class Avatar {
       }
     }
     if (this.race === 'beast' || this.race === 'yokai') {
-      const furMat = this.race === 'yokai' ? stdMat(0xf2ece2, { roughness: 0.9 }) : hairMat
-      const innerMat = stdMat(0xd89a9a, { roughness: 0.9 })
+      // 여우·늑대 귀와 털 꼬리. 요괴(구미호 혈통)는 끝이 흰 꼬리가 셋이에요
+      const yk = this.race === 'yokai'
+      const furMat = stdMat(hair.getHex(), { roughness: 0.95 })
+      const tipMat = stdMat(0xfbf8f2, { roughness: 0.95 })
+      const innerMat = stdMat(0xe8a8a8, { roughness: 0.9 })
       for (const sx of [-1, 1]) {
-        const ear = new THREE.Group()
-        const outer = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 4), furMat)
-        outer.scale.z = 0.5
-        const inner = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.08, 4), innerMat)
-        inner.scale.z = 0.3; inner.position.set(0, -0.01, 0.012)
-        ear.add(outer, inner)
-        ear.rotation.z = -sx * 0.3
-        at(ear, sx * 0.06, 0.2, -0.01)
+        const ear = animalEar({ w: yk ? 0.085 : 0.08, h: yk ? 0.13 : 0.11, fur: furMat, inner: innerMat, pointy: yk ? 0.8 : 0.45 })
+        ear.rotation.z = -sx * 0.32
+        ear.rotation.y = sx * 0.25
+        at(ear, sx * 0.058, 0.17, -0.015)
       }
       const t = new THREE.Group()
-      const n = this.race === 'yokai' ? 3 : 1
+      const n = yk ? 3 : 1
+      const joints: THREE.Group[] = []
       for (let k = 0; k < n; k++) {
-        const seg = new THREE.Mesh(new THREE.CapsuleGeometry(this.race === 'yokai' ? 0.06 : 0.04, 0.42, 6, 10), furMat)
-        seg.position.y = -0.25
-        const arm = new THREE.Group(); arm.add(seg)
-        arm.rotation.z = (k - (n - 1) / 2) * 0.45
-        t.add(arm)
-        if (this.race === 'yokai') {
-          const tip = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), stdMat(0xffffff))
-          tip.position.y = -0.48; arm.add(tip)
-        }
+        const side = k - (n - 1) / 2
+        const tail = furTail({ len: yk ? 0.95 - Math.abs(side) * 0.1 : 0.75, thick: yk ? 0.125 : 0.1, fur: furMat, tip: tipMat, tipFrac: yk ? 0.28 : 0.18, curl: yk ? 1.2 : 0.9 })
+        tail.root.rotation.z = side * 0.55
+        tail.root.rotation.y = side * 0.2
+        t.add(tail.root); joints.push(...tail.joints)
       }
       const ps = socket(pelvis)
-      t.position.set(0, -0.02, -0.12)
-      t.rotation.x = 2.3
+      t.position.set(0, -0.03, -0.12)
+      t.rotation.x = 1.45
       ps.add(t)
       this.tail = t
+      this.tailJoints = joints
     }
     if (this.race === 'dragon' || this.race === 'yokai') {
-      const hornMat = this.race === 'dragon' ? stdMat(0x2c2a2e, { roughness: 0.4, metalness: 0.2 }) : stdMat(0xc23a3a, { roughness: 0.5 })
+      // 용인은 뒤로 크게 휜 검은 뿔, 요괴는 작고 붉은 뿔
+      const dr = this.race === 'dragon'
+      const hornMat = dr ? stdMat(0x2c2a2e, { roughness: 0.35, metalness: 0.25 }) : stdMat(0xc23a3a, { roughness: 0.45 })
+      const ringMat = dr ? stdMat(0x6a5a40, { roughness: 0.5, metalness: 0.4 }) : undefined
       for (const sx of [-1, 1]) {
-        const horn = new THREE.Mesh(new THREE.ConeGeometry(0.02, this.race === 'dragon' ? 0.16 : 0.08, 8), hornMat)
-        horn.rotation.set(-0.6, 0, -sx * 0.35)
-        at(horn, sx * 0.05, 0.2, 0.01)
+        const horn = curvedHorn({ len: dr ? 0.17 : 0.07, r: dr ? 0.024 : 0.016, curl: dr ? 1.9 : 0.6, out: sx * (dr ? 0.35 : 0.2), mat: hornMat, rings: ringMat })
+        horn.rotation.set(dr ? -0.25 : -0.1, 0, -sx * 0.3)
+        at(horn, sx * 0.05, 0.18, dr ? -0.005 : 0.02)
       }
     }
     if (this.race === 'dragon') {
@@ -585,7 +586,7 @@ export class Avatar {
     }
     if (this.tail) {
       const tm = performance.now() / 1000
-      if (this.tailJoints.length) this.tailJoints.forEach((j, k) => { j.rotation.z = Math.sin(tm * 2.2 - k * 0.55) * (0.05 + k * 0.02) })
+      if (this.tailJoints.length) this.tailJoints.forEach((j, k) => { const i = k % 9, w = Math.floor(k / 9); j.rotation.z = Math.sin(tm * 2.2 - i * 0.5 + w * 1.3) * (0.03 + i * 0.014) })
       else this.tail.rotation.z = Math.sin(tm * 2.5) * 0.18
     }
     if (this.vrm) {

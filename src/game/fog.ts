@@ -9,6 +9,8 @@ export class Fog {
   private bits: Uint8Array
   private cv = document.createElement('canvas')
   private dirty = true
+  private big = document.createElement('canvas')
+  private lastPaint = -1e9
 
   constructor(saved?: string) {
     this.bits = new Uint8Array(Math.ceil((this.cols * this.rows) / 8))
@@ -31,6 +33,7 @@ export class Fog {
       } catch { /* 깨진 기록은 무시 */ }
     }
     this.cv.width = this.cols; this.cv.height = this.rows
+    this.big.width = this.cols * 4; this.big.height = this.rows * 4
   }
 
   private has(c: number, r: number) { const i = r * this.cols + c; return (this.bits[i >> 3] >> (i & 7)) & 1 }
@@ -58,20 +61,27 @@ export class Fog {
     return !!this.has(c, r)
   }
 
-  // 안개 그림 (칸 하나가 1픽셀, 크게 늘려 그리면 가장자리가 부드럽게 번져요)
+  // 안개 그림: 칸 하나를 4픽셀로 늘리고 흐리게 번지게 해서 가장자리가 구름처럼 부드러워요
   canvas() {
-    if (this.dirty) {
+    if (this.dirty && performance.now() - this.lastPaint > 1500) {
       this.dirty = false
+      this.lastPaint = performance.now()
       const x = this.cv.getContext('2d')!
       const img = x.createImageData(this.cols, this.rows)
       for (let r = 0; r < this.rows; r++) for (let c = 0; c < this.cols; c++) {
         const o = (r * this.cols + c) * 4
-        img.data[o] = 8; img.data[o + 1] = 6; img.data[o + 2] = 4
+        img.data[o] = 14; img.data[o + 1] = 10; img.data[o + 2] = 8
         img.data[o + 3] = this.has(c, r) ? 0 : 255
       }
       x.putImageData(img, 0, 0)
+      const bx = this.big.getContext('2d')!
+      bx.clearRect(0, 0, this.big.width, this.big.height)
+      bx.imageSmoothingEnabled = true
+      bx.filter = 'blur(5px)'
+      bx.drawImage(this.cv, 0, 0, this.big.width, this.big.height)
+      bx.filter = 'none'
     }
-    return this.cv
+    return this.big
   }
 
   serialize() { let s = ''; for (let i = 0; i < this.bits.length; i++) s += String.fromCharCode(this.bits[i]); return btoa(s) }

@@ -3,6 +3,9 @@
 import * as THREE from 'three'
 import { heightAt, groundColor, terrainMaterial, coastZ, WATER_Y } from './terrain'
 import { CAVES } from './caves'
+import { PLACES, pathDist, RUNE_STONES } from './terrain'
+// 왕국 국경 일대의 손으로 만든 장소 (나무와 몬스터를 두지 않아요)
+const HAND: [{ x: number; y: number }, number][] = [[PLACES.portal, 40], [PLACES.watch, 40], [PLACES.bgate, 26], [PLACES.border, 60], [PLACES.dragon, 50], [PLACES.grave, 30], ...RUNE_STONES.map((r) => [r, 8] as [{ x: number; y: number }, number])]
 import { RIVERS, BRIDGES, riverAt, jungleK, savannaK, mushroomK, volcanoK, birchK, plateauK, flowerK, VOLCANO } from './continent'
 import { CORE, WORLD, coreDist, CTOWNS, LAKES, LANDMARKS, lakeAt, lakeN, roadDist, townAt, desertK, snowK, swampK, wasteK, eastK, marchK, forestK, mountainAmt, levelAt, nationAt, type CTown, type Landmark } from './continent'
 import { rng, fbm, smooth, clamp01 } from './noise'
@@ -178,21 +181,23 @@ function procKind(name: string): Proc {
 function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   const wk = wasteK(x, z), dk = desertK(x, z), sk = snowK(x, z), wk2 = swampK(x, z), ek = eastK(x, z), mk = marchK(x, z)
   const m = mountainAmt(x, z)
-  if (volcanoK(x, z) > 0.5) return r() < 0.3 ? ['colossus'] : r() < 0.6 ? ['skknight', 'skeleton', 'skeleton'] : ['mutant', 'mutant']
-  if (jungleK(x, z) > 0.5) return r() < 0.4 ? ['assassin', 'assassin'] : r() < 0.7 ? ['wolf', 'wolf', 'wolf'] : ['wraith', 'mutant']
-  if (mushroomK(x, z) > 0.5) return r() < 0.5 ? ['wraith', 'wraith', 'cultist'] : ['mutant', 'wraith']
-  if (savannaK(x, z) > 0.5) return r() < 0.5 ? ['wolf', 'wolf', 'wolf', 'wolf'] : ['bandit', 'bandit', 'assassin']
-  if (plateauK(x, z) > 0.5) return r() < 0.5 ? ['yeti'] : ['bandit', 'bandit', 'skknight']
-  if (wk > 0.4) return r() < 0.15 ? ['colossus'] : r() < 0.5 ? ['mutant', 'mutant', 'mutant'] : ['wraith', 'mutant']
-  if (dk > 0.5) return r() < 0.4 ? ['skeleton', 'skeleton', 'skknight'] : r() < 0.7 ? ['assassin', 'assassin'] : ['skknight', 'skeleton']
-  if (sk > 0.5) return r() < 0.5 ? ['yeti'] : ['wolf', 'wolf', 'wolf']
-  if (wk2 > 0.5) return r() < 0.5 ? ['wraith', 'wraith'] : ['mutant', 'skeleton']
-  if (m > 60) return r() < 0.4 ? ['skeleton', 'skknight'] : r() < 0.7 ? ['yeti'] : ['bandit', 'bandit']
-  if (ek > 0.5) return r() < 0.4 ? ['bandit', 'bandit', 'bandit'] : r() < 0.7 ? ['assassin', 'duelist'] : ['wolf', 'wolf']
-  if (mk > 0.4) return r() < 0.4 ? ['wraith', 'cultist'] : r() < 0.7 ? ['wolf', 'wolf', 'wolf'] : ['skeleton', 'skeleton']
-  if (lakeAt(x, z, 1.8)) return r() < 0.5 ? ['smuggler', 'smuggler'] : ['wolf', 'wolf']
-  if (z > coastZ(x) - 160) return r() < 0.5 ? ['corsair', 'smuggler'] : ['smuggler', 'smuggler']
-  return r() < 0.45 ? ['wolf', 'wolf', 'wolf'] : r() < 0.75 ? ['bandit', 'bandit'] : ['cultist', 'wolf']
+  const pick = (...opts: EnemyKind[][]) => opts[(r() * opts.length) | 0]
+  if (volcanoK(x, z) > 0.5) return pick(['golem'], ['fiend', 'fiend'], ['drake'], ['skknight', 'skmage', 'skeleton'], ['colossus'])
+  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['fox', 'fox', 'fox'])
+  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['sporeking', 'wraith'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'mutant'])
+  if (savannaK(x, z) > 0.5) return pick(['bison', 'bison', 'bison'], ['wolf', 'wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'assassin'], ['fox', 'bison'])
+  if (plateauK(x, z) > 0.5) return pick(['golem'], ['drake'], ['bandit', 'bandit', 'skknight'], ['yeti'])
+  if (wk > 0.4) return pick(['fiend', 'fiend'], ['mutant', 'mutant', 'mutant'], ['wraith', 'fiend'], ['colossus'], ['golem', 'mutant'])
+  if (dk > 0.5) return pick(['skeleton', 'skrogue', 'skknight'], ['skmage', 'skrogue', 'skrogue'], ['assassin', 'assassin'], ['golem'], ['fiend', 'skeleton'])
+  if (sk > 0.5) return pick(['snowyeti'], ['snowyeti', 'wolf', 'wolf'], ['yeti'], ['wolf', 'wolf', 'wolf'], ['drake'])
+  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['wraith', 'skullghost'], ['sporeking', 'mutant'], ['skmage', 'skeleton'])
+  if (m > 60) return pick(['drake'], ['golem'], ['skeleton', 'skknight'], ['snowyeti'], ['bandit', 'bandit'])
+  if (ek > 0.5) return pick(['bandit', 'bandit', 'bandit'], ['assassin', 'duelist'], ['wolf', 'wolf'], ['fox', 'fox'], ['skrogue', 'bandit'])
+  if (mk > 0.4) return pick(['wraith', 'cultist'], ['wolf', 'wolf', 'wolf'], ['skeleton', 'skmage'], ['skullghost', 'cultist'])
+  if (lakeAt(x, z, 1.8)) return pick(['smuggler', 'smuggler'], ['wolf', 'wolf'], ['bison', 'bison'])
+  if (z > coastZ(x) - 160) return pick(['corsair', 'smuggler'], ['smuggler', 'smuggler'], ['corsair', 'corsair'])
+  if (forestK(x, z) > 0.5) return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'wolf'], ['bandit', 'bandit'], ['sporeking'])
+  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit'], ['cultist', 'wolf'], ['skrogue', 'skeleton'])
 }
 
 const POI_BOX = new THREE.BoxGeometry(1, 1, 1), POI_CYL = new THREE.CylinderGeometry(0.5, 0.55, 1, 9)
@@ -538,6 +543,7 @@ export class Streamer {
       if (townAt(x, z, 22)) return true
       for (const l of LANDMARKS) if (Math.abs(x - l.x) < 34 && Math.abs(z - l.z) < 34) return true
       for (const cv of CAVES) if (Math.abs(x - cv.x) < 16 && Math.abs(z - cv.z) < 16) return true
+      if (x < -1180 && x > -1540 && z < 20 && z > -300 && (pathDist(x, z) < gap + 1 || HAND.some(([p, rr]) => Math.hypot(x - p.x, z - p.y) < rr))) return true
       if (lakeAt(x, z, 1.06)) return true
       const rv = riverAt(x, z, 40)
       if (rv && rv.d < rv.w / 2 + 3) return true
@@ -706,7 +712,7 @@ export class Streamer {
       for (let k = 0; k < n; k++) {
         const x = x0 + 30 + r() * (CH - 60), z = z0 + 30 + r() * (CH - 60)
         const h = heightAt(x, z)
-        if (h < 1 || roadDist(x, z) < 14 || townAt(x, z, 70) || coreDist(x, z) < 40 || lakeAt(x, z, 1.1)) continue
+        if (h < 1 || roadDist(x, z) < 14 || townAt(x, z, 70) || coreDist(x, z) < 40 || lakeAt(x, z, 1.1) || HAND.some(([p, rr]) => Math.hypot(x - p.x, z - p.y) < rr + 40)) continue
         const lv = levelAt(x, z)
         for (const kind of foesAt(x, z, r)) {
           const a = r() * 6.28, d = 2 + r() * 5

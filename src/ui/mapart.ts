@@ -9,7 +9,7 @@ export const MAP_H = BOUNDS.maxZ - BOUNDS.minZ
 type Label = { name: string; x: number; z: number; big?: boolean; locked?: boolean; region?: boolean; sea?: boolean }
 export const MAP_LABELS: Label[] = [
   { name: '교역 도시', x: 0, z: -WALL_R - 12, big: true },
-  { name: '서쪽 왕국', x: -300, z: -150, region: true },
+  { name: '서쪽 왕국', x: -1500, z: -150, region: true },
   { name: '남쪽 바다', x: 40, z: 215, region: true, sea: true },
   { name: '국경 관문', x: PLACES.bgate.x, z: PLACES.bgate.y - 42 },
   { name: '기사단 초소', x: PLACES.watch.x, z: PLACES.watch.y - 22 },

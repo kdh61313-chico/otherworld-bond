@@ -8,15 +8,15 @@ export { fbm }
 // 지도 위의 주요 장소
 export const PLACES = {
   city: new THREE.Vector2(0, 0),
-  bgate: new THREE.Vector2(-150, -17), // 서쪽 왕국 국경 관문
-  watch: new THREE.Vector2(-205, -28), // 왕국 기사단 초소 (레오나, 국경 안쪽)
+  bgate: new THREE.Vector2(-1250, -17), // 서쪽 왕국 국경 관문
+  watch: new THREE.Vector2(-1305, -28), // 왕국 기사단 초소 (레오나, 국경 안쪽)
   wolves: new THREE.Vector2(-175, 30), // 늑대 언덕
-  portal: new THREE.Vector2(-315, -75), // 고대 유적
+  portal: new THREE.Vector2(-1415, -75), // 고대 유적
   den: new THREE.Vector2(-345, 175), // 바위 굴
-  border: new THREE.Vector2(-150, -215), // 국경 마을 (2장)
-  dragon: new THREE.Vector2(-360, -225), // 용 유적 (2장)
-  grave: new THREE.Vector2(-268, -212), // 옛 전장 묘지 (2장)
-  yeti: new THREE.Vector2(-262, -268), // 북쪽 구릉 (2장)
+  border: new THREE.Vector2(-1250, -215), // 국경 마을 (2장)
+  dragon: new THREE.Vector2(-1460, -225), // 용 유적 (2장)
+  grave: new THREE.Vector2(-1368, -212), // 옛 전장 묘지 (2장)
+  yeti: new THREE.Vector2(-1362, -268), // 북쪽 구릉 (2장)
   forest: new THREE.Vector2(10, -190), // 북쪽 고요한 숲
   altar: new THREE.Vector2(-10, -224), // 4장: 숲속 가면 결사의 제단
   wreck: new THREE.Vector2(-262, 0), // 서쪽 끝 해변의 오래된 난파선 (z는 해안선에 맞춰요)
@@ -56,9 +56,9 @@ export const WALL_R = CITY_R + 3
 export const QUAY_Z = 60
 export const WATER_Y = -0.55
 // 서쪽 왕국 국경선 (이 선보다 서쪽이 왕국 땅)
-export const KINGDOM_X = -150
+export const KINGDOM_X = -1250
 // 2장: 들판의 선돌 세 개
-export const RUNE_STONES = [new THREE.Vector2(-205, -250), new THREE.Vector2(-232, -176), new THREE.Vector2(-318, -264)]
+export const RUNE_STONES = [new THREE.Vector2(-1305, -250), new THREE.Vector2(-1332, -176), new THREE.Vector2(-1418, -264)]
 /** 걸어 다닐 수 있는 대륙 전체 */
 export const BOUNDS = WORLD
 export { CORE }
@@ -82,12 +82,14 @@ export const seaD = (x: number, z: number) => z - coastZ(x)
 // 길(흙길) 경로
 const V = (x: number, z: number) => new THREE.Vector2(x, z)
 export const PATHS: THREE.Vector2[][] = [
-  // 서쪽 큰길: 서문 → 왕국 국경 관문 → 갈림길 → 기사단 초소 → 유적
-  [V(-104, 0), V(-150, -17), V(-160, -20), V(-205, -28), V(-215, -30), V(-265, -55), V(-315, -75)],
+  // 서문 → 서쪽 들판 갈림길 (큰길은 대륙 큰길로 이어져요)
+  [V(-104, 0), V(-160, -12), V(-230, -20)],
   // 갈림길에서 남서쪽 늑대 언덕을 지나 바위 굴로
-  [V(-160, -20), V(-180, 25), V(-230, 80), V(-290, 130), V(-345, 175)],
+  [V(-160, -12), V(-180, 25), V(-230, 80), V(-290, 130), V(-345, 175)],
+  // 왕국 관문 → 기사단 초소 → 고대 유적
+  [V(-1250, -17), V(-1305, -28), V(-1315, -30), V(-1365, -55), V(-1415, -75)],
   // 기사단 초소에서 북쪽 국경 마을로, 다시 서쪽 용 유적으로
-  [V(-205, -28), V(-190, -90), V(-165, -150), V(-150, -215), V(-230, -230), V(-300, -222), V(-360, -225)],
+  [V(-1305, -28), V(-1290, -90), V(-1265, -150), V(-1250, -215), V(-1330, -230), V(-1400, -222), V(-1460, -225)],
   // 서쪽 해안길: 큰길에서 갈라져 어부 오두막, 해변 야영지, 은신처로
   [V(-122, -6), V(-118, 30), V(-112, 50), V(-140, 72), V(-150, 98), V(-178, 106)],
   // 북문에서 고요한 숲으로
@@ -101,7 +103,7 @@ export const PATHS: THREE.Vector2[][] = [
   // 동쪽 큰길에서 남쪽 갈매기 포구로
   [V(190, -6), V(205, 50), V(215, 112)],
   // 용의 무덤 북쪽 붉은 협곡 어귀 (수인 부족국)
-  [V(-360, -225), V(-345, -275), V(-322, -318)]
+  [V(-230, -20), V(-262, -120), V(-300, -232), V(-322, -318)]
 ]
 
 function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
@@ -111,7 +113,7 @@ function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
 }
 export function pathDist(x: number, z: number) {
   const rd = roadDist(x, z)
-  if (coreDist(x, z) > 60) return rd
+  if (coreDist(x, z) > 60 && !(x < -1200 && x > -1520 && z > -300 && z < 20)) return rd
   let d2 = rd * rd
   for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
     const a = path[i], b = path[i + 1]
@@ -150,12 +152,21 @@ function flatten(h: number, x: number, z: number, cx: number, cz: number, r: num
   return h
 }
 
+// 왕국 국경 일대의 손으로 만든 장소는 둘레 땅 높이에 맞춰 평평하게 다듬어요
+const WEST_FLAT: [number, number, number, number][] = [] // x, z, r, level
+function westFlat(h: number, x: number, z: number) {
+  if (x > -1180 || x < -1540 || z > 20 || z < -300) return h
+  if (!WEST_FLAT.length) for (const [p, r, o] of [[PLACES.portal, 14, 1.5], [PLACES.watch, 16, 0.6], [PLACES.bgate, 12, 0.5], [PLACES.border, 30, 1], [PLACES.dragon, 28, 3], [PLACES.grave, 16, 1.2]] as [THREE.Vector2, number, number][])
+    WEST_FLAT.push([p.x, p.y, r, macroHeight(p.x, p.y, coastZ(p.x)) + o - 0.5])
+  for (const f of WEST_FLAT) h = flatten(h, x, z, f[0], f[1], f[2], f[3])
+  return h
+}
 export function heightAt(x: number, z: number): number {
   if (x > OFFMAP || x < -OFFMAP) return 0 // 던전, 내 집 안
   const cd = coreDist(x, z)
   if (cd <= 0) return coreHeight(x, z)
   const cz = coastZ(x)
-  if (cd >= BLEND) return macroHeight(x, z, cz)
+  if (cd >= BLEND) return westFlat(macroHeight(x, z, cz), x, z)
   const w = smooth(cd / BLEND)
   return coreHeight(x, z) * (1 - w) + macroHeight(x, z, cz) * w
 }
@@ -163,13 +174,7 @@ export function heightAt(x: number, z: number): number {
 function coreHeight(x: number, z: number): number {
   let h = (fbm(x * 0.012, z * 0.012) - 0.45) * 26 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 3
   h = flatten(h, x, z, 0, 0, CITY_R + 6, 0)
-  h = flatten(h, x, z, PLACES.portal.x, PLACES.portal.y, 14, 1.5)
   h = flatten(h, x, z, PLACES.den.x, PLACES.den.y, 10, 2)
-  h = flatten(h, x, z, PLACES.watch.x, PLACES.watch.y, 16, 0.6)
-  h = flatten(h, x, z, PLACES.bgate.x, PLACES.bgate.y, 12, 0.5)
-  h = flatten(h, x, z, PLACES.border.x, PLACES.border.y, 30, 1)
-  h = flatten(h, x, z, PLACES.dragon.x, PLACES.dragon.y, 28, 3)
-  h = flatten(h, x, z, PLACES.grave.x, PLACES.grave.y, 16, 1.2)
   h = flatten(h, x, z, PLACES.altar.x, PLACES.altar.y, 10, 2.5) // 제단은 평평한 둔덕 위에
   // 북쪽 산맥: 서쪽은 높은 바위산, 동쪽(엘프의 숲)은 낮은 숲 언덕
   if (z < -270) {

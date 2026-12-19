@@ -4,7 +4,7 @@ import { makeTent, makeCommandTent, makeCampfire } from './props'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Batcher, type Box } from './kit'
-import { heightAt, PLACES } from './terrain'
+import { coastZ, heightAt, PLACES } from './terrain'
 import { watery } from '../engine/atmos'
 import { signBoard } from './city'
 
@@ -120,10 +120,15 @@ export function buildEast(h: EastHost): EastOut {
     const { x: gx, y: gz } = PLACES.egate
     const gy = heightAt(gx, gz)
     for (const s of [-1, 1]) {
-      for (let k = 0; k < 6; k++) {
-        const z0 = gz + s * (7 + k * 10 + 5), y0 = Math.min(heightAt(gx, z0), gy + 4)
-        box(gx, y0 - 1, z0, 3, 8, 10.2, wallM)
+      // 성벽은 남쪽 바닷물 속까지, 북쪽은 산맥 바위까지 끊김 없이 이어져요
+      for (let k = 0; k < 60; k++) {
+        const z0 = gz + s * (7 + k * 10 + 5)
+        if (s > 0 && z0 > coastZ(gx) + 14) break
+        if (s < 0 && z0 < -345) break
+        const y0 = heightAt(gx, z0)
+        box(gx, Math.min(y0, gy + 30) - 3, z0, 3, 11, 10.2, wallM)
         for (let c = -2; c <= 2; c++) box(gx, y0 + 7, z0 + c * 2, 3.2, 0.9, 1, wallM)
+        if (k % 5 === 4) { box(gx, y0 - 2, z0, 5, 13, 5, wallM); pav(gx, z0, 0, 4, 4, 1, true, false) }
         h.boxes.push({ x: gx, z: z0, hw: 1.6, hd: 5.2, rot: 0 })
       }
       box(gx, gy - 0.5, gz + s * 5.5, 5, 9, 3, wallM)

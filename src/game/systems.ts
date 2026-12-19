@@ -194,7 +194,7 @@ export class Systems {
       this.g.scene.add(root)
       if (clips.length) {
         const mx = new THREE.AnimationMixer(root)
-        const c = clips.find((c) => /eat|graze|idle/i.test(c.name)) ?? clips[0]
+        const c = clips.find((c) => /eat|graze|idle/i.test(c.name)) ?? clips.find((c) => !/death|die/i.test(c.name)) ?? clips[0]
         const a = mx.clipAction(c); a.play(); a.time = Math.random() * c.duration
         this.stableMixers.push(mx)
       }
@@ -253,8 +253,14 @@ export class Systems {
 
   private animMount(name: string, dt: number) {
     const m = this.mount!
-    const key = Object.keys(m.acts).find((k) => k.toLowerCase() === name.toLowerCase()) ?? Object.keys(m.acts).find((k) => k.toLowerCase().includes(name.toLowerCase()))
+    // 죽는 동작은 절대 고르지 않아요. 이름이 다른 탈것(달리기 = gallop/run)도 찾아요
+    const keys = Object.keys(m.acts).filter((k) => !/death|die|dead/i.test(k))
+    const alias: Record<string, string[]> = { run: ['run', 'gallop'], walk: ['walk'], idle: ['idle', 'eat', 'graze'] }
+    let key: string | undefined
+    for (const n of alias[name] ?? [name]) { key = keys.find((k) => k.toLowerCase() === n) ?? keys.find((k) => k.toLowerCase().includes(n)); if (key) break }
+    key ??= keys.find((k) => /idle/i.test(k)) ?? keys[0]
     if (key && key !== m.cur) { m.acts[m.cur]?.fadeOut(0.2); m.acts[key].reset().fadeIn(0.2).play(); m.cur = key }
+    if (key) m.acts[key].timeScale = name === 'run' ? Math.max(1, this.g.player.moveSpeed / 10) : 1
     m.mixer?.update(dt)
   }
 
@@ -486,7 +492,7 @@ export class Systems {
         this.mount.root.position.copy(p.pos)
         this.mount.root.rotation.y = p.yaw
         const sp = p.moveSpeed
-        this.animMount(sp > 8 ? 'gallop' : sp > 0.5 ? 'walk' : 'idle', dt)
+        this.animMount(sp > 8 ? 'run' : sp > 0.5 ? 'walk' : 'idle', dt)
       }
     }
     if (this.inHome) this.clampHome(g.player.pos)

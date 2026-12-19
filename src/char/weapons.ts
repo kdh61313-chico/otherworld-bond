@@ -259,10 +259,10 @@ export const WEAPON_LOOKS: Record<WeaponKind, WeaponLook[]> = {
     { name: '닫힌 마도서', right: { model: 'wand', s: 0.47 }, left: { model: 'spellbook_closed', s: 0.5 } },
   ],
   bow: [
-    { name: '나무 활', left: { model: 'Bow_Wooden', s: 0.26 }, back: { model: 'quiver', s: 0.7 } },
-    { name: '사냥꾼의 활', left: { model: 'Bow_Wooden2', s: 0.26 }, back: { model: 'quiver', s: 0.7 } },
-    { name: '황금 활', left: { model: 'Bow_Golden', s: 0.26 }, back: { model: 'quiver', s: 0.7 } },
-    { name: '어둠의 활', left: { model: 'Bow_Evil', s: 0.25 }, back: { model: 'quiver', s: 0.7 } },
+    { name: '나무 활', left: { model: 'Bow_Wooden', s: 0.26, rot: [0, Math.PI, 0] }, back: { model: 'quiver', s: 0.7 } },
+    { name: '사냥꾼의 활', left: { model: 'Bow_Wooden2', s: 0.26, rot: [0, Math.PI, 0] }, back: { model: 'quiver', s: 0.7 } },
+    { name: '황금 활', left: { model: 'Bow_Golden', s: 0.26, rot: [0, Math.PI, 0] }, back: { model: 'quiver', s: 0.7 } },
+    { name: '어둠의 활', left: { model: 'Bow_Evil', s: 0.25, rot: [0, Math.PI, 0] }, back: { model: 'quiver', s: 0.7 } },
   ],
   crossbow: [
     { name: '한손 석궁', right: { model: 'crossbow_1handed', s: 0.62 }, back: { model: 'quiver', s: 0.7 } },

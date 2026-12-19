@@ -2,7 +2,7 @@ import { className, ultName } from '../classes'
 import { QUESTS, CHAPTERS } from '../data'
 import { CORE as BOUNDS, WORLD, CTOWNS, LANDMARKS } from '../world/continent'
 import { paintMap, MAP_W, MAP_H } from './mapart'
-import { paintWorld, drawTown, drawTownLabel, WW, WH } from './worldmap'
+import { paintWorld, drawTown, drawTownLabel, WW, WH, MapTiles, TILE } from './worldmap'
 import { masterOf, trialSpot } from '../game/masters'
 import { titleName } from '../content'
 import type { Game } from '../game/game'
@@ -19,6 +19,18 @@ export class Hud {
   private mapCtx: CanvasRenderingContext2D
   private mapBg: HTMLCanvasElement
   private worldBg: HTMLCanvasElement | null = null
+  private tiles = new MapTiles()
+  /** 보이는 범위의 자세한 지도 조각을 그려요 (없으면 그리기를 예약해요) */
+  private drawTiles(x: CanvasRenderingContext2D, x0: number, z0: number, x1: number, z1: number, X: (v: number) => number, Z: (v: number) => number, sc: number, budget = 4) {
+    const t0 = Math.floor(x0 / TILE), t1 = Math.floor(x1 / TILE), u0 = Math.floor(z0 / TILE), u1 = Math.floor(z1 / TILE)
+    for (let tz = u0; tz <= u1; tz++) for (let tx = t0; tx <= t1; tx++) {
+      if ((tx + 1) * TILE < WORLD.minX || tx * TILE > WORLD.maxX || (tz + 1) * TILE < WORLD.minZ || tz * TILE > WORLD.maxZ) continue
+      const c = this.tiles.get(tx, tz)
+      if (c) x.drawImage(c, X(tx * TILE), Z(tz * TILE), TILE * sc + 0.5, TILE * sc + 0.5)
+    }
+    this.tiles.trim(24)
+    this.tiles.pump(budget)
+  }
   private toastT = 0
   private hintT = 0
   private shownHints = new Set<string>()
@@ -348,6 +360,7 @@ export class Hud {
     } else {
       if (this.worldBg) { x.imageSmoothingEnabled = true; x.drawImage(this.worldBg, (WORLD.minX - p.pos.x) * scale, (WORLD.minZ - p.pos.z) * scale, WW * scale, WH * scale) }
       else { x.fillStyle = '#d8c8a0'; x.fillRect(-S / 2, -S / 2, S, S) }
+      { const half = S / 2 / scale; this.drawTiles(x, p.pos.x - half, p.pos.z - half, p.pos.x + half, p.pos.z + half, (v) => (v - p.pos.x) * scale, (v) => (v - p.pos.z) * scale, scale) }
       if (Math.abs(p.pos.x) < 1200 && Math.abs(p.pos.z) < 1200) x.drawImage(this.mapBg, (BOUNDS.minX - p.pos.x) * scale, (BOUNDS.minZ - p.pos.z) * scale, MAP_W * scale, MAP_H * scale)
       // 가까운 마을 그림과 이름
       for (const t of CTOWNS) {
@@ -409,6 +422,7 @@ export class Hud {
       x.imageSmoothingEnabled = true
       const wb = this.worldBg ?? (this.worldBg = paintWorld())
       x.drawImage(wb, X(WORLD.minX), Z(WORLD.minZ), WW * sc, WH * sc)
+      if (sc > 0.22) this.drawTiles(x, cx - W / 2 / sc, cz - H / 2 / sc, cx + W / 2 / sc, cz + H / 2 / sc, X, Z, sc, 14)
       x.drawImage(bg, X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
       // 도시와 마을 (가 본 곳만)
       const k = Math.max(0.6, Math.min(2.2, sc / devicePixelRatio * 6)) * devicePixelRatio
@@ -457,7 +471,7 @@ export class Hud {
       if (pts.size === 2) {
         const [a, b] = [...pts.values()]
         const d = Math.hypot(a.x - b.x, a.y - b.y)
-        if (pinch) zoom = Math.max(0.9, Math.min(140, zoom * d / pinch))
+        if (pinch) zoom = Math.max(0.9, Math.min(60, zoom * d / pinch))
         pinch = d
         return
       }
@@ -468,7 +482,7 @@ export class Hud {
     })
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; drag = null }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.9, Math.min(140, zoom * (e.deltaY < 0 ? 1.18 : 0.85))) }, { passive: false })
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.9, Math.min(60, zoom * (e.deltaY < 0 ? 1.18 : 0.85))) }, { passive: false })
     const close = () => { cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); removeEventListener('resize', fit); wrap.remove(); onClose() }
     const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
     wrap.querySelector('.bm-x')!.addEventListener('click', close)

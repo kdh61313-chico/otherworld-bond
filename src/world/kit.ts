@@ -271,12 +271,14 @@ export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
     const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)
     b.add('village.glb', name, new THREE.Matrix4().multiplyMatrices(base, m), tint)
   }
-  INTERIORS.push(new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().compose(new THREE.Vector3(0, o.floors * H / 2, 0), new THREE.Quaternion(), new THREE.Vector3(o.w - 0.5, o.floors * H - 0.05, o.l - 0.5))))
+  // 지붕 조각이 있는 길이로 맞춰요 (없는 길이면 지붕이 빠져서 위에서 집 안이 보여요)
+  const L = ROOFS[o.w].reduce((best, v) => (Math.abs(v - o.l) < Math.abs(best - o.l) ? v : best), ROOFS[o.w][0])
+  INTERIORS.push(new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().compose(new THREE.Vector3(0, o.floors * H / 2, 0), new THREE.Quaternion(), new THREE.Vector3(o.w - 0.5, o.floors * H - 0.05, L - 0.5))))
   const pane = (x: number, y: number, z: number, ry: number, w: number) => {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(w, 2.0, 1))
     WINDOW_PANES.push(new THREE.Matrix4().multiplyMatrices(base, m))
   }
-  const W = o.w, L = o.l
+  const W = o.w
   const lower = o.brick ? 'UnevenBrick' : 'Plaster'
   // 벽 한 면: 가운데 정렬된 2m 조각들
   const side = (len: number, place: (c: number, idx: number, n: number) => void) => {

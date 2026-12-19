@@ -136,7 +136,7 @@ async function main() {
       const av = new Avatar({ model: i % 4, hair: '', skin: '', outfit: '', height: 1 }, race as any);
       av.setWeapon(kinds[i]);
       av.root.position.x = (i - (races.length - 1) / 2) * 1.6;
-      if (q.get('back')) av.root.rotation.y = Math.PI;
+      if (q.get('back')) av.root.rotation.y = Math.PI; if (q.get('yaw')) av.root.rotation.y = Number(q.get('yaw'));
       av.play((q.get('a') || 'combat') as Anim, true);
       if (q.get('axes')) av.handR?.add(new THREE.AxesHelper(0.4));
       scene.add(av.root); avatars.push(av);
@@ -185,6 +185,18 @@ async function main() {
     }
     tickEnemyFx(1.2);
     cam.position.set(0, 1.8, Number(q.get('cz') || 8)); cam.lookAt(0, 1.1, 0);
+  } else if (mode === 'foes') {
+    const { buildModel } = await import('../game/enemy')
+    const { CORE_ASSETS, preload } = await import('../engine/assets')
+    await preload(CORE_ASSETS, () => {})
+    const kinds = (q.get('k') || 'fox,bison,skrogue,skmage,skullghost').split(',') as any[]
+    let x = -(kinds.length - 1) * 2.2
+    for (const k of kinds) {
+      const { g, mixer, actions } = buildModel(k)
+      g.position.x = x; x += 4.4; scene.add(g)
+      const a = actions.get((q.get('as') as any) || 'idle'); a?.play(); mixers.push(mixer)
+    }
+    cam.position.set(0, 2.6, Number(q.get('cz') || 13)); cam.lookAt(0, 1.4, 0);
   } else if (mode === 'enemies') {
     let x = -6;
     for (const f of ['Wolf', 'Orc', 'Orc_Enemy', 'Bull', 'Demon', 'Yeti', 'Tribal']) {

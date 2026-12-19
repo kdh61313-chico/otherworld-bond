@@ -314,8 +314,8 @@ export class World {
     }
     const toward = (ax: number, az: number, bx: number, bz: number) => Math.atan2(-(bz - az), bx - ax)
     // 갈림길마다 이정표
-    post(-157, -24, [['교역 도시', toward(-157, -24, -104, 0)], ['왕국 국경', toward(-157, -24, -205, -28)], ['늑대 언덕', toward(-157, -24, -180, 25)]])
-    post(-201, -33, [['기사단 초소', toward(-201, -33, -215, -30)], ['북쪽 국경 마을', toward(-201, -33, -190, -90)], ['고대 유적', toward(-201, -33, -265, -55)]])
+    post(-157, -20, [['교역 도시', toward(-157, -20, -104, 0)], ['서쪽 왕국 (멀리)', toward(-157, -20, -230, -20)], ['늑대 언덕', toward(-157, -20, -180, 25)]])
+    post(-1300, -36, [['기사단 초소', toward(-1300, -36, -1315, -30)], ['국경 마을 하젤', toward(-1300, -36, -1290, -90)], ['고대 유적', toward(-1300, -36, -1365, -55)]])
     post(-118, -2, [['서쪽 해안', toward(-118, -2, -118, 30)], ['교역 도시', toward(-118, -2, -104, 0)]])
     post(4, -110, [['고요한 숲', toward(4, -110, 0, -140)], ['교역 도시', toward(4, -110, 0, -104)]])
     post(-4, -136, [['오르솔 · 서리재', toward(-4, -136, -40, -134)], ['고요한 숲', toward(-4, -136, -8, -190)]])
@@ -572,8 +572,8 @@ export class World {
     // 서쪽 왕국 국경 관문: 길을 가로지르는 돌벽과 탑 둘, 파란 왕국 깃발
     {
       const { x: gx, y: gz } = PLACES.bgate
-      // 성벽은 북쪽 바위산 끝에서 남쪽 해안 절벽까지 이어지고, 끝마다 탑과 바위로 막아요 (옆으로 돌아 들어갈 수 없게)
-      const Z0 = -62, Z1 = 52
+      // 왕국 관문의 성벽: 큰길 골짜기를 가로질러 300m 넘게 이어지고, 끝은 탑과 바위로 마감해요
+      const Z0 = -120, Z1 = 200
       for (let dz = Z0; dz <= Z1; dz += 2) {
         if (Math.abs(dz) < 7) continue
         const x = gx + dz * 0.12, z = gz + dz
@@ -582,7 +582,7 @@ export class World {
         const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y - 0.6, z), new THREE.Quaternion().setFromAxisAngle(UP, Math.PI / 2 - 0.12), new THREE.Vector3(1.04, 1.45, 1.6))
         b.add('village.glb', 'Wall_UnevenBrick_Straight', m)
         b.add('village.glb', 'Wall_BottomCover', new THREE.Matrix4().multiplyMatrices(m, new THREE.Matrix4().makeTranslation(0, 3.12, -0.1)))
-        if (dz % 24 === 0 && Math.abs(dz) > 12) { buildTower(b, at(x, z), 2); this.boxes.push({ x, z, hw: 2.3, hd: 2.3, rot: 0 }) }
+        if (dz % 40 === 0 && Math.abs(dz) > 12) { buildTower(b, at(x, z), 2); this.boxes.push({ x, z, hw: 2.3, hd: 2.3, rot: 0 }) }
       }
       this.lineWalls.push({ x0: gx, z0: gz, slope: 0.12, zMin: gz + Z0 - 1, zMax: gz + Z1 + 1, gap: 6.5, half: 1.3 })
       for (const dz of [Z0 - 2, Z1 + 2]) {

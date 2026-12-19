@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { getSync } from '../engine/assets'
 import { src as kitSrc } from '../world/kit'
-import { ENEMIES, BOSS_KINDS, type EnemyDef, type EnemyKind } from '../data'
+import { ENEMIES, ENEMY_LV, BOSS_KINDS, type EnemyDef, type EnemyKind } from '../data'
 const isBoss = (k: EnemyKind) => BOSS_KINDS.includes(k)
 import { safeZoneAt } from '../world/terrain'
 import type { World } from '../world/world'
@@ -47,6 +47,16 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   banditchief: { file: 'enemies/Henry.glb', height: 2.75, tint: 0x4a3a30, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
   assassin: { file: 'enemies/Anne.glb', height: 1.78, tint: 0x2c2a34, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
   colossus: { file: 'enemies/Orc.glb', height: 7.4, tint: 0x9a7ae6, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  fox: { file: 'enemies/Fox.glb', height: 1.15, tint: 0xd07040, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', heavy: 'Attack', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
+  bison: { file: 'enemies/Bull.glb', height: 2.1, tint: 0xe0b080, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack_Headbutt', heavy: 'Attack_Kick', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
+  skrogue: { file: 'enemies/Skeleton_Rogue.glb', height: 1.8, tint: 0xd8ccb8, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt', attack: '1H_Melee_Attack_Stab', heavy: '1H_Melee_Attack_Slice_Diagonal' } },
+  skmage: { file: 'enemies/Skeleton_Mage.glb', height: 1.9, tint: 0xd0c8d8, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt', attack: 'Spellcast_Shoot', heavy: 'Spellcast_Raise' } },
+  skullghost: { file: 'enemies/Ghost_Skull.glb', height: 2.1, tint: 0x9ab8a8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  snowyeti: { file: 'enemies/Yeti.glb', height: 2.7, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  sporeking: { file: 'enemies/Mushroom_King.glb', height: 2.6, tint: 0x9a7a9a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  fiend: { file: 'enemies/Blue_Demon.glb', height: 2.4, tint: 0xa05a6a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
+  golem: { file: 'enemies/Goleling.glb', height: 3.2, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  drake: { file: 'enemies/Dragon_Evolved.glb', height: 2.8, tint: 0x7a5a5a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
 }
 const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain', 'cultist', 'morg', 'duelist', 'bandit', 'banditchief', 'assassin']
 // 회색 가면 (결사원과 부단장 얼굴에 씌워요)
@@ -59,6 +69,26 @@ function maskMesh(size: number) {
   const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace
   const m = new THREE.Mesh(new THREE.SphereGeometry(size, 14, 10, -Math.PI * 0.42, Math.PI * 0.84, Math.PI * 0.18, Math.PI * 0.62), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 }))
   return m
+}
+const TAGS = new Map<string, THREE.Mesh>()
+/** 체력바 위 이름표 (같은 이름은 한 번만 그려요) */
+function nameTag(lv: string, name: string) {
+  const key = lv + name
+  const hit = TAGS.get(key)
+  if (hit) return hit.clone()
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 64
+  const c = cv.getContext('2d')!
+  c.font = '600 34px "Nanum Myeongjo", serif'; c.textAlign = 'center'; c.textBaseline = 'middle'
+  const txt = `${lv}  ${name}`
+  c.lineWidth = 7; c.strokeStyle = 'rgba(10,6,4,0.85)'; c.strokeText(txt, 256, 34)
+  const w = c.measureText(txt).width, lw = c.measureText(lv + '  ').width
+  c.fillStyle = '#ffd88a'; c.textAlign = 'left'; c.fillText(lv, 256 - w / 2, 34)
+  c.fillStyle = '#f4ece0'; c.fillText(name, 256 - w / 2 + lw, 34)
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.3), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false }))
+  m.renderOrder = 11
+  TAGS.set(key, m)
+  return m.clone()
 }
 type EAnim = 'idle' | 'walk' | 'run' | 'attack' | 'heavy' | 'hit' | 'dead' | 'roar'
 
@@ -123,7 +153,7 @@ function veinSkin(m: THREE.MeshStandardMaterial, color: number, k: number, gray 
   m.customProgramCacheKey = () => 'vein' + color + k + gray
 }
 // 무서운 눈: 흰자는 검붉게, 눈동자는 빛나게
-const EYES: Partial<Record<EnemyKind, number>> = { mutant: 0xff3a5a, yeti: 0x6ad8ff, wolf: 0xffb020, colossus: 0xff40ff, guardian: 0xffc040, wraith: 0xb070ff, skeleton: 0x50ffd0, skknight: 0x60b0ff, boss: 0xff5020 }
+const EYES: Partial<Record<EnemyKind, number>> = { fiend: 0xff3020, sporeking: 0xd0ff40, golem: 0xffa030, snowyeti: 0x6ad8ff, fox: 0xffc040, skullghost: 0x60ffa0, skmage: 0xc060ff, skrogue: 0x50ffd0, drake: 0xff6020, mutant: 0xff3a5a, yeti: 0x6ad8ff, wolf: 0xffb020, colossus: 0xff40ff, guardian: 0xffc040, wraith: 0xb070ff, skeleton: 0x50ffd0, skknight: 0x60b0ff, boss: 0xff5020 }
 const VEINS: Partial<Record<EnemyKind, [number, number, number]>> = { mutant: [0xb050ff, 2.2, 0x5a4a68], yeti: [0x60c8ff, 1.8, 0xd8e0ee], boss: [0xff6a30, 1.4, 0x8a8a96] }
 
 export function buildModel(kind: EnemyKind) {
@@ -148,6 +178,7 @@ export function buildModel(kind: EnemyKind) {
       if (eye !== undefined && /Eye_White/.test(c.name)) { c.color.set(0x14060a); c.roughness = 0.3; c.emissive = new THREE.Color(eye).multiplyScalar(0.25); c.emissiveIntensity = 1 }
       else if (eye !== undefined && /Eye_Black|Eyes_Black/.test(c.name)) { c.color.set(eye); c.emissive = new THREE.Color(eye); c.emissiveIntensity = 3.5 }
       else if (eye !== undefined && /^Glow$/.test(c.name)) { c.color.set(eye); c.emissive = new THREE.Color(eye); c.emissiveIntensity = 3 }
+      else if (kind === 'golem' && /Main|Secondary/.test(c.name)) { c.color.set(/Main/.test(c.name) ? 0x7a7268 : 0x4a443e); c.roughness = 0.95; c.metalness = 0; c.emissive = new THREE.Color(0xff7a20); c.emissiveIntensity = 0.6; rockSkin(c) }
       else if (kind === 'colossus' && !/Eye/.test(c.name)) { c.color.set(0x6a625a); c.roughness = 0.95; c.metalness = 0; c.emissive = new THREE.Color(0x9a4aff); c.emissiveIntensity = 1; rockSkin(c) }
       else if (VEINS[kind] && /Hair/.test(c.name)) c.color.set(kind === 'yeti' ? 0xdfe6f0 : 0x1a1420)
       else if (VEINS[kind] && /Main|Secondary/.test(c.name)) { const [vc, vk, base] = VEINS[kind]!; if (kind === 'yeti') c.color.set(0xffffff); else c.color.multiply(new THREE.Color(base)); veinSkin(c, vc, vk, kind === 'yeti') }
@@ -326,6 +357,8 @@ export class Enemy {
   private flash = 0
   private bar: THREE.Group
   private barFill: THREE.Mesh
+  lv = 1
+  private hurtT = 0
   slow = 0
   stun = 0
   private stunFx: THREE.Object3D | null = null
@@ -361,6 +394,11 @@ export class Enemy {
     this.barFill.position.z = 0.001
     bg.renderOrder = this.barFill.renderOrder = 10
     this.bar.add(bg, this.barFill)
+    // 이름표: 레벨과 이름
+    this.lv = Math.max(level, ENEMY_LV[kind] ?? 1)
+    const tag = nameTag(`Lv.${this.lv}`, this.def.name)
+    tag.position.y = 0.24
+    this.bar.add(tag)
     this.bar.position.y = MODEL[kind].height + 0.35
     this.bar.visible = false
     if (!isBoss(kind)) this.root.add(this.bar)
@@ -392,7 +430,7 @@ export class Enemy {
     if (this.dead) return
     this.hp -= dmg
     this.flash = 0.12
-    this.bar.visible = true
+    this.hurtT = 8
     if (!isBoss(this.def.kind)) {
       const d = this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(4 * knock)
       this.knock.add(d)
@@ -766,6 +804,9 @@ export class Enemy {
       else this.anim('idle')
     } else if (this.state === 'recover' && this.cur !== 'attack' && this.cur !== 'heavy') this.anim('idle')
     void t
+    this.hurtT = Math.max(0, this.hurtT - dt)
+    const near = this.host.playerPos.distanceToSquared(this.pos) < 22 * 22
+    this.bar.visible = !this.dead && (near || this.hurtT > 0)
     if (this.bar.visible) {
       this.bar.lookAt(camera.position)
       const k = Math.max(0, this.hp / this.maxHp)

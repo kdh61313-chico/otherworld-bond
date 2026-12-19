@@ -67,7 +67,7 @@ export function trialSpot(m: Master): [number, number] {
   return [t.x + Math.cos(a) * (t.r + 90), t.z + Math.sin(a) * (t.r + 90)]
 }
 
-const KOR: Partial<Record<EnemyKind, string>> = { wolf: '늑대', bandit: '산적', skeleton: '해골', skknight: '해골 기사', yeti: '설인', wraith: '망령', mutant: '변이체', cultist: '사교도', assassin: '자객', duelist: '검객', smuggler: '밀수꾼', corsair: '해적', captain: '해적 선장', colossus: '결정 거신', guardian: '고대 수호자', banditchief: '산적 두목' }
+const KOR: Partial<Record<EnemyKind, string>> = { wolf: '늑대', bandit: '산적', skeleton: '해골', skknight: '해골 기사', yeti: '설인', wraith: '망령', mutant: '변이체', cultist: '사교도', assassin: '자객', duelist: '검객', smuggler: '밀수꾼', corsair: '해적', captain: '해적 선장', colossus: '결정 거신', guardian: '고대 수호자', banditchief: '산적 두목', fox: '여우', bison: '들소', skrogue: '해골 도적', skmage: '해골 주술사', skullghost: '해골령', snowyeti: '서리 아귀', sporeking: '버섯 군주', fiend: '악귀', golem: '골렘', drake: '비룡' }
 const kname = (k: EnemyKind) => KOR[k] ?? k
 
 /** 스승마다 시험 퀘스트를 만들어요 */

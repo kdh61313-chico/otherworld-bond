@@ -32,9 +32,16 @@ export const NATIONS: Nation[] = [
 const NAT = Object.fromEntries(NATIONS.map((n) => [n.id, n])) as Record<string, Nation>
 export const nationById = (id: string) => NAT[id]
 
+/** 교역 도시 땅과 서쪽 왕국의 경계선 x (관문 자리에서는 정확히 -1250, 북쪽 하젤 마을은 왕국 안쪽) */
+export function westBorderX(z: number) {
+  const off = Math.abs(z + 17) > 50 ? (fbm(z * 0.003, 8.1) - 0.5) * 140 * Math.min(1, (Math.abs(z + 17) - 50) / 150) : 0
+  return -1250 + (z < -40 ? 110 * smooth(Math.min(1, (-40 - z) / 120)) : 0) + off
+}
 /** 그 자리가 어느 나라인지 (국경은 노이즈로 구불구불해요) */
 export function nationAt(x: number, z: number): Nation {
   if (coreDist(x, z) < 140) return NAT.trade
+  // 교역 도시의 땅: 서쪽 왕국 관문(x -1250)부터 동쪽 제국 관문(x 300)까지, 북쪽 고개 아래까지
+  if (x < 300 && z > -560 + (fbm(x * 0.002, 3.3) - 0.5) * 240 && x > westBorderX(z) && z < 900) return NAT.trade
   const wx = x + (fbm(x * 0.00035 + 3.1, z * 0.00035) - 0.5) * 2200
   const wz = z + (fbm(x * 0.00035 - 7.3, z * 0.00035 + 1.7) - 0.5) * 2200
   let best = NAT.trade, bd = Infinity
@@ -54,7 +61,7 @@ const T = (id: string, name: string, x: number, z: number, r: number, kind: Town
 export const CTOWNS: CTown[] = [
   // 서쪽 왕국
   T('lumina', '왕도 루미나', -3300, -650, 150, 'capital', 'west', 'west', '아르덴 왕국의 수도. 흰 성벽과 왕성, 기사단 본부가 있어요'),
-  T('rosevale', '들장미 마을', -950, -70, 34, 'village', 'west', 'west', '서쪽 큰길 첫 마을. 울타리마다 들장미가 피어요'),
+  T('rosevale', '들장미 마을', -950, -70, 34, 'village', 'west', 'trade', '서쪽 큰길 첫 마을. 울타리마다 들장미가 피어요'),
   T('silverford', '은빛여울', -1750, -270, 48, 'town', 'west', 'west', '여울가 장터 마을. 서쪽 큰길의 쉼터'),
   T('greyfont', '성채 마을 그레이폰트', -2450, -1150, 46, 'town', 'west', 'west', '회색 돌 성채를 둘러싼 북쪽 길목 마을'),
   T('berin', '포도원 마을 베린', -2650, 180, 36, 'village', 'west', 'west', '남쪽 언덕 포도원 마을. 왕도의 포도주가 여기서 나요'),
@@ -227,8 +234,8 @@ export function coastMacro(x: number) {
 for (const t of CTOWNS) if (t.port && !t.isle) t.z = Math.round(coastMacro(t.x) - t.r * 0.75)
 const at = (id: string): [number, number] => { const t = townById(id)!; return [t.x, t.z] }
 export const ROADS: [number, number][][] = [
-  // 서쪽 큰길: 기사단 초소 → 들장미 → 은빛여울 → 왕도 → 아이언게이트 → 장벽 고개 → 교역소 → 사하라드
-  [[-215, -30], [-390, -24], [-650, -45], at('rosevale'), [-1300, -150], at('silverford'), [-2250, -400], [-2800, -540], at('lumina'), [-3950, -560], [-4650, -470], at('irongate'), [-6150, -330], at('caravan'), [-7350, -420], at('sahrad')],
+  // 서쪽 큰길: 교역 도시 서쪽 들판 → 들장미 → 왕국 관문 → 기사단 초소 → 은빛여울 → 왕도 → 아이언게이트 → 장벽 고개 → 교역소 → 사하라드
+  [[-230, -20], [-390, -24], [-650, -45], at('rosevale'), [-1120, -30], [-1250, -17], [-1305, -28], [-1330, -40], [-1500, -150], at('silverford'), [-2250, -400], [-2800, -540], at('lumina'), [-3950, -560], [-4650, -470], at('irongate'), [-6150, -330], at('caravan'), [-7350, -420], at('sahrad')],
   [at('lumina'), [-3600, -200], [-4000, -40], at('solen')],
   [[-2800, -540], [-2700, -150], at('berin')],
   [at('lumina'), [-2950, -900], at('greyfont'), [-2050, -1650], at('mirea')],
