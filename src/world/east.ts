@@ -17,7 +17,7 @@ export interface EastHost {
 export interface EastOut { doors: THREE.Object3D[]; doorCols: { x: number; z: number; r: number }[]; lanterns: THREE.MeshStandardMaterial; tick(dt: number, t: number): void }
 
 // 같은 재질끼리 한 덩어리로 합쳐서 그려요 (그리기 횟수를 줄여요)
-class Merger {
+export class Merger {
   private parts = new Map<THREE.Material, THREE.BufferGeometry[]>()
   add(geo: THREE.BufferGeometry, mat: THREE.Material, m: THREE.Matrix4) {
     const g = geo.index ? geo.toNonIndexed() : geo.clone()
@@ -41,12 +41,12 @@ class Merger {
   }
 }
 
-const M = (x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz))
-const BOX = new THREE.BoxGeometry(1, 1, 1)
-const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 10)
+export const M = (x: number, y: number, z: number, ry = 0, sx = 1, sy = 1, sz = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), ry), new THREE.Vector3(sx, sy, sz))
+export const BOX = new THREE.BoxGeometry(1, 1, 1)
+export const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 10)
 
 /** 끝이 들린 팔작지붕 (가운데 오목하게 휘어요) */
-function roofGeo(w: number, d: number, h: number) {
+export function roofGeo(w: number, d: number, h: number) {
   const g = new THREE.PlaneGeometry(1, 1, 18, 18)
   g.rotateX(-Math.PI / 2)
   const p = g.getAttribute('position') as THREE.BufferAttribute

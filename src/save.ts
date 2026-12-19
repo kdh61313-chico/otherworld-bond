@@ -49,6 +49,7 @@ export interface SaveData {
   fog?: string // 지도 안개 (가 본 곳)
   kills?: Record<string, number> // 도감: 종류별 처치 수
   zones?: string[] // 가 본 지역
+  waystones?: string[] // 깨운 이동 석판
   ach?: string[] // 이룬 업적
   title?: string // 이름 위에 다는 칭호 (업적 id)
   friends?: string[]

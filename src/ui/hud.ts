@@ -1,7 +1,9 @@
 import { className, ultName } from '../classes'
 import { QUESTS, CHAPTERS } from '../data'
-import { BOUNDS } from '../world/terrain'
+import { CORE as BOUNDS, WORLD, CTOWNS, LANDMARKS } from '../world/continent'
 import { paintMap, MAP_W, MAP_H } from './mapart'
+import { paintWorld, drawTown, drawTownLabel, WW, WH } from './worldmap'
+import { masterOf, trialSpot } from '../game/masters'
 import { titleName } from '../content'
 import type { Game } from '../game/game'
 
@@ -16,6 +18,7 @@ export class Hud {
   private el: Record<string, HTMLElement> = {}
   private mapCtx: CanvasRenderingContext2D
   private mapBg: HTMLCanvasElement
+  private worldBg: HTMLCanvasElement | null = null
   private toastT = 0
   private hintT = 0
   private shownHints = new Set<string>()
@@ -61,6 +64,8 @@ export class Hud {
     document.body.appendChild(this.root)
     this.mapCtx = (this.el.map as HTMLCanvasElement).getContext('2d')!
     this.mapBg = this.drawMapBg()
+    // 대륙 지도는 조금 뒤에 그려 둬요 (처음 화면이 늦게 뜨지 않게)
+    setTimeout(() => { this.worldBg = paintWorld() }, 2500)
     this.chatInput = this.el.cin as HTMLInputElement
     this.chatMode = this.el.mode as HTMLSelectElement
     this.buildSkills()
@@ -341,7 +346,16 @@ export class Hud {
       x.fillStyle = '#4a443e'
       x.beginPath(); x.arc((g.world.dungeonCenter.x - p.pos.x) * scale, (g.world.dungeonCenter.z - p.pos.z) * scale, 30 * scale, 0, Math.PI * 2); x.fill()
     } else {
-      x.drawImage(this.mapBg, (BOUNDS.minX - p.pos.x) * scale, (BOUNDS.minZ - p.pos.z) * scale, MAP_W * scale, MAP_H * scale)
+      if (this.worldBg) { x.imageSmoothingEnabled = true; x.drawImage(this.worldBg, (WORLD.minX - p.pos.x) * scale, (WORLD.minZ - p.pos.z) * scale, WW * scale, WH * scale) }
+      else { x.fillStyle = '#d8c8a0'; x.fillRect(-S / 2, -S / 2, S, S) }
+      if (Math.abs(p.pos.x) < 1200 && Math.abs(p.pos.z) < 1200) x.drawImage(this.mapBg, (BOUNDS.minX - p.pos.x) * scale, (BOUNDS.minZ - p.pos.z) * scale, MAP_W * scale, MAP_H * scale)
+      // 가까운 마을 그림과 이름
+      for (const t of CTOWNS) {
+        const dx = (t.x - p.pos.x) * scale, dz = (t.z - p.pos.z) * scale
+        if (Math.abs(dx) > S / 2 + 60 || Math.abs(dz) > S / 2 + 60) continue
+        x.save(); x.beginPath(); x.arc(dx, dz, t.r * scale, 0, 7); x.fillStyle = 'rgba(200,160,110,0.45)'; x.fill(); x.restore()
+        drawTownLabel(x, t, dx, dz - 10, 1.2)
+      }
     }
     const dot = (wx: number, wz: number, color: string, r = 4) => {
       x.fillStyle = color
@@ -372,13 +386,13 @@ export class Hud {
     const bg = this.mapBg
     const wrap = document.createElement('div')
     wrap.className = 'bigmap'
-    wrap.innerHTML = `<div class="bm-frame"><canvas></canvas><div class="bm-title">서쪽 왕국 · 교역 도시 일대</div>
+    wrap.innerHTML = `<div class="bm-frame"><canvas></canvas><div class="bm-title">이계연 대륙</div>
       <div class="bm-legend"><span><i style="background:#3fd46a"></i>나</span><span><i style="background:#ffd23a"></i>목표</span><span><i style="background:#e8c77a"></i>사람</span><span><i style="background:#7fd7ff"></i>파티</span></div>
       <div class="bm-help">휠·두 손가락으로 확대 · 끌어서 움직이기 · J / Esc로 닫기</div><button class="btn bm-x">닫기</button></div>`
     const cv = wrap.querySelector('canvas')!
     const x = cv.getContext('2d')!
     const p = g.player
-    let zoom = 2.2, cx = g.world.inDungeon(p.pos.x) ? 0 : p.pos.x, cz = g.world.inDungeon(p.pos.x) ? 0 : p.pos.z
+    let zoom = 7, cx = g.world.inDungeon(p.pos.x) ? 0 : p.pos.x, cz = g.world.inDungeon(p.pos.x) ? 0 : p.pos.z
     const fit = () => {
       const r = cv.getBoundingClientRect()
       cv.width = r.width * devicePixelRatio; cv.height = r.height * devicePixelRatio
@@ -387,15 +401,33 @@ export class Hud {
     const draw = () => {
       raf = requestAnimationFrame(draw)
       const W = cv.width, H = cv.height
-      const base = Math.min(W / MAP_W, H / MAP_H) * 0.98
+      const base = Math.min(W / WW, H / WH) * 0.98
       const sc = base * zoom
-      cx = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, cx)); cz = Math.max(BOUNDS.minZ, Math.min(BOUNDS.maxZ, cz))
+      cx = Math.max(WORLD.minX, Math.min(WORLD.maxX, cx)); cz = Math.max(WORLD.minZ, Math.min(WORLD.maxZ, cz))
       const X = (wx: number) => W / 2 + (wx - cx) * sc, Z = (wz: number) => H / 2 + (wz - cz) * sc
       x.fillStyle = '#2a2018'; x.fillRect(0, 0, W, H)
-      x.drawImage(bg, X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
-      // 안 가 본 곳은 검은 안개
       x.imageSmoothingEnabled = true
-      x.drawImage(g.fog.canvas(), X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
+      const wb = this.worldBg ?? (this.worldBg = paintWorld())
+      x.drawImage(wb, X(WORLD.minX), Z(WORLD.minZ), WW * sc, WH * sc)
+      x.drawImage(bg, X(BOUNDS.minX), Z(BOUNDS.minZ), MAP_W * sc, MAP_H * sc)
+      // 도시와 마을 (가 본 곳만)
+      const k = Math.max(0.6, Math.min(2.2, sc / devicePixelRatio * 6)) * devicePixelRatio
+      for (const t of CTOWNS) {
+        if (!g.fog.seen(t.x, t.z)) continue
+        drawTown(x, t, X(t.x), Z(t.z), k)
+        if (t.kind === 'capital' || t.kind === 'town' || t.kind === 'port' || zoom > 3) drawTownLabel(x, t, X(t.x), Z(t.z), k * 0.9)
+        if (g.save.waystones?.includes(t.id)) { x.fillStyle = '#4ab8ff'; x.font = `${12 * k}px serif`; x.textAlign = 'center'; x.fillText('◈', X(t.x) - 14 * k, Z(t.z) - 8 * k) }
+      }
+      for (const l of LANDMARKS) if (g.fog.seen(l.x, l.z) && zoom > 2) { x.fillStyle = '#5a2a7a'; x.font = `${11 * k}px 'Song Myung', serif`; x.textAlign = 'center'; x.fillText('✦ ' + l.name, X(l.x), Z(l.z)) }
+      // 받은 전직 시험의 시험터
+      for (const id of Object.keys(g.save.side ?? {})) {
+        if (!id.startsWith('t_')) continue
+        const m = masterOf(id.slice(2)); if (!m) continue
+        const [tx, tz] = trialSpot(m)
+        x.fillStyle = '#ffd23a'; x.font = `bold ${18 * devicePixelRatio}px serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('✦', X(tx), Z(tz))
+      }
+      // 안 가 본 곳은 검은 안개
+      x.drawImage(g.fog.canvas(), X(WORLD.minX), Z(WORLD.minZ), WW * sc, WH * sc)
       const dot = (wx: number, wz: number, c: string, r: number) => { x.fillStyle = c; x.strokeStyle = '#1a1008'; x.lineWidth = 2 * devicePixelRatio; x.beginPath(); x.arc(X(wx), Z(wz), r * devicePixelRatio, 0, 7); x.fill(); x.stroke() }
       for (const n of g.npcs) if (g.fog.seen(n.pos.x, n.pos.z)) dot(n.pos.x, n.pos.z, '#e8c77a', 5)
       if (g.net) for (const r of g.net.remotes.values()) if (r.avatar && g.net.party.has(r.peerId)) dot(r.avatar.root.position.x, r.avatar.root.position.z, '#7fd7ff', 5)
@@ -425,18 +457,18 @@ export class Hud {
       if (pts.size === 2) {
         const [a, b] = [...pts.values()]
         const d = Math.hypot(a.x - b.x, a.y - b.y)
-        if (pinch) zoom = Math.max(0.9, Math.min(8, zoom * d / pinch))
+        if (pinch) zoom = Math.max(0.9, Math.min(140, zoom * d / pinch))
         pinch = d
         return
       }
       if (!drag) return
-      const sc = Math.min(cv.width / MAP_W, cv.height / MAP_H) * zoom / devicePixelRatio
+      const sc = Math.min(cv.width / WW, cv.height / WH) * zoom / devicePixelRatio
       cx -= (e.clientX - drag.x) / sc; cz -= (e.clientY - drag.y) / sc
       drag = { x: e.clientX, y: e.clientY }
     })
     const up = (e: PointerEvent) => { pts.delete(e.pointerId); pinch = 0; drag = null }
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
-    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.9, Math.min(8, zoom * (e.deltaY < 0 ? 1.15 : 0.87))) }, { passive: false })
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.9, Math.min(140, zoom * (e.deltaY < 0 ? 1.18 : 0.85))) }, { passive: false })
     const close = () => { cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); removeEventListener('resize', fit); wrap.remove(); onClose() }
     const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
     wrap.querySelector('.bm-x')!.addEventListener('click', close)

@@ -1,0 +1,591 @@
+// 넓은 대륙을 조각(256m)으로 나눠, 가까운 곳만 그때그때 만들고 먼 곳은 치워요
+// 땅 조각 → 나무·풀·바위 → 몬스터 순서로 채우고, 도시와 마을은 가까이 가면 지어요
+import * as THREE from 'three'
+import { heightAt, groundColor, terrainMaterial, coastZ, WATER_Y } from './terrain'
+import { CORE, WORLD, coreDist, CTOWNS, LAKES, LANDMARKS, lakeAt, lakeN, roadDist, townAt, desertK, snowK, swampK, wasteK, eastK, marchK, forestK, mountainAmt, levelAt, nationAt, type CTown, type Landmark } from './continent'
+import { rng, fbm, smooth, clamp01 } from './noise'
+import { Scatter, type Chunk, type Box } from './kit'
+import { watery, windy } from '../engine/atmos'
+import { makeTent, makeCampfire } from './props'
+import type { EnemyKind } from '../data'
+
+export const CH = 256
+type Collider = { x: number; z: number; r: number }
+
+export interface StreamHost {
+  group: THREE.Group
+  chunks: Chunk[]
+  addDynamic(key: string, cols: Collider[], boxes: Box[]): void
+  removeDynamic(key: string): void
+}
+export interface SpawnHost {
+  addSpawn(kind: EnemyKind, x: number, z: number, respawn: boolean, level: number, every: number): unknown
+  removeSpawn(s: unknown): void
+}
+export interface TownBuilt { group: THREE.Group; cols: Collider[]; boxes: Box[]; dispose(): void; spots: TownSpots }
+export interface TownSpots { waystone: THREE.Vector3; ferry?: THREE.Vector3; board?: THREE.Vector3; folk: FolkSpec[]; deck?: { x0: number; x1: number; z0: number; z1: number; y: number }; chest?: THREE.Vector3 }
+export interface FolkSpec { name: string; role: string; body: 'm' | 'f'; x: number; z: number; yaw?: number; anim?: string; outfit?: string; style?: 'peasant' | 'ranger'; hat?: number; kid?: boolean; wander?: boolean }
+
+interface TChunk {
+  cx: number; cz: number; lod: 0 | 1
+  mesh: THREE.Mesh | null
+  scat: THREE.Group | null; scatChunks: Chunk[]; proc: THREE.Object3D[]
+  hasCols: boolean
+  spawns: unknown[]
+  water: THREE.Mesh | null
+  job: Generator<void, void> | null
+  scatJob: Generator<void, void> | null
+}
+
+const key = (cx: number, cz: number) => cx * 1000 + cz
+
+// ───── 직접 만든 식물·결정 (사막 선인장, 야자수, 대나무, 갈대, 보랏빛 결정) ─────
+type Proc = { parts: { geo: THREE.BufferGeometry; mat: THREE.Material }[] }
+const PROCS = new Map<string, Proc>()
+function procKind(name: string): Proc {
+  let p = PROCS.get(name)
+  if (p) return p
+  const std = (c: number, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o })
+  const merge = (list: THREE.BufferGeometry[]) => {
+    const out = list.map((g) => { const n = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(n.attributes)) if (!['position', 'normal', 'uv'].includes(k)) n.deleteAttribute(k); return n })
+    let count = 0; for (const g of out) count += g.attributes.position.count
+    const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2)
+    let o = 0
+    for (const g of out) { pos.set(g.attributes.position.array as Float32Array, o * 3); nor.set(g.attributes.normal.array as Float32Array, o * 3); if (g.attributes.uv) uv.set(g.attributes.uv.array as Float32Array, o * 2); o += g.attributes.position.count }
+    const r = new THREE.BufferGeometry()
+    r.setAttribute('position', new THREE.BufferAttribute(pos, 3)); r.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); r.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    return r
+  }
+  const T = (g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, s = 1) => g.applyMatrix4(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s)))
+  if (name === 'cactus') {
+    const body = [T(new THREE.CylinderGeometry(0.32, 0.38, 3.2, 10), 0, 1.6, 0), T(new THREE.SphereGeometry(0.32, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0, 3.2, 0)]
+    for (const s of [-1, 1]) {
+      const h = s > 0 ? 1.4 : 1.9
+      body.push(T(new THREE.CylinderGeometry(0.2, 0.2, 0.8, 8), s * 0.55, h, 0, 0, 0, Math.PI / 2))
+      body.push(T(new THREE.CylinderGeometry(0.2, 0.22, 1.1, 8), s * 0.92, h + 0.5, 0))
+      body.push(T(new THREE.SphereGeometry(0.2, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), s * 0.92, h + 1.05, 0))
+    }
+    p = { parts: [{ geo: merge(body), mat: std(0x5a8a3a) }] }
+  } else if (name === 'palm') {
+    const trunk: THREE.BufferGeometry[] = []
+    for (let i = 0; i < 7; i++) trunk.push(T(new THREE.CylinderGeometry(0.17 - i * 0.012, 0.2 - i * 0.012, 1.05, 7), i * i * 0.025, 0.5 + i * 1.0, 0, 0, 0, -0.04 * i))
+    const leaves: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 8; k++) {
+      const g = new THREE.PlaneGeometry(0.9, 3.2, 1, 6)
+      const pp = g.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < pp.count; i++) { const v = pp.getY(i) + 1.6; pp.setXYZ(i, pp.getX(i) * (1 - v / 3.6), -v * v * 0.12, -v) }
+      g.computeVertexNormals()
+      leaves.push(T(g, 1.2, 7.1, 0, 0, (k / 8) * Math.PI * 2, 0))
+    }
+    const lm = std(0x4a8a3a, { side: THREE.DoubleSide }); windy(lm, 0.6)
+    p = { parts: [{ geo: merge(trunk), mat: std(0x8a6a4a) }, { geo: merge(leaves), mat: lm }] }
+  } else if (name === 'bamboo') {
+    const st: THREE.BufferGeometry[] = [], lv: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 7; k++) {
+      const a = k * 2.4, r = 0.3 + (k % 3) * 0.35, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 6 + (k % 4) * 1.6
+      st.push(T(new THREE.CylinderGeometry(0.07, 0.09, h, 6), x, h / 2, z, 0.04 * Math.cos(a), 0, 0.04 * Math.sin(a)))
+      for (let j = 1; j < h; j += 1.1) st.push(T(new THREE.TorusGeometry(0.085, 0.018, 4, 8), x, j, z, Math.PI / 2))
+      for (let j = 0; j < 4; j++) { const g = new THREE.PlaneGeometry(0.16, 1.1); lv.push(T(g, x + Math.cos(j * 1.6) * 0.4, h - 0.6 - j * 0.7, z + Math.sin(j * 1.6) * 0.4, 0.6, j * 1.6, 0.9)) }
+    }
+    const lm = std(0x7aa84a, { side: THREE.DoubleSide }); windy(lm, 0.8)
+    p = { parts: [{ geo: merge(st), mat: std(0x8aa85a) }, { geo: merge(lv), mat: lm }] }
+  } else if (name === 'reeds') {
+    const lv: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 9; k++) { const g = new THREE.PlaneGeometry(0.08, 1.8); lv.push(T(g, Math.cos(k * 2.1) * 0.4, 0.9, Math.sin(k * 2.1) * 0.4, 0.1, k * 0.7, 0.08 * Math.cos(k))) ; if (k % 3 === 0) lv.push(T(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 5), Math.cos(k * 2.1) * 0.4, 1.85, Math.sin(k * 2.1) * 0.4)) }
+    const m = std(0x8a8a4a, { side: THREE.DoubleSide }); windy(m, 1)
+    p = { parts: [{ geo: merge(lv), mat: m }] }
+  } else if (name === 'crystal') {
+    const c: THREE.BufferGeometry[] = []
+    for (let k = 0; k < 5; k++) { const h = 1.6 + (k % 3) * 1.4; c.push(T(new THREE.OctahedronGeometry(0.5, 0), Math.cos(k * 1.3) * 0.7 * (k ? 1 : 0), h * 0.45, Math.sin(k * 1.3) * 0.7 * (k ? 1 : 0), 0.25 * Math.cos(k * 2), k, 0.25 * Math.sin(k * 2))); c[c.length - 1].scale(1, h, 1) }
+    p = { parts: [{ geo: merge(c), mat: std(0x9a5ad8, { emissive: 0x6a2ab0, emissiveIntensity: 0.9, roughness: 0.3, flatShading: true }) }] }
+  } else if (name === 'snowrock') {
+    const g = new THREE.DodecahedronGeometry(1.2, 0); g.scale(1.3, 0.7, 1)
+    p = { parts: [{ geo: g, mat: std(0xe8eef4, { flatShading: true }) }] }
+  } else {
+    p = { parts: [] }
+  }
+  PROCS.set(name, p)
+  return p
+}
+
+// 나라와 땅에 맞는 몬스터
+function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
+  const wk = wasteK(x, z), dk = desertK(x, z), sk = snowK(x, z), wk2 = swampK(x, z), ek = eastK(x, z), mk = marchK(x, z)
+  const m = mountainAmt(x, z)
+  if (wk > 0.4) return r() < 0.15 ? ['colossus'] : r() < 0.5 ? ['mutant', 'mutant', 'mutant'] : ['wraith', 'mutant']
+  if (dk > 0.5) return r() < 0.4 ? ['skeleton', 'skeleton', 'skknight'] : r() < 0.7 ? ['assassin', 'assassin'] : ['skknight', 'skeleton']
+  if (sk > 0.5) return r() < 0.5 ? ['yeti'] : ['wolf', 'wolf', 'wolf']
+  if (wk2 > 0.5) return r() < 0.5 ? ['wraith', 'wraith'] : ['mutant', 'skeleton']
+  if (m > 60) return r() < 0.4 ? ['skeleton', 'skknight'] : r() < 0.7 ? ['yeti'] : ['bandit', 'bandit']
+  if (ek > 0.5) return r() < 0.4 ? ['bandit', 'bandit', 'bandit'] : r() < 0.7 ? ['assassin', 'duelist'] : ['wolf', 'wolf']
+  if (mk > 0.4) return r() < 0.4 ? ['wraith', 'cultist'] : r() < 0.7 ? ['wolf', 'wolf', 'wolf'] : ['skeleton', 'skeleton']
+  if (lakeAt(x, z, 1.8)) return r() < 0.5 ? ['smuggler', 'smuggler'] : ['wolf', 'wolf']
+  if (z > coastZ(x) - 160) return r() < 0.5 ? ['corsair', 'smuggler'] : ['smuggler', 'smuggler']
+  return r() < 0.45 ? ['wolf', 'wolf', 'wolf'] : r() < 0.75 ? ['bandit', 'bandit'] : ['cultist', 'wolf']
+}
+
+const POI_BOX = new THREE.BoxGeometry(1, 1, 1), POI_CYL = new THREE.CylinderGeometry(0.5, 0.55, 1, 9)
+const POI_MAT = {
+  stone: new THREE.MeshStandardMaterial({ color: 0x9a958a, roughness: 0.95 }),
+  moss: new THREE.MeshStandardMaterial({ color: 0x6a7a5a, roughness: 1 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.9 }),
+  log: new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.95 }),
+  hay: new THREE.MeshStandardMaterial({ color: 0xc8a858, roughness: 0.9 }),
+  glow: new THREE.MeshStandardMaterial({ color: 0x9fe0ff, emissive: 0x4ab8ff, emissiveIntensity: 1.4 }),
+}
+
+export class Streamer {
+  private chunks = new Map<number, TChunk>()
+  private queue: { c: TChunk; gen: Generator<void, void>; scat: boolean }[] = []
+  private planT = 0
+  private seg0: number; private seg0core: number
+  private R0 = 250; private R1 = 720
+  private scatterR = 300
+  private lakeWater: THREE.Mesh[] = []
+  private hi: boolean
+  /** 지어진 도시와 마을 */
+  towns = new Map<string, TownBuilt>()
+  private townJobs = new Map<string, Generator<void, TownBuilt>>()
+  private marks = new Map<string, TownBuilt>()
+  private markJobs = new Map<string, Generator<void, TownBuilt>>()
+  onTownBuilt: (t: CTown, b: TownBuilt) => void = () => {}
+  onTownRemoved: (t: CTown) => void = () => {}
+  onMarkBuilt: (id: string, b: TownBuilt) => void = () => {}
+  onMarkRemoved: (id: string) => void = () => {}
+  townBuilder: ((t: CTown) => Generator<void, TownBuilt>) | null = null
+  markBuilder: ((l: Landmark) => Generator<void, TownBuilt>) | null = null
+  spawns: SpawnHost | null = null
+  private last = new THREE.Vector2(1e9, 1e9)
+
+  constructor(private host: StreamHost, quality: 'low' | 'high') {
+    this.hi = quality === 'high'
+    this.seg0 = this.hi ? 96 : 64
+    this.seg0core = this.hi ? 160 : 110
+    if (!this.hi) { this.R0 = 200; this.R1 = 560; this.scatterR = 240 }
+    this.buildLakes()
+  }
+
+  // ───── 호수 물 (여섯 개라 미리 다 만들어 둬요) ─────
+  private buildLakes() {
+    const mat = new THREE.MeshStandardMaterial({ color: 0x5a9ab8, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.88 })
+    watery(mat)
+    for (const l of LAKES) {
+      const shape = new THREE.Shape()
+      const N = 72
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * Math.PI * 2
+        // 구불구불한 물가를 따라 바깥쪽으로 조금 넉넉히
+        let rr = l.r * 0.5
+        for (let s = 0; s < 30; s++) { const x = l.x + Math.cos(a) * rr, z = l.z + Math.sin(a) * rr; if (lakeN(l, x, z) > 1.1) break; rr += l.r * 0.04 }
+        const x = Math.cos(a) * rr, z = Math.sin(a) * rr
+        i ? shape.lineTo(x, -z) : shape.moveTo(x, -z)
+      }
+      const geo = new THREE.ShapeGeometry(shape)
+      geo.rotateX(-Math.PI / 2)
+      const uv = geo.attributes.uv as THREE.BufferAttribute, pos = geo.attributes.position as THREE.BufferAttribute
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / 14, pos.getZ(i) / 14)
+      const m = new THREE.Mesh(geo, mat)
+      m.position.set(l.x, l.y, l.z)
+      m.receiveShadow = true
+      this.host.group.add(m)
+      this.lakeWater.push(m)
+    }
+  }
+
+  private dist(c: { cx: number; cz: number }, x: number, z: number) {
+    const x0 = c.cx * CH, z0 = c.cz * CH
+    const dx = Math.max(x0 - x, 0, x - (x0 + CH)), dz = Math.max(z0 - z, 0, z - (z0 + CH))
+    return Math.hypot(dx, dz)
+  }
+
+  /** 매 프레임: 필요한 조각을 정하고, 정해진 시간만큼만 만들어요 */
+  update(x: number, z: number, dt: number, budgetMs = 5) {
+    if (x > 30000 || x < -30000) return
+    this.planT -= dt
+    if (Math.hypot(x - this.last.x, z - this.last.y) > 24 || this.planT <= 0) { this.planT = 0.8; this.last.set(x, z); this.plan(x, z) }
+    const t0 = performance.now()
+    while (this.queue.length && performance.now() - t0 < budgetMs) this.step(this.queue[0])
+    // 도시와 이름난 곳
+    for (const [id, job] of this.townJobs) {
+      if (performance.now() - t0 > budgetMs + 4) break
+      const r = job.next()
+      if (r.done) { this.townJobs.delete(id); const t = CTOWNS.find((k) => k.id === id)!; this.towns.set(id, r.value); this.host.group.add(r.value.group); this.host.addDynamic('town:' + id, r.value.cols, r.value.boxes); this.onTownBuilt(t, r.value) }
+    }
+    for (const [id, job] of this.markJobs) {
+      if (performance.now() - t0 > budgetMs + 4) break
+      const r = job.next()
+      if (r.done) { this.markJobs.delete(id); this.marks.set(id, r.value); this.host.group.add(r.value.group); this.host.addDynamic('mark:' + id, r.value.cols, r.value.boxes); this.onMarkBuilt(id, r.value) }
+    }
+  }
+
+  /** 순간이동 직후: 발밑 땅을 바로 다 만들어요 */
+  private step(j: { c: TChunk; gen: Generator<void, void>; scat: boolean }) {
+    const r = j.gen.next()
+    if (!r.done) return
+    this.queue.splice(this.queue.indexOf(j), 1)
+    if (j.scat) j.c.scatJob = null
+    else j.c.job = null
+  }
+
+  ensure(x: number, z: number) {
+    this.last.set(x, z)
+    this.plan(x, z)
+    for (let pass = 0; pass < 2; pass++) {
+      for (const j of [...this.queue]) {
+        if (this.dist(j.c, x, z) > (j.scat ? 60 : this.R0 + 40)) continue
+        while (this.queue.includes(j)) this.step(j)
+      }
+      this.plan(x, z)
+    }
+    for (const [id, job] of this.townJobs) {
+      const t = CTOWNS.find((k) => k.id === id)!
+      if (Math.hypot(x - t.x, z - t.z) > t.r + 150) continue
+      let r = job.next(); while (!r.done) r = job.next()
+      this.townJobs.delete(id); this.towns.set(id, r.value); this.host.group.add(r.value.group); this.host.addDynamic('town:' + id, r.value.cols, r.value.boxes); this.onTownBuilt(t, r.value)
+    }
+  }
+
+  private plan(x: number, z: number) {
+    const R = this.R1 + 40
+    const c0x = Math.floor((x - R) / CH), c1x = Math.floor((x + R) / CH), c0z = Math.floor((z - R) / CH), c1z = Math.floor((z + R) / CH)
+    for (let cx = c0x; cx <= c1x; cx++) for (let cz = c0z; cz <= c1z; cz++) {
+      if (cx * CH > WORLD.maxX + 200 || (cx + 1) * CH < WORLD.minX - 200 || cz * CH > WORLD.maxZ + 900 || (cz + 1) * CH < WORLD.minZ - 200) continue
+      const d = this.dist({ cx, cz }, x, z)
+      const want: 0 | 1 | -1 = d < this.R0 ? 0 : d < this.R1 ? 1 : -1
+      if (want < 0) continue
+      const k = key(cx, cz)
+      let c = this.chunks.get(k) as TChunk
+      if (!c) { c = { cx, cz, lod: want as 0 | 1, mesh: null, scat: null, scatChunks: [], proc: [], hasCols: false, spawns: [], water: null, job: null, scatJob: null }; this.chunks.set(k, c); this.schedule(c, want as 0 | 1) }
+      else if (want === 0 && c.lod === 1 && !c.job) this.schedule(c, 0)
+      if (d < this.scatterR && c.mesh && !c.scat && !c.scatJob) { c.scatJob = this.scatter(c); this.queue.push({ c, gen: c.scatJob, scat: true }) }
+    }
+    // 멀어진 조각은 치워요 (조금 여유를 두고)
+    for (const [k, c] of this.chunks) {
+      const d = this.dist(c, x, z)
+      if (d > this.R1 + 160) { this.drop(c); this.chunks.delete(k); continue }
+      if (c.lod === 0 && d > this.R0 + 160 && !c.job) this.schedule(c, 1)
+      if (c.scat && d > this.scatterR + 140) this.dropScatter(c)
+    }
+    this.queue = this.queue.filter((j) => this.chunks.get(key(j.c.cx, j.c.cz)) === j.c)
+    this.queue.sort((a, b) => this.dist(a.c, x, z) - this.dist(b.c, x, z) + (a.scat ? 60 : 0) - (b.scat ? 60 : 0))
+    // 도시: 650m 안이면 짓고 1000m 밖이면 치워요
+    for (const t of CTOWNS) {
+      const d = Math.hypot(x - t.x, z - t.z) - t.r
+      if (d < 650 && !this.towns.has(t.id) && !this.townJobs.has(t.id) && this.townBuilder) this.townJobs.set(t.id, this.townBuilder(t))
+      if (d > 1000) {
+        this.townJobs.delete(t.id)
+        const b = this.towns.get(t.id)
+        if (b) { b.group.removeFromParent(); b.dispose(); this.towns.delete(t.id); this.host.removeDynamic('town:' + t.id); this.onTownRemoved(t) }
+      }
+    }
+    for (const l of LANDMARKS) {
+      const d = Math.hypot(x - l.x, z - l.z)
+      if (d < 500 && !this.marks.has(l.id) && !this.markJobs.has(l.id) && this.markBuilder) this.markJobs.set(l.id, this.markBuilder(l))
+      if (d > 800) {
+        this.markJobs.delete(l.id)
+        const b = this.marks.get(l.id)
+        if (b) { b.group.removeFromParent(); b.dispose(); this.marks.delete(l.id); this.host.removeDynamic('mark:' + l.id); this.onMarkRemoved(l.id) }
+      }
+    }
+  }
+
+  private schedule(c: TChunk, lod: 0 | 1) {
+    const old = this.queue.find((j) => j.c === c && !j.scat)
+    if (old) this.queue.splice(this.queue.indexOf(old), 1)
+    c.job = this.buildJob(c, lod)
+    this.queue.push({ c, gen: c.job, scat: false })
+  }
+
+  private drop(c: TChunk) {
+    c.scatJob = null
+    if (c.mesh) { c.mesh.removeFromParent(); c.mesh.geometry.dispose(); c.mesh = null }
+    if (c.water) { c.water.removeFromParent(); c.water.geometry.dispose(); c.water = null }
+    this.dropScatter(c)
+    c.job = null
+  }
+  private dropScatter(c: TChunk) {
+    if (c.scat) {
+      c.scat.removeFromParent()
+      c.scat.traverse((o) => { if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose(); else if ((o as THREE.Mesh).isMesh) { const ge = (o as THREE.Mesh).geometry; if (ge !== POI_BOX && ge !== POI_CYL) ge.dispose() } })
+      c.scat = null
+      for (const sc of c.scatChunks) { const i = this.host.chunks.indexOf(sc); if (i >= 0) this.host.chunks.splice(i, 1) }
+      c.scatChunks = []
+    }
+    for (const p of c.proc) { p.removeFromParent(); (p as THREE.InstancedMesh).dispose?.() }
+    c.proc = []
+    if (c.hasCols) { this.host.removeDynamic('ch:' + key(c.cx, c.cz)); c.hasCols = false }
+    if (this.spawns) for (const s of c.spawns) this.spawns.removeSpawn(s)
+    c.spawns = []
+  }
+
+  private overlapsCore(c: TChunk) {
+    const x0 = c.cx * CH, z0 = c.cz * CH
+    return x0 < CORE.maxX + 60 && x0 + CH > CORE.minX - 60 && z0 < CORE.maxZ + 60 && z0 + CH > CORE.minZ - 60
+  }
+
+  // ───── 땅 조각 하나 만들기 (여러 프레임에 나눠서) ─────
+  private *buildJob(c: TChunk, lod: 0 | 1): Generator<void, void> {
+    const n = lod === 0 ? (this.overlapsCore(c) ? this.seg0core : this.seg0) : 20
+    const x0 = c.cx * CH, z0 = c.cz * CH, step = CH / n
+    const W = n + 3
+    const H = new Float32Array(W * W)
+    for (let j = 0; j < W; j++) {
+      const z = z0 + (j - 1) * step
+      for (let i = 0; i < W; i++) H[j * W + i] = heightAt(x0 + (i - 1) * step, z)
+      if (j % 12 === 11) yield
+    }
+    const V = (n + 1) * (n + 1)
+    const pos = new Float32Array((V + 4 * (n + 1)) * 3), nor = new Float32Array((V + 4 * (n + 1)) * 3), col = new Float32Array((V + 4 * (n + 1)) * 3), uv = new Float32Array((V + 4 * (n + 1)) * 2)
+    const tc = new THREE.Color(), nv = new THREE.Vector3()
+    for (let j = 0; j <= n; j++) {
+      for (let i = 0; i <= n; i++) {
+        const v = j * (n + 1) + i
+        const x = x0 + i * step, z = z0 + j * step, h = H[(j + 1) * W + i + 1]
+        nv.set(H[(j + 1) * W + i] - H[(j + 1) * W + i + 2], 2 * step, H[j * W + i + 1] - H[(j + 2) * W + i + 1]).normalize()
+        pos[v * 3] = x; pos[v * 3 + 1] = h; pos[v * 3 + 2] = z
+        nor[v * 3] = nv.x; nor[v * 3 + 1] = nv.y; nor[v * 3 + 2] = nv.z
+        groundColor(x, z, h, 1 - nv.y * nv.y, tc)
+        col[v * 3] = tc.r; col[v * 3 + 1] = tc.g; col[v * 3 + 2] = tc.b
+        uv[v * 2] = x / 7; uv[v * 2 + 1] = z / 7
+      }
+      if (j % 10 === 9) yield
+    }
+    // 가장자리 치마 (옆 조각과 해상도가 달라도 틈이 안 보이게)
+    const idx: number[] = []
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i, b = a + 1, d = a + (n + 1), e = d + 1
+      idx.push(a, d, b, b, d, e)
+    }
+    const edges = [
+      Array.from({ length: n + 1 }, (_, i) => i),
+      Array.from({ length: n + 1 }, (_, i) => n * (n + 1) + i),
+      Array.from({ length: n + 1 }, (_, j) => j * (n + 1)),
+      Array.from({ length: n + 1 }, (_, j) => j * (n + 1) + n),
+    ]
+    let sv = V
+    for (const e of edges) {
+      const base = sv
+      for (const v of e) {
+        pos[sv * 3] = pos[v * 3]; pos[sv * 3 + 1] = pos[v * 3 + 1] - 6; pos[sv * 3 + 2] = pos[v * 3 + 2]
+        nor.copyWithin(sv * 3, v * 3, v * 3 + 3); col.copyWithin(sv * 3, v * 3, v * 3 + 3); uv.copyWithin(sv * 2, v * 2, v * 2 + 2)
+        sv++
+      }
+      for (let k = 0; k < e.length - 1; k++) { const a = e[k], b = e[k + 1], s0 = base + k, s1 = base + k + 1; idx.push(a, s0, b, b, s0, s1, a, b, s0, b, s1, s0) }
+    }
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3))
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
+    geo.setIndex(idx)
+    geo.computeBoundingSphere()
+    const mesh = new THREE.Mesh(geo, terrainMaterial())
+    mesh.receiveShadow = true
+    if (c.mesh) { c.mesh.removeFromParent(); c.mesh.geometry.dispose() }
+    c.mesh = mesh
+    c.lod = lod
+    this.host.group.add(mesh)
+    // 늪 물웅덩이
+    if (!c.water && swampK(x0 + CH / 2, z0 + CH / 2) > 0.2) {
+      const w = new THREE.Mesh(new THREE.PlaneGeometry(CH, CH), swampWater())
+      w.rotation.x = -Math.PI / 2
+      w.position.set(x0 + CH / 2, 0.95, z0 + CH / 2)
+      this.host.group.add(w)
+      c.water = w
+    }
+  }
+
+  // ───── 나무, 풀, 바위 심기 ─────
+  private *scatter(c: TChunk): Generator<void, void> {
+    yield
+    const x0 = c.cx * CH, z0 = c.cz * CH
+    const r = rng(c.cx * 7919 + c.cz * 104729 + 17)
+    const trees = new Scatter('nature.glb', CH), grass = new Scatter('nature.glb', CH / 2)
+    const cols: Collider[] = []
+    const procs = new Map<string, THREE.Matrix4[]>()
+    const addProc = (name: string, m: THREE.Matrix4) => { let l = procs.get(name); if (!l) procs.set(name, (l = [])); l.push(m) }
+    const UP = new THREE.Vector3(0, 1, 0)
+    const M = (x: number, y: number, z: number, s: number) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(UP, r() * Math.PI * 2), new THREE.Vector3(s, s, s))
+    const blocked = (x: number, z: number, gap: number) => {
+      if (coreDist(x, z) < 2) return true
+      if (roadDist(x, z) < gap) return true
+      if (townAt(x, z, 22)) return true
+      for (const l of LANDMARKS) if (Math.abs(x - l.x) < 34 && Math.abs(z - l.z) < 34) return true
+      if (lakeAt(x, z, 1.06)) return true
+      return false
+    }
+    const near = this.hi ? 90 : 55
+    const tries = this.hi ? 760 : 430
+    for (let k = 0; k < tries; k++) {
+      const x = x0 + r() * CH, z = z0 + r() * CH
+      const h = heightAt(x, z)
+      const fk = forestK(x, z)
+      const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z), ek = eastK(x, z), mk = marchK(x, z)
+      const m = mountainAmt(x, z)
+      const isle = z > coastZ(x) + 100
+      const grove = smooth(clamp01((fbm(x * 0.006 - 7, z * 0.006 + 3) - 0.5) * 5)) // 들판 곳곳의 작은 숲
+      const dens = dk > 0.5 ? 0.08 + grove * 0.15 : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.16 + fk * 0.85 + grove * 0.7
+      if (r() > dens) continue
+      if (h < 1.0 && sw < 0.5) continue
+      if (h < 0.4) continue
+      if (blocked(x, z, 7)) continue
+      const slope = Math.abs(heightAt(x + 1.5, z) - h) + Math.abs(heightAt(x, z + 1.5) - h)
+      if (slope > 2.2) continue
+      const s = 0.85 + r() * 0.55
+      let kind = ''
+      if (wk > 0.5) { if (r() < 0.4) addProc('crystal', M(x, h - 0.3, z, 0.7 + r())); else kind = `DeadTree_${1 + ((r() * 3) | 0)}` }
+      else if (dk > 0.5) { const wet = lakeAt(x, z, 1.6); if (wet || r() < 0.15) addProc('palm', M(x, h - 0.1, z, 0.9 + r() * 0.4)); else if (r() < 0.75) addProc('cactus', M(x, h - 0.1, z, 0.7 + r() * 0.6)); else kind = 'DeadTree_' + (1 + ((r() * 3) | 0)) }
+      else if (isle) { if (r() < 0.6) addProc('palm', M(x, h - 0.1, z, 0.9 + r() * 0.4)); else kind = r() < 0.5 ? 'Bush_Large' : 'CommonTree_' + (1 + ((r() * 5) | 0)) }
+      else if (sk > 0.5 || h > 75 || m > 70) kind = r() < 0.1 ? 'GiantPine_1' : `Pine_${1 + ((r() * 5) | 0)}`
+      else if (sw > 0.5) kind = r() < 0.55 ? `TwistedTree_${1 + ((r() * 3) | 0)}` : r() < 0.6 ? `DeadTree_${1 + ((r() * 3) | 0)}` : 'Fern_1'
+      else if (ek > 0.5) { if (r() < 0.45) addProc('bamboo', M(x, h - 0.1, z, 0.9 + r() * 0.4)); else kind = r() < 0.5 ? `Birch_${1 + ((r() * 3) | 0)}` : r() < 0.5 ? `TwistedTree_${1 + ((r() * 3) | 0)}` : `CommonTree_${1 + ((r() * 5) | 0)}` }
+      else if (mk > 0.4) kind = r() < 0.2 ? 'GiantPine_1' : r() < 0.5 ? `TallThick_${1 + ((r() * 2) | 0)}` : `Pine_${1 + ((r() * 5) | 0)}`
+      else kind = r() < 0.15 ? `Birch_${1 + ((r() * 3) | 0)}` : r() < 0.08 ? 'TallThick_1' : `CommonTree_${1 + ((r() * 5) | 0)}`
+      if (kind) { trees.add(kind, M(x, h - 0.2, z, s), 420, near); if (!kind.startsWith('Fern')) cols.push({ x, z, r: 0.55 * s }) }
+      else cols.push({ x, z, r: 0.5 })
+      if (k % 60 === 59) yield
+    }
+    // 덤불과 바위
+    for (let k = 0; k < (this.hi ? 220 : 110); k++) {
+      const x = x0 + r() * CH, z = z0 + r() * CH
+      const h = heightAt(x, z)
+      if (h < 0.8 || blocked(x, z, 4)) continue
+      const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z)
+      const rock = r() < (dk > 0.5 || wk > 0.5 || sk > 0.5 ? 0.7 : 0.3)
+      if (rock) {
+        const big = r() < 0.25, s = 0.6 + r() * 0.9
+        if (sk > 0.6 && r() < 0.5) addProc('snowrock', M(x, h - 0.3, z, s))
+        else trees.add(big ? `Rock_Big_${1 + ((r() * 2) | 0)}` : `Rock_Medium_${1 + ((r() * 4) | 0)}`, M(x, h - 0.3, z, s), 420)
+        cols.push({ x, z, r: (big ? 2.1 : 1.3) * s })
+      } else if (dk < 0.5 && wk < 0.5 && sk < 0.6) {
+        const p = r()
+        const kind = sw > 0.5 ? (p < 0.4 ? 'Fern_2' : p < 0.7 ? 'Mushroom_Laetiporus' : 'Mushroom_RedCap') : p < 0.4 ? (r() < 0.3 ? 'Bush_Common_Flowers' : 'Bush_Common') : p < 0.6 ? `Fern_${1 + ((r() * 2) | 0)}` : p < 0.72 ? 'Bush_Large' : p < 0.8 ? 'Bush_Long_1' : p < 0.88 ? 'Mushroom_Common' : `Plant_${[1, 2, 7][(r() * 3) | 0]}`
+        trees.add(kind, M(x, h, z, 0.8 + r() * 0.5), 150)
+      }
+    }
+    yield
+    // 풀과 꽃: 가까이에서만 보여요
+    const gn = this.hi ? 1500 : 520
+    for (let k = 0; k < gn; k++) {
+      const x = x0 + r() * CH, z = z0 + r() * CH
+      const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z)
+      if (dk > 0.6 || sk > 0.7 || wk > 0.6) { if (r() < 0.006) { const h = heightAt(x, z); if (h > 1) grass.add(`Pebble_Round_${1 + ((r() * 3) | 0)}`, M(x, h, z, 0.8), 75) } continue }
+      const h = heightAt(x, z)
+      if (h < (sw > 0.5 ? 0.5 : 1.1)) continue
+      if (roadDist(x, z) < 3 || townAt(x, z, 6) || lakeAt(x, z, 1.02) || coreDist(x, z) < 2) continue
+      if (sw > 0.5) { if (r() < 0.12) addProc('reeds', M(x, h - 0.1, z, 0.8 + r() * 0.5)); else grass.add(r() < 0.5 ? 'Grass_Wispy_Tall' : 'Grass_Common_Tall', M(x, h, z, 0.8 + r() * 0.6), 75); continue }
+      const meadow = fbm(x * 0.05 + 9, z * 0.05)
+      const p = r()
+      const kind = p < 0.4 ? 'Grass_Common_Short' : p < 0.6 ? 'Grass_Wide_Short' : p < 0.72 ? 'Grass_Common_Tall' : p < 0.78 ? 'Clover_1' : meadow > 0.55 ? `Flower_${[1, 2, 3, 4, 7][(r() * 5) | 0]}_Group` : p < 0.9 ? 'Grass_Wispy_Short' : nationAt(x, z).id === 'west' && r() < 0.5 ? 'Grass_Wheat' : `Pebble_Round_${1 + ((r() * 3) | 0)}`
+      grass.add(kind, M(x, h, z, 0.7 + r() * 0.6), kind.startsWith('Flower') ? 110 : 75)
+      if (k % 400 === 399) yield
+    }
+    const g = new THREE.Group()
+    // 볼거리: 조각마다 한두 곳 (야영지, 폐허, 돌무더기, 밭, 나무꾼 쉼터, 사냥터, 돌탑)
+    const extraFoes: [number, number, EnemyKind[]][] = []
+    for (let n = 0, k = 0; n < (r() < 0.55 ? 2 : 1) && k < 12; k++) {
+      const x = x0 + 30 + r() * (CH - 60), z = z0 + 30 + r() * (CH - 60)
+      const h = heightAt(x, z)
+      if (h < 1.2 || blocked(x, z, 12) || townAt(x, z, 60) || coreDist(x, z) < 30) continue
+      const slope = Math.abs(heightAt(x + 4, z) - h) + Math.abs(heightAt(x, z + 4) - h)
+      if (slope > 3) continue
+      n++
+      const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z)
+      const p = r()
+      const stoneM = POI_MAT.stone
+      const put = (o: THREE.Object3D, px: number, pz: number, ry = r() * 6.28) => { o.position.set(px, heightAt(px, pz), pz); o.rotation.y = ry; g.add(o) }
+      const box = (px: number, pz: number, w: number, hh: number, d: number, m: THREE.Material, ry = r() * 6.28, sink = 0.3) => { const o = new THREE.Mesh(POI_BOX, m); o.scale.set(w, hh, d); o.position.set(px, heightAt(px, pz) + hh / 2 - sink, pz); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; g.add(o) }
+      if (p < 0.22) {
+        // 버려진 야영지 (산적·사냥꾼 무리)
+        for (let i = 0; i < 3; i++) { const a = i * 2.1 + r(), tx = x + Math.cos(a) * 6, tz = z + Math.sin(a) * 6; put(makeTent({ color: sk > 0.5 ? 0x8a7a6a : dk > 0.5 ? 0xc8a070 : 0x6a5a3a, w: 2.8, l: 3.6 }), tx, tz, -a + Math.PI / 2); cols.push({ x: tx, z: tz, r: 2 }) }
+        put(makeCampfire(1), x, z); cols.push({ x, z, r: 0.8 })
+        for (let i = 0; i < 4; i++) trees.add('Rock_Medium_' + (1 + (i % 4)), M(x + Math.cos(i * 1.6) * 2.6, h - 0.2, z + Math.sin(i * 1.6) * 2.6, 0.35), 300)
+        extraFoes.push([x + 8, z + 4, wk > 0.5 ? ['mutant', 'mutant'] : dk > 0.5 ? ['assassin', 'assassin'] : ['bandit', 'bandit', 'bandit']])
+      } else if (p < 0.42) {
+        // 옛 폐허: 부서진 기둥과 담
+        for (let i = 0; i < 7; i++) { const a = (i / 7) * 6.28, px = x + Math.cos(a) * 9, pz = z + Math.sin(a) * 9, tall = r() < 0.5; const o = new THREE.Mesh(POI_CYL, stoneM); o.scale.set(1.3, tall ? 4 + r() * 3 : 1 + r() * 1.5, 1.3); o.position.set(px, heightAt(px, pz) + o.scale.y / 2 - 0.2, pz); o.castShadow = true; o.receiveShadow = true; g.add(o); cols.push({ x: px, z: pz, r: 0.8 }) }
+        box(x - 3, z + 2, 6, 2.2, 0.8, stoneM); box(x + 2, z - 4, 4, 1.4, 0.8, stoneM); cols.push({ x: x - 3, z: z + 2, r: 2.4 })
+        box(x, z, 3, 0.5, 2, POI_MAT.moss, 0.3, 0.1)
+        extraFoes.push([x, z, wk > 0.5 ? ['wraith', 'mutant'] : sw > 0.5 ? ['wraith', 'wraith'] : ['skeleton', 'skeleton', 'skknight']])
+      } else if (p < 0.56) {
+        // 돌무더기와 바위 지대
+        for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = r() * 10, px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, big = r() < 0.4, sc = 0.8 + r() * 1.3; if (sk > 0.6 && r() < 0.5) addProc('snowrock', M(px, heightAt(px, pz) - 0.3, pz, sc)); else trees.add(big ? `Rock_Big_${1 + ((r() * 2) | 0)}` : `Rock_Medium_${1 + ((r() * 4) | 0)}`, M(px, heightAt(px, pz) - 0.3, pz, sc), 420); cols.push({ x: px, z: pz, r: (big ? 2 : 1.2) * sc }) }
+      } else if (p < 0.68 && dk < 0.5 && sk < 0.5 && wk < 0.5 && sw < 0.5) {
+        // 밭과 울타리, 허수아비
+        const ry = r() * 3.14, cs = Math.cos(ry), sn = Math.sin(ry)
+        for (let i = -5; i <= 5; i++) for (let j = -4; j <= 4; j++) { const px = x + i * 1.6 * cs - j * 1.4 * sn, pz = z + i * 1.6 * sn + j * 1.4 * cs; if (heightAt(px, pz) > 0.8) grass.add(r() < 0.8 ? 'Grass_Wheat' : 'Flower_3_Group', M(px, heightAt(px, pz), pz, 1 + r() * 0.3), 140) }
+        for (let i = -6; i <= 6; i++) for (const sd of [-1, 1]) { const px = x + i * 1.6 * cs - sd * 7 * sn, pz = z + i * 1.6 * sn + sd * 7 * cs; box(px, pz, 0.12, 1.1, 0.12, POI_MAT.wood, 0, 0.1) }
+        box(x + 2 * sn, z - 2 * cs, 0.15, 2.2, 0.15, POI_MAT.wood, 0, 0.1); box(x + 2 * sn, z - 2 * cs, 1.6, 0.14, 0.14, POI_MAT.wood, ry, -1.5)
+        const hat = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.4, 8), POI_MAT.hay); hat.position.set(x + 2 * sn, heightAt(x + 2 * sn, z - 2 * cs) + 2.3, z - 2 * cs); g.add(hat)
+      } else if (p < 0.78) {
+        // 나무꾼 쉼터: 쌓은 통나무와 그루터기
+        for (let i = 0; i < 6; i++) { const o = new THREE.Mesh(POI_CYL, POI_MAT.log); o.scale.set(0.5, 4, 0.5); o.rotation.z = Math.PI / 2; o.rotation.y = 0.3; o.position.set(x + (i % 3) * 0.1, heightAt(x, z) + 0.25 + Math.floor(i / 3) * 0.45, z + (i % 3) * 0.5 - 0.5); o.castShadow = true; g.add(o) }
+        cols.push({ x, z, r: 2.2 })
+        for (let i = 0; i < 5; i++) { const px = x + 5 + r() * 8, pz = z - 4 + r() * 8; const o = new THREE.Mesh(POI_CYL, POI_MAT.log); o.scale.set(0.7, 0.5, 0.7); o.position.set(px, heightAt(px, pz) + 0.2, pz); g.add(o) }
+        put(makeTent({ color: 0x7a6a4a, w: 2.4, l: 3 }), x - 6, z + 3); cols.push({ x: x - 6, z: z + 3, r: 1.8 })
+      } else if (p < 0.9) {
+        // 사냥터: 몬스터가 많이 모이는 곳
+        for (let i = 0; i < 3; i++) extraFoes.push([x + (r() - 0.5) * 30, z + (r() - 0.5) * 30, foesAt(x, z, r)])
+        for (let i = 0; i < 5; i++) trees.add(`DeadTree_${1 + ((r() * 3) | 0)}`, M(x + (r() - 0.5) * 24, h - 0.2, z + (r() - 0.5) * 24, 0.9 + r() * 0.4), 420, near)
+      } else {
+        // 돌탑과 작은 사당
+        for (let i = 0; i < 5; i++) box(x, z, 1.4 - i * 0.22, 0.4, 1.4 - i * 0.22, stoneM, r(), -i * 0.4)
+        box(x + 4, z, 1.6, 1.4, 1.2, stoneM, 0.2, 0.1)
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), POI_MAT.glow); gem.position.set(x + 4, heightAt(x + 4, z) + 1.6, z); g.add(gem)
+        cols.push({ x, z, r: 1 }, { x: x + 4, z, r: 1 })
+      }
+    }
+    const scs: Chunk[] = []
+    g.add(trees.build(scs, (n) => !/Grass|Clover|Pebble|Flower|Plant|Fern|Mushroom/.test(n)))
+    g.add(grass.build(scs, () => false))
+    yield
+    const tmp = new THREE.Matrix4()
+    for (const [name, list] of procs) {
+      for (const part of procKind(name).parts) {
+        const im = new THREE.InstancedMesh(part.geo, part.mat, list.length)
+        list.forEach((m, i) => im.setMatrixAt(i, tmp.copy(m)))
+        im.castShadow = name !== 'reeds'; im.receiveShadow = true
+        im.computeBoundingSphere()
+        g.add(im)
+      }
+    }
+    for (const s of scs) this.host.chunks.push(s)
+    c.scatChunks = scs
+    c.scat = g
+    this.host.group.add(g)
+    this.host.addDynamic('ch:' + key(c.cx, c.cz), cols, [])
+    c.hasCols = true
+    // 몬스터 무리
+    if (this.spawns) {
+      const n = 2 + ((r() * 3) | 0)
+      for (const [fx, fz, kinds] of extraFoes) { const lv = levelAt(fx, fz); for (const kind of kinds) { const a = r() * 6.28, d = 2 + r() * 4; c.spawns.push(this.spawns.addSpawn(kind, fx + Math.cos(a) * d, fz + Math.sin(a) * d, true, lv, 50 + r() * 30)) } }
+      for (let k = 0; k < n; k++) {
+        const x = x0 + 30 + r() * (CH - 60), z = z0 + 30 + r() * (CH - 60)
+        const h = heightAt(x, z)
+        if (h < 1 || roadDist(x, z) < 14 || townAt(x, z, 70) || coreDist(x, z) < 40 || lakeAt(x, z, 1.1)) continue
+        const lv = levelAt(x, z)
+        for (const kind of foesAt(x, z, r)) {
+          const a = r() * 6.28, d = 2 + r() * 5
+          c.spawns.push(this.spawns.addSpawn(kind, x + Math.cos(a) * d, z + Math.sin(a) * d, true, lv, 45 + r() * 30))
+        }
+      }
+    }
+  }
+
+  /** 지도 밖 특별한 곳(던전, 집)에 들어가면 대륙 조각을 다 숨겨요 */
+  setVisible(on: boolean) {
+    for (const c of this.chunks.values()) { if (c.mesh) c.mesh.visible = on; if (c.scat) c.scat.visible = on; if (c.water) c.water.visible = on }
+    for (const w of this.lakeWater) w.visible = on
+  }
+
+  stats() { let tris = 0; for (const c of this.chunks.values()) if (c.mesh) tris += (c.mesh.geometry.index?.count ?? 0) / 3; return { chunks: this.chunks.size, queue: this.queue.length, towns: this.towns.size, tris } }
+}
+
+let swampMat: THREE.MeshStandardMaterial | null = null
+function swampWater() {
+  if (swampMat) return swampMat
+  swampMat = new THREE.MeshStandardMaterial({ color: 0x4a5a3a, roughness: 0.2, metalness: 0.05, transparent: true, opacity: 0.82 })
+  watery(swampMat)
+  return swampMat
+}
+export { smooth, clamp01, WATER_Y }

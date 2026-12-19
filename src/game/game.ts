@@ -23,12 +23,17 @@ import { RealmSys, REALM_SIDE, SHOPS, townZone } from './realms'
 import { SIDE } from './side'
 import { bagHtml, statsHtml, treeHtml, questHtml, shopHtml, panelAct, type PanelCtx } from '../ui/panels'
 import { gearHtml, achHtml, codexHtml, journalHtml, socialHtml, lifeHtml, mountHtml, extraAct, type ExtraCtx } from '../ui/panels2'
-import { Systems, HOME_DOOR } from './systems'
+import { Systems, HOME, HOME_DOOR } from './systems'
 import { Townsfolk } from './townsfolk'
 import { setNightGlow, tickAtmos, LampLights } from '../engine/atmos'
 import { titleName } from '../content'
 import { SideQuests } from './side'
 import { checkSecrets, EGGS, type Egg } from './secrets'
+import { buildTown, buildLandmark } from '../world/towns'
+import { Travel, CORE_STONE, CORE_FERRY } from './travel'
+import { trialQuests, masterGuide, mastersIn, masterOf, trialSpot } from './masters'
+import type { EnemyKind } from '../data'
+import { CTOWNS as CTOWNS_ALL, type CTown } from '../world/continent'
 
 interface Npc { id: string; name: string; avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement; yaw: number }
 
@@ -53,6 +58,7 @@ export class Game implements EnemyHost, PlayerHost {
   folk!: Townsfolk
   lampLights: LampLights | null = null
   side!: SideQuests
+  travel!: Travel
   realm?: RealmSys
   fog!: Fog
   private talkLock = 0
@@ -108,6 +114,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.folk.addRealmFolk(save.settings.quality)
     this.folk.hiddenRealm = (r) => !this.save.flags?.['realm_' + r]
     if (!SIDE.some((d) => d.id === REALM_SIDE[0].id)) SIDE.push(...REALM_SIDE)
+    if (!SIDE.some((d) => d.type === 'trial')) SIDE.push(...trialQuests())
     this.setupSpawns()
     this.sys = new Systems(this)
     this.side = new SideQuests({
@@ -123,8 +130,11 @@ export class Game implements EnemyHost, PlayerHost {
       persist: () => this.persist(),
       log: (m) => this.hud.log(m, 'sys'),
       setDialogOpen: (on) => { this.dialogOpen = on },
+      spawnTrial: (kind, x, z, lv) => { this.enemies.addSpawn(kind as EnemyKind, x, z, false, lv); this.fx.pillar(new THREE.Vector3(x, this.world.groundAt(x, z), z), 0xffd27a, 8, 1.2, 0.6) },
+      advance: (adv) => { this.advPick(adv) },
     })
     this.buildBoard()
+    this.setupContinent()
     this.fog = new Fog(this.save.fog)
     this.realm = new RealmSys({
       save: this.save, world: this.world, scene: this.scene,
@@ -157,6 +167,56 @@ export class Game implements EnemyHost, PlayerHost {
       ? '왼쪽 조이스틱으로 이동하고, 화면 오른쪽을 끌어 카메라를 돌려요. 길 안내는 위쪽 나침반의 ◆ 표시예요'
       : '이동은 WASD, 화면을 클릭하면 마우스로 카메라를 돌려요. 길 안내는 위쪽 나침반의 ◆ 표시를 따라가요')
     if (this.world.inDungeon(this.player.pos.x)) this.enterDungeon(false)
+  }
+
+  // ───── 대륙: 도시·이름난 곳을 가까이 가면 짓고, 멀어지면 치워요 ─────
+  private setupContinent() {
+    const st = this.world.stream
+    const ctx = {
+      tileMat: (n: string, t: number, r: number) => this.world.tileMat(n, t, r),
+      quality: this.save.settings.quality,
+      masters: (id: string) => mastersIn(id).map((m) => ({ name: m.name, title: m.title, outfit: m.outfit, body: m.body })),
+      spawn: (k: EnemyKind, x: number, z: number, lv: number) => this.enemies.addSpawn(k, x, z, true, lv, 120),
+      unspawn: (s: unknown) => this.enemies.removeSpawn(s as never),
+    }
+    st.spawns = this.enemies as never
+    st.townBuilder = (t) => buildTown(t, ctx)
+    st.markBuilder = (l) => buildLandmark(l, ctx)
+    this.travel = new Travel({
+      save: this.save, playerPos: () => this.player.pos, teleport: (x, z, yaw) => this.teleport(x, z, yaw),
+      toast: (m) => this.toast(m), talk: (l, d) => this.talk(l, d), giveGold: (n) => this.giveGold(n), give: (id, n, f) => this.give(id, n, f),
+      giveWeapon: (r, sl, f) => this.giveWeapon(r, sl, f), persist: () => this.persist(), setDialogOpen: (on) => { this.dialogOpen = on },
+      ring: (p, c) => this.fx.ring(p, c, 8, 1.2),
+    })
+    st.onTownBuilt = (t: CTown, b) => { this.folk.addTown(t, b.spots.folk); this.travel.onTown(t, b) }
+    st.onTownRemoved = (t: CTown) => { this.folk.removeTown(t.id); this.travel.offTown(t) }
+    st.onMarkBuilt = (id, b) => this.travel.onMark(id, b)
+    st.onMarkRemoved = (id) => this.travel.offMark(id)
+    // 교역 도시의 이동 석판과 뱃사공
+    const g = new THREE.Group()
+    const stone = new THREE.MeshStandardMaterial({ color: 0x5a5a66, roughness: 0.8 })
+    const rune = new THREE.MeshStandardMaterial({ color: 0x9fe0ff, emissive: 0x4ab8ff, emissiveIntensity: 1.6 })
+    const gy = this.world.groundAt(CORE_STONE.x, CORE_STONE.z)
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.8, 0.4, 8), stone); base.position.set(CORE_STONE.x, gy + 0.2, CORE_STONE.z)
+    const ob = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.65, 3.6, 4), stone); ob.position.set(CORE_STONE.x, gy + 2.2, CORE_STONE.z); ob.rotation.y = Math.PI / 4
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.32, 0), rune); gem.position.set(CORE_STONE.x, gy + 4.4, CORE_STONE.z)
+    for (let i = 0; i < 4; i++) { const r = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.55), rune); r.position.set(CORE_STONE.x + Math.cos(i * Math.PI / 2 + Math.PI / 4) * 0.42, gy + 2.3 + (i % 2) * 0.5, CORE_STONE.z + Math.sin(i * Math.PI / 2 + Math.PI / 4) * 0.42); r.rotation.y = -i * Math.PI / 2 - Math.PI / 4; g.add(r) }
+    g.add(base, ob, gem)
+    g.traverse((o) => { o.castShadow = true })
+    this.scene.add(g)
+    this.world.colliders.push({ x: CORE_STONE.x, z: CORE_STONE.z, r: 1.2 })
+    this.folk.addTown({ id: 'core_extra', x: 0, z: 0, r: 10, nation: 'trade' } as CTown, [{ name: '뱃사공 마루', role: 'ferry', body: 'm', x: CORE_FERRY.x - 1.2, z: CORE_FERRY.z - 1, yaw: Math.PI, outfit: '#2a3a5a', hat: 7 }])
+    st.ensure(this.player.pos.x, this.player.pos.z)
+  }
+  /** 순간이동 (석판, 배, 관리자) */
+  teleport(x: number, z: number, yaw?: number) {
+    const p = this.player
+    this.sys.dismount()
+    this.world.stream.ensure(x, z)
+    p.pos.set(x, this.world.groundAt(x, z), z)
+    p.vy = 0
+    if (yaw !== undefined) { p.yaw = yaw; p.camYaw = yaw + Math.PI }
+    this.setZoneLook()
   }
 
   // ───── NPC ─────
@@ -655,7 +715,7 @@ export class Game implements EnemyHost, PlayerHost {
       if (this.side.talk('gordon')) return
       return this.talk(DIALOG.gordon_idle)
     }
-    if (npc.id === 'mentor') return this.talkMentor()
+    if (npc.id === 'mentor') return this.talk([`교관 가렌: 전직은 내가 시켜 주는 게 아니야. 길마다 스승이 따로 있지.`, ...masterGuide(this.save)], () => this.openPanel('adv'))
     if (npc.id === 'merchant') {
       const tn = this.save.talkN ??= {}
       tn.merchant = (tn.merchant ?? 0) + 1
@@ -708,6 +768,8 @@ export class Game implements EnemyHost, PlayerHost {
       if (p.x > 40 && p.z < -40) return { name: '교역 도시 · 물빛 공원', sub: '연못가에 바람이 머무는 곳' }
       return { name: '교역 도시', sub: '두 나라의 길이 만나는 곳' }
     }
+    const tv = this.travel?.zone(p)
+    if (tv) return tv
     const tz = townZone(p, this.save)
     if (tz) return tz
     if (Math.hypot(p.x - PLACES.portal.x, p.z - PLACES.portal.y) < 26) return { name: '고대 유적', sub: '첫 번째 문이 열린 자리' }
@@ -777,7 +839,7 @@ export class Game implements EnemyHost, PlayerHost {
     const p = this.player.pos
     if (this.sys.inHome) {
       if (this.sys.editing) return null
-      if (p.z > -900 + 0 && Math.abs(p.x + 900) < 3 && p.z > 3) return { text: '집 밖으로 나가기', run: () => this.fade(() => this.sys.leaveHome()) }
+      if (Math.abs(p.x - HOME.x) < 3 && p.z > 3) return { text: '집 밖으로 나가기', run: () => this.fade(() => this.sys.leaveHome()) }
       return null
     }
     for (let i = 0; i < RUNE_STONES.length; i++) {
@@ -801,6 +863,8 @@ export class Game implements EnemyHost, PlayerHost {
     }
     const ri = this.realm?.interact(p)
     if (ri) cands.push({ d: 1, ...ri })
+    const tv = this.travel?.interact(p)
+    if (tv) cands.push(tv)
     const w = this.folk.near(p, 3.2)
     if (w) {
       const d = w.pos.distanceTo(p)
@@ -1113,7 +1177,7 @@ export class Game implements EnemyHost, PlayerHost {
       statsHtml: () => statsHtml(ctx),
       extra,
       start: shop ? 'shop' : start,
-      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a === 'advpick') return this.advPick(v); const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
+      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a === 'advpick') { const m = masterOf(v); this.toast(m ? `${m.name}을(를) 찾아가 시험을 통과해야 해요` : '스승을 찾아가세요'); return false } const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
       applySettings: (reload) => this.applySettings(reload),
       save: () => this.persist(),
       toTitle: () => { this.menuOpen = false; this.exit() },
@@ -1229,7 +1293,9 @@ export class Game implements EnemyHost, PlayerHost {
     if (a === 'adm_kill') { for (const e of this.enemies.enemies) if (!e.dead && e.pos.distanceTo(p.pos) < 40) e.takeDamage(1e9, p.pos) }
     if (a === 'adm_tp') {
       const pl = (PLACES as Record<string, THREE.Vector2>)[v]
-      if (pl) { this.closeMenus(); this.fade(() => { p.pos.set(pl.x + 4, this.world.groundAt(pl.x + 4, pl.y + 4), pl.y + 4) }) }
+      if (pl) { this.closeMenus(); this.fade(() => this.teleport(pl.x + 4, pl.y + 4)) }
+      const tw = CTOWNS_ALL.find((t) => t.id === v)
+      if (tw) { this.closeMenus(); this.fade(() => this.teleport(tw.x + 3, tw.z + 3)) }
     }
     this.persist()
   }
@@ -1287,7 +1353,7 @@ export class Game implements EnemyHost, PlayerHost {
       const d = Math.hypot(dx, dz)
       if (d < min && d > 1e-4 && Math.abs(pp.y - e.pos.y) < 3) { pp.x = e.pos.x + (dx / d) * min; pp.z = e.pos.z + (dz / d) * min }
     }
-    this.world.update(dt, this.t, this.camera.position)
+    this.world.update(dt, this.t, this.camera.position, this.player.pos)
     this.fx.update(dt)
     // 큰 적 몸이 카메라를 가리면 카메라를 플레이어 쪽으로 당겨요
     const boss = this.enemies.boss()
@@ -1308,7 +1374,7 @@ export class Game implements EnemyHost, PlayerHost {
 
     this.updateCine(rawDt)
     // 5장 전에는 제국 국경 수비대가 길을 막아요 (남쪽 바닷가는 예외)
-    if (this.save.quest <= QI('c5_road') && pp.x > EMPIRE_X + 0.5 && pp.z < 150 && !this.world.inDungeon(pp.x)) {
+    if (this.save.quest <= QI('c5_road') && pp.x > EMPIRE_X + 0.5 && pp.x < EMPIRE_X + 60 && pp.z < 150 && pp.z > -300 && !this.world.inDungeon(pp.x)) {
       pp.x = EMPIRE_X + 0.5
       if ((this.borderT -= rawDt) <= 0) { this.borderT = 4; this.toast(this.save.quest === QI('c5_road') ? '제국 국경이에요. 큰길의 관문으로 가 보세요' : '제국 국경 수비대가 길을 막아요. 아직은 넘어갈 수 없어요') }
     }
@@ -1324,7 +1390,8 @@ export class Game implements EnemyHost, PlayerHost {
     this.updateAura(rawDt)
     if ((this.slowT += rawDt) > 0.5) {
       this.slowT = 0
-      if (!this.world.inDungeon(this.player.pos.x)) this.fog.reveal(this.player.pos.x, this.player.pos.z)
+      if (!this.world.inDungeon(this.player.pos.x) && !this.sys.inHome) this.fog.reveal(this.player.pos.x, this.player.pos.z, Math.abs(this.player.pos.x) < 500 && Math.abs(this.player.pos.z) < 450 ? 70 : 180)
+      if (!this.world.inDungeon(this.player.pos.x) && !this.sys.inHome) this.travel.update()
       this.applyDaylight()
       const h = this.hour()
       this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`)

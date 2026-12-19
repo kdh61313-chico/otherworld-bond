@@ -6,6 +6,9 @@ import type { Look } from '../save'
 import type { World } from '../world/world'
 import { PLACES, WALL_R } from '../world/terrain'
 import { cityNav, SPOTS, PIERS, PIER_END, DECK_Y } from '../world/city'
+import type { CTown } from '../world/continent'
+import type { FolkSpec } from '../world/stream'
+import { NATION_LINES, MASTER_IDLE } from './nationlines'
 
 // 마을 사람들. 교역 도시 거리를 따라 자유롭게 오가고, 말을 걸면 진행에 맞는 소문을 들려줘요
 const LINES_CH1 = [
@@ -73,6 +76,7 @@ interface Walker {
   // 서 있는 사람
   still?: { yaw: number; anim: Anim }
   talkT?: number
+  home?: { x: number; z: number; r: number; nation: string }
 }
 
 export class Townsfolk {
@@ -146,6 +150,17 @@ export class Townsfolk {
   /** 아직 열리지 않은 왕국의 주민은 숨겨요 */
   hiddenRealm: (realm: string) => boolean = () => false
 
+  /** 대륙 도시가 지어지면 주민을 불러와요 (멀어지면 치워요) */
+  addTown(t: CTown, specs: FolkSpec[]) {
+    for (const f of specs) {
+      this.add({ town: t.id, name: f.name, role: f.role, body: f.body, x: f.x, z: f.z, kid: f.kid, outfit: f.outfit, style: f.style, hat: f.hat, still: f.wander ? undefined : { yaw: f.yaw ?? 0, anim: (f.anim ?? 'idle') as Anim } })
+      this.walkers[this.walkers.length - 1].home = { x: t.x, z: t.z, r: Math.max(10, t.r * 0.6), nation: t.nation }
+    }
+  }
+  removeTown(id: string) {
+    this.walkers = this.walkers.filter((w) => { if (w.town !== id) return true; w.avatar.root.removeFromParent(); w.label.remove(); return false })
+  }
+
   private add(o: { town: Walker['town']; name: string; role: string; body: 'm' | 'f'; x: number; z: number; kid?: boolean; still?: Walker['still']; outfit?: string; style?: 'peasant' | 'ranger'; hat?: number; race?: RaceId; skin?: string; realm?: string }) {
     const rand = this.rand
     const pick = <T,>(a: T[]) => a[Math.floor(rand() * a.length)]
@@ -188,6 +203,8 @@ export class Townsfolk {
   line(w: Walker, chapter: number) {
     let pool: string[]
     if (w.town === 'hazel') pool = LINES_HAZEL
+    else if (w.home && w.role === 'master') { w.seed++; return `${w.name}: ${MASTER_IDLE[w.seed % MASTER_IDLE.length]}` }
+    else if (w.home && !(w.role && (ROLE_TALK[w.role] || ROLE_LINES[w.role]))) pool = NATION_LINES[w.home.nation] ?? LINES_CH1
     else if (w.role && ROLE_TALK[w.role]) { const L = ROLE_TALK[w.role]; const i = Math.min(w.seed, L.length - 1); w.seed++; return L[i] }
     else if (TOWN_LINES[w.town]) pool = TOWN_LINES[w.town]
     else if (w.role && ROLE_LINES[w.role]) pool = ROLE_LINES[w.role]
@@ -261,6 +278,10 @@ export class Townsfolk {
     if (w.town === 'hazel' && !w.route.length) {
       const a = this.rand() * Math.PI * 2, r = 4 + this.rand() * 9
       w.route = [new THREE.Vector3(PLACES.border.x + Math.cos(a) * r, 0, PLACES.border.y + Math.sin(a) * r)]
+    }
+    if (w.home && !w.route.length) {
+      const a = this.rand() * Math.PI * 2, r = this.rand() * w.home.r
+      w.route = [new THREE.Vector3(w.home.x + Math.cos(a) * r, 0, w.home.z + Math.sin(a) * r)]
     }
     const tw = w.town !== 'city' && w.town !== 'post' && w.town !== 'hazel' ? TOWNS.find((t) => t.id === w.town) : null
     if (tw && !w.route.length) {

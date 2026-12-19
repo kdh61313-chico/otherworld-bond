@@ -1,6 +1,7 @@
 // 지도 그림: 옛 RPG 양피지 지도처럼 손으로 그린 느낌으로 그려요
 // (산은 봉우리 그림, 숲은 나무 그림, 바다는 물결무늬, 길은 점선, 국경은 붉은 점선)
-import { BOUNDS, PLACES, PATHS, CITY_R, WALL_R, KINGDOM_X, heightAt, fbm, RUNE_STONES, coastZ, seaD } from '../world/terrain'
+import { PLACES, PATHS, CITY_R, WALL_R, KINGDOM_X, heightAt, fbm, RUNE_STONES, coastZ, seaD } from '../world/terrain'
+import { CORE as BOUNDS } from '../world/continent'
 
 export const MAP_W = BOUNDS.maxX - BOUNDS.minX
 export const MAP_H = BOUNDS.maxZ - BOUNDS.minZ
@@ -264,37 +265,14 @@ export function paintMap(): HTMLCanvasElement {
     x.fillText(text, px(l.x), pz(l.z))
   }
 
-  // 11) 나침반 장미 (오른쪽 위)
-  x.save(); x.translate(W - 96, 104)
-  x.strokeStyle = INK; x.lineWidth = 1.5
-  x.beginPath(); x.arc(0, 0, 46, 0, Math.PI * 2); x.stroke()
-  x.beginPath(); x.arc(0, 0, 40, 0, Math.PI * 2); x.setLineDash([2, 4]); x.stroke(); x.setLineDash([])
-  for (let i = 0; i < 8; i++) {
-    const a = (i * Math.PI) / 4, long = i % 2 === 0 ? 58 : 34, wdt = i % 2 === 0 ? 9 : 6
-    x.save(); x.rotate(a)
-    x.beginPath(); x.moveTo(0, -long); x.lineTo(wdt, 0); x.lineTo(0, 0); x.closePath(); x.fillStyle = '#5a3a1c'; x.fill(); x.stroke()
-    x.beginPath(); x.moveTo(0, -long); x.lineTo(-wdt, 0); x.lineTo(0, 0); x.closePath(); x.fillStyle = '#efe0b8'; x.fill(); x.stroke()
-    x.restore()
+  // 가장자리는 대륙 지도와 자연스럽게 섞이게 서서히 투명하게
+  x.globalCompositeOperation = 'destination-out'
+  const fade = 60
+  for (const [x0, y0, x1, y1, w, h, X, Y] of [[0, 0, fade, 0, fade, H, 0, 0], [W, 0, W - fade, 0, fade, H, W - fade, 0], [0, 0, 0, fade, W, fade, 0, 0], [0, H, 0, H - fade, W, fade, 0, H - fade]] as const) {
+    const gr = x.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)')
+    x.fillStyle = gr; x.fillRect(X, Y, w, h)
   }
-  x.beginPath(); x.arc(0, 0, 5, 0, 7); x.fillStyle = '#a8302a'; x.fill(); x.stroke()
-  x.fillStyle = INK; x.font = "22px 'Song Myung', serif"; x.textAlign = 'center'
-  x.fillText('北', 0, -72); x.font = "15px 'Song Myung', serif"; x.fillText('南', 0, 74); x.fillText('西', -72, 1); x.fillText('東', 72, 1)
-  x.restore()
-
-  // 12) 축척 막대 (왼쪽 아래)
-  x.save(); x.translate(40, H - 54)
-  for (let i = 0; i < 5; i++) { x.fillStyle = i % 2 ? '#efe0b8' : '#3a2412'; x.fillRect(i * 20 * S, 0, 20 * S, 7) }
-  x.strokeStyle = INK; x.lineWidth = 1.5; x.strokeRect(0, 0, 100 * S, 7)
-  x.fillStyle = INK; x.font = "15px 'Song Myung', serif"; x.textAlign = 'left'; x.fillText('100 걸음', 0, -10)
-  x.restore()
-
-  // 13) 그을린 가장자리 + 이중 테두리
-  const vg = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.36, W / 2, H / 2, Math.max(W, H) * 0.7)
-  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.8, 'rgba(110,70,30,0.18)'); vg.addColorStop(1, 'rgba(70,40,14,0.55)')
-  x.fillStyle = vg; x.fillRect(0, 0, W, H)
-  x.strokeStyle = INK; x.lineWidth = 5; x.strokeRect(10, 10, W - 20, H - 20)
-  x.lineWidth = 1.5; x.strokeRect(20, 20, W - 40, H - 40)
-  for (const [X, Z] of [[20, 20], [W - 20, 20], [20, H - 20], [W - 20, H - 20]]) { x.beginPath(); x.arc(X, Z, 7, 0, 7); x.fillStyle = '#a8302a'; x.fill(); x.stroke() }
+  x.globalCompositeOperation = 'source-over'
 
   cache = c
   return c

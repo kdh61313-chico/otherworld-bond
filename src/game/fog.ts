@@ -1,7 +1,7 @@
 // 지도 안개: 가 본 곳만 지도에 보여요. 칸마다 1비트로 저장해요.
-import { BOUNDS } from '../world/terrain'
+import { WORLD as BOUNDS, CORE } from '../world/continent'
 
-const CELL = 16
+const CELL = 32
 
 export class Fog {
   readonly cols = Math.ceil((BOUNDS.maxX - BOUNDS.minX) / CELL)
@@ -17,6 +17,17 @@ export class Fog {
         const raw = atob(saved)
         // 맵 크기가 바뀌었으면 예전 기록은 버려요
         if (raw.length === this.bits.length) for (let i = 0; i < raw.length; i++) this.bits[i] = raw.charCodeAt(i)
+        else {
+          // 예전 지도(교역 도시 일대, 16m 칸)의 기록을 새 대륙 지도로 옮겨요
+          const oc = Math.ceil((CORE.maxX - CORE.minX) / 16), or = Math.ceil((CORE.maxZ - CORE.minZ) / 16)
+          if (raw.length === Math.ceil((oc * or) / 8)) for (let r = 0; r < or; r++) for (let c = 0; c < oc; c++) {
+            const i = r * oc + c
+            if (!((raw.charCodeAt(i >> 3) >> (i & 7)) & 1)) continue
+            const wx = CORE.minX + (c + 0.5) * 16, wz = CORE.minZ + (r + 0.5) * 16
+            const k = Math.floor((wz - BOUNDS.minZ) / CELL) * this.cols + Math.floor((wx - BOUNDS.minX) / CELL)
+            this.bits[k >> 3] |= 1 << (k & 7)
+          }
+        }
       } catch { /* 깨진 기록은 무시 */ }
     }
     this.cv.width = this.cols; this.cv.height = this.rows

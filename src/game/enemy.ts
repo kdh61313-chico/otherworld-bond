@@ -794,6 +794,15 @@ export class EnemyManager {
     return s
   }
 
+  /** 대륙 조각이 치워질 때 그 자리 몬스터도 함께 치워요 */
+  removeSpawn(s0: unknown) {
+    const s = s0 as Spawn
+    const i = this.spawns.indexOf(s)
+    if (i < 0) return
+    this.spawns.splice(i, 1)
+    if (s.enemy) { const k = this.enemies.indexOf(s.enemy); if (k >= 0) this.enemies.splice(k, 1); s.enemy.dispose(); s.enemy = null }
+  }
+
   removeSpawnsOf(kind: EnemyKind) {
     for (const s of this.spawns) if (s.kind === kind) { s.enemy?.dispose(); s.enemy = null }
     this.spawns = this.spawns.filter((s) => s.kind !== kind)
@@ -816,7 +825,14 @@ export class EnemyManager {
         s.timer = s.respawn ? s.every : Infinity
       }
     }
-    for (const e of this.enemies) e.update(dt, t, camera)
+    // 멀리 있고 가만히 있는 몬스터는 잠재워요 (대륙이 넓어 수가 많아요)
+    const pp = this.host.playerPos
+    for (const e of this.enemies) {
+      const far = !e.dead && e.state === 'idle' && Math.abs(e.pos.x - pp.x) + Math.abs(e.pos.z - pp.z) > 160
+      e.root.visible = !far
+      if (far) continue
+      e.update(dt, t, camera)
+    }
   }
 
   boss() { return this.enemies.find((e) => isBoss(e.def.kind) && !e.dead) ?? null }

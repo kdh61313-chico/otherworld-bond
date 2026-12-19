@@ -1,25 +1,9 @@
 import { earthy } from '../engine/atmos'
 import * as THREE from 'three'
 
-// 값 노이즈 (외부 라이브러리 없이)
-function hash(x: number, y: number) {
-  let h = x * 374761393 + y * 668265263
-  h = (h ^ (h >>> 13)) * 1274126177
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967295
-}
-function smooth(t: number) { return t * t * (3 - 2 * t) }
-function noise(x: number, y: number) {
-  const xi = Math.floor(x), yi = Math.floor(y)
-  const xf = x - xi, yf = y - yi
-  const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1)
-  const u = smooth(xf), v = smooth(yf)
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
-}
-export function fbm(x: number, y: number) {
-  let v = 0, amp = 0.5, f = 1
-  for (let i = 0; i < 4; i++) { v += amp * noise(x * f, y * f); f *= 2; amp *= 0.5 }
-  return v
-}
+import { fbm, noise, hash, smooth, clamp01 } from './noise'
+import { WORLD, CORE, BLEND, coreDist, coastMacro, macroHeight, roadDist, desertK, snowK, swampK, wasteK, eastK, marchK, mountainAmt, CTOWNS, lakeAt, LANDMARKS } from './continent'
+export { fbm }
 
 // 지도 위의 주요 장소
 export const PLACES = {
@@ -39,7 +23,7 @@ export const PLACES = {
   hut: new THREE.Vector2(-112, 56), // 어부 고든의 오두막 (3장)
   camp: new THREE.Vector2(-140, 72), // 밀수꾼 해변 야영지 (3장)
   cove: new THREE.Vector2(-180, 106), // 검은 돛 은신처 (3장)
-  dungeon: new THREE.Vector2(900, 0),
+  dungeon: new THREE.Vector2(60000, 0), // 던전은 지도 밖 먼 곳에 따로 있어요
   // ── 맵 곳곳의 작은 마을 ──
   orsol: new THREE.Vector2(-78, -128), // 밀밭 마을 오르솔
   windmere: new THREE.Vector2(150, -122), // 바람언덕 마을
@@ -75,13 +59,22 @@ export const WATER_Y = -0.55
 export const KINGDOM_X = -150
 // 2장: 들판의 선돌 세 개
 export const RUNE_STONES = [new THREE.Vector2(-205, -250), new THREE.Vector2(-232, -176), new THREE.Vector2(-318, -264)]
-export const BOUNDS = { minX: -420, maxX: 560, minZ: -440, maxZ: 270 }
+/** 걸어 다닐 수 있는 대륙 전체 */
+export const BOUNDS = WORLD
+export { CORE }
+/** 지도 밖 특별한 곳: 던전(x > 30000)과 내 집 안(x < -30000) */
+export const OFFMAP = 30000
 
 // 해안선: 이 z보다 남쪽은 바다. 도시 앞은 반듯한 부두, 양옆으로 갈수록 남쪽으로 물러나요
-export function coastZ(x: number) {
+function coastCore(x: number) {
   const a = Math.abs(x)
   if (a <= 82) return QUAY_Z
   return QUAY_Z + (a - 82) * 0.62 + Math.sin(x * 0.07) * 4 * Math.min(1, (a - 82) / 20)
+}
+export function coastZ(x: number) {
+  if (x >= CORE.minX && x <= CORE.maxX) return coastCore(x)
+  const t = smooth(clamp01((x < CORE.minX ? CORE.minX - x : x - CORE.maxX) / 400))
+  return coastCore(x) * (1 - t) + coastMacro(x) * t
 }
 /** 바다 쪽으로 얼마나 들어갔는지 (+면 바다) */
 export const seaD = (x: number, z: number) => z - coastZ(x)
@@ -117,7 +110,9 @@ function distToSeg(p: THREE.Vector2, a: THREE.Vector2, b: THREE.Vector2) {
   return p.distanceTo(a.clone().add(ab.multiplyScalar(t)))
 }
 export function pathDist(x: number, z: number) {
-  let d2 = Infinity
+  const rd = roadDist(x, z)
+  if (coreDist(x, z) > 60) return rd
+  let d2 = rd * rd
   for (const path of PATHS) for (let i = 0; i < path.length - 1; i++) {
     const a = path[i], b = path[i + 1]
     const abx = b.x - a.x, abz = b.y - a.y
@@ -156,14 +151,17 @@ function flatten(h: number, x: number, z: number, cx: number, cz: number, r: num
 }
 
 export function heightAt(x: number, z: number): number {
-  if (x > 600) return 0 // 던전 안
+  if (x > OFFMAP || x < -OFFMAP) return 0 // 던전, 내 집 안
+  const cd = coreDist(x, z)
+  if (cd <= 0) return coreHeight(x, z)
+  const cz = coastZ(x)
+  if (cd >= BLEND) return macroHeight(x, z, cz)
+  const w = smooth(cd / BLEND)
+  return coreHeight(x, z) * (1 - w) + macroHeight(x, z, cz) * w
+}
+
+function coreHeight(x: number, z: number): number {
   let h = (fbm(x * 0.012, z * 0.012) - 0.45) * 26 + (fbm(x * 0.05 + 7, z * 0.05) - 0.5) * 3
-  // 바깥쪽 경계로 갈수록 언덕이 높아져요
-  const edge = Math.max(
-    BOUNDS.minX + 25 - x, x - (BOUNDS.maxX - 10),
-    BOUNDS.minZ + 25 - z, z - (BOUNDS.maxZ - 25)
-  )
-  if (edge > 0) h += edge * 1.2
   h = flatten(h, x, z, 0, 0, CITY_R + 6, 0)
   h = flatten(h, x, z, PLACES.portal.x, PLACES.portal.y, 14, 1.5)
   h = flatten(h, x, z, PLACES.den.x, PLACES.den.y, 10, 2)
@@ -239,41 +237,86 @@ function groundDetail() {
   return t
 }
 
-export function buildTerrain(quality: 'low' | 'high') {
-  const w = BOUNDS.maxX - BOUNDS.minX + 20, d = BOUNDS.maxZ - BOUNDS.minZ + 20
-  const seg = quality === 'high' ? 700 : 400
-  const geo = new THREE.PlaneGeometry(w, d, seg, Math.round(seg * d / w))
-  geo.rotateX(-Math.PI / 2)
-  geo.translate((BOUNDS.minX + BOUNDS.maxX) / 2, 0, (BOUNDS.minZ + BOUNDS.maxZ) / 2)
-  const pos = geo.attributes.position as THREE.BufferAttribute
-  const colors = new Float32Array(pos.count * 3)
-  const grassA = new THREE.Color(0x6fae4c), grassB = new THREE.Color(0x9cc25a)
-  const dirt = new THREE.Color(0xc8a874), stone = new THREE.Color(0xb9b3a6), rock = new THREE.Color(0x8a8578)
-  const sand = new THREE.Color(0xe2cf9c), wet = new THREE.Color(0x8a7a58)
-  const c = new THREE.Color()
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i)
-    const h = heightAt(x, z)
-    pos.setY(i, h)
-    c.copy(grassA).lerp(grassB, fbm(x * 0.04, z * 0.04))
-    if (h > 16) c.lerp(rock, Math.min(1, (h - 16) / 10))
-    const pd = pathDist(x, z)
-    if (pd < 3.2) c.lerp(dirt, 1 - pd / 3.2 * 0.6)
-    const sd = seaD(x, z)
-    if (sd > -16) c.lerp(sand, Math.min(1, (sd + 16) / 9))
-    if (sd > 0) c.copy(sand).lerp(wet, Math.min(1, sd / 6))
-    if (Math.hypot(x, z) < CITY_R + 2 && z < QUAY_Z) c.copy(stone).lerp(dirt, fbm(x * 0.3, z * 0.3) * 0.3)
-    colors.set([Math.min(1, c.r * 1.12), Math.min(1, c.g * 1.12), Math.min(1, c.b * 1.12)], i * 3)
+// ───── 땅 색 ─────
+const C = (h: number) => new THREE.Color(h)
+const GRASS_A = C(0x6fae4c), GRASS_B = C(0x9cc25a), DIRT = C(0xc8a874), STONE = C(0xb9b3a6), ROCK = C(0x8a8578), ROCK2 = C(0x6e6a62)
+const SAND = C(0xe2cf9c), WET = C(0x8a7a58), FOREST = C(0x4f7d3a), EAST_A = C(0x9db65a), EAST_B = C(0xbfbf6a), MARCH = C(0x3f6534), LAKE_G = C(0x62a85e)
+const DUNE_A = C(0xe6c88e), DUNE_B = C(0xd4a466), SNOW_A = C(0xf2f6fa), SNOW_B = C(0xcdd8e6), SWAMP_A = C(0x5c6c3a), SWAMP_B = C(0x46522e), MUD = C(0x3c3826)
+const WASTE_A = C(0x6c5a74), WASTE_B = C(0x8e6a8e), PAVE = C(0xb2a690), SNOWROAD = C(0xbcc4cc), DESROAD = C(0xc89a5a)
+const tmpA = new THREE.Color(), tmpB = new THREE.Color(), tmpM = new THREE.Color()
+
+function coreColor(x: number, z: number, h: number, c: THREE.Color) {
+  c.copy(GRASS_A).lerp(GRASS_B, fbm(x * 0.04, z * 0.04))
+  if (h > 16) c.lerp(ROCK, Math.min(1, (h - 16) / 10))
+  const pd = pathDist(x, z)
+  if (pd < 3.2) c.lerp(DIRT, 1 - pd / 3.2 * 0.6)
+  const sd = seaD(x, z)
+  if (sd > -16) c.lerp(SAND, Math.min(1, (sd + 16) / 9))
+  if (sd > 0) c.copy(SAND).lerp(WET, Math.min(1, sd / 6))
+  if (Math.hypot(x, z) < CITY_R + 2 && z < QUAY_Z) c.copy(STONE).lerp(DIRT, fbm(x * 0.3, z * 0.3) * 0.3)
+}
+
+/** 대륙 땅 색: 나라마다 땅빛이 달라요. slope는 0(평평) ~ 1(절벽) */
+function macroColor(x: number, z: number, h: number, slope: number, c: THREE.Color) {
+  const f1 = fbm(x * 0.03, z * 0.03), f2 = fbm(x * 0.006 + 4, z * 0.006)
+  c.copy(GRASS_A).lerp(GRASS_B, f1 * 0.8 + f2 * 0.3)
+  const ek = eastK(x, z); if (ek > 0) c.lerp(tmpA.copy(EAST_A).lerp(EAST_B, f1), ek * 0.75)
+  const mk = marchK(x, z); if (mk > 0) c.lerp(MARCH, mk * 0.7)
+  const lk = smooth(clamp01(1 - Math.hypot(x + 1700, z + 2700) / 1300)); if (lk > 0) c.lerp(LAKE_G, lk * 0.5)
+  c.lerp(FOREST, clamp01((fbm(x * 0.0016 + 21, z * 0.0016 - 3) - 0.45) * 3) * 0.45)
+  const dk = desertK(x, z); if (dk > 0) c.lerp(tmpA.copy(DUNE_A).lerp(DUNE_B, f1 * 1.2 - 0.1), dk)
+  const sk = swampK(x, z); if (sk > 0) { tmpA.copy(SWAMP_A).lerp(SWAMP_B, f1); if (h < 1.0) tmpA.lerp(MUD, 0.7); c.lerp(tmpA, sk) }
+  const wk = wasteK(x, z); if (wk > 0) c.lerp(tmpA.copy(WASTE_A).lerp(WASTE_B, f1 * 1.3 - 0.2), wk)
+  const nk = snowK(x, z)
+  // 산비탈은 바위, 높은 곳은 눈
+  const m = mountainAmt(x, z)
+  const rocky = clamp01((slope - 0.42) * 3.2) * (m > 10 || h > 30 ? 1 : 0.6)
+  if (rocky > 0) c.lerp(tmpA.copy(ROCK).lerp(ROCK2, f1), rocky)
+  if (nk > 0) c.lerp(tmpA.copy(SNOW_A).lerp(SNOW_B, f1 * 0.8 + rocky * 0.4), nk * (1 - rocky * 0.55))
+  const cap = clamp01((h - 135 + f2 * 40) / 25) * (1 - rocky * 0.5)
+  if (cap > 0) c.lerp(SNOW_A, cap)
+  // 길
+  const rd = roadDist(x, z)
+  if (rd < 4) { tmpB.copy(DIRT).lerp(DESROAD, dk).lerp(SNOWROAD, nk); c.lerp(tmpB, (1 - rd / 4 * 0.65)) }
+  // 바닷가 모래, 호숫가
+  const sd = z - coastZ(x)
+  if (sd > -45) c.lerp(SAND, clamp01((sd + 45) / 28))
+  if (sd > 0 || h < 0.3) c.copy(SAND).lerp(WET, clamp01(-h / 3))
+  const lake = lakeAt(x, z, 1.12)
+  if (lake && h < lake.y + 1.2) c.lerp(sk > 0.3 ? MUD : SAND, 0.75)
+  // 도시 안 땅
+  for (const t of CTOWNS) {
+    if (Math.abs(x - t.x) > t.r + 4 || Math.abs(z - t.z) > t.r + 4) continue
+    const d = Math.hypot(x - t.x, z - t.z)
+    if (d < t.r + 4) { const k = ((t.kind === 'capital' ? 0.2 : 0.12) + 0.6 * (1 - smooth(clamp01((d - 12) / 26)))) * (1 - smooth(clamp01((d - t.r + 10) / 14))); c.lerp(tmpA.copy(PAVE).lerp(nk > 0.5 ? SNOWROAD : dk > 0.5 ? DESROAD : PAVE, 0.5), k) }
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-  const uv = geo.attributes.uv as THREE.BufferAttribute
-  for (let i = 0; i < pos.count; i++) uv.setXY(i, pos.getX(i) / 7, pos.getZ(i) / 7)
-  geo.computeVertexNormals()
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: groundDetail() })
-  earthy(mat)
-  const mesh = new THREE.Mesh(geo, mat)
-  mesh.receiveShadow = true
-  return mesh
+  for (const l of LANDMARKS) if (Math.abs(x - l.x) < 26 && Math.abs(z - l.z) < 26) { const d = Math.hypot(x - l.x, z - l.z); if (d < 24) c.lerp(STONE, 0.35 * (1 - d / 24)) }
+}
+
+/** 땅 색 (가운데 땅과 대륙이 부드럽게 섞여요) */
+export function groundColor(x: number, z: number, h: number, slope: number, c: THREE.Color) {
+  const cd = coreDist(x, z)
+  if (cd <= 0) coreColor(x, z, h, c)
+  else if (cd >= BLEND) macroColor(x, z, h, slope, c)
+  else {
+    coreColor(x, z, h, c)
+    macroColor(x, z, h, slope, tmpM)
+    const k = smooth(cd / BLEND)
+    const r = tmpM.r, g = tmpM.g, b = tmpM.b
+    c.setRGB(c.r + (r - c.r) * k, c.g + (g - c.g) * k, c.b + (b - c.b) * k)
+  }
+  return c.setRGB(Math.min(1, c.r * 1.12), Math.min(1, c.g * 1.12), Math.min(1, c.b * 1.12))
+}
+
+let detailTex: THREE.Texture | null = null
+let groundMat: THREE.MeshLambertMaterial | null = null
+/** 모든 땅 조각이 함께 쓰는 재질 */
+export function terrainMaterial() {
+  if (groundMat) return groundMat
+  detailTex ??= groundDetail()
+  groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex })
+  earthy(groundMat)
+  return groundMat
 }
 
 // 아무도 모르는 바다 위 작은 섬과, 물 밑에 숨은 징검돌 (이스터에그)

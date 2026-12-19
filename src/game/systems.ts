@@ -4,7 +4,8 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { src } from '../world/kit'
-import { heightAt, pathDist, PLACES, CITY_R, BOUNDS, fbm, seaD } from '../world/terrain'
+import { heightAt, pathDist, PLACES, CITY_R, fbm, seaD } from '../world/terrain'
+import { CORE as BOUNDS } from '../world/continent'
 import { SPOTS, HOME_YAW } from '../world/city'
 import { ITEMS, addItem, removeItem, itemCount } from '../items'
 import { NODE_DROPS, MOUNTS, FURNITURE, ACHIEVEMENTS, lifeLevel, type NodeKind } from '../content'
@@ -15,7 +16,7 @@ const BASE = import.meta.env.BASE_URL
 interface GatherNode { kind: NodeKind; pos: THREE.Vector3; mesh: THREE.Object3D; ready: number }
 
 // 내 집: 도시와 멀리 떨어진 곳에 방 하나 (들어가면 그리로 옮겨요)
-export const HOME = { x: -900, z: 0, w: 14, d: 12 }
+export const HOME = { x: -60000, z: 0, w: 14, d: 12 } // 지도 밖 먼 곳
 // 동쪽 큰길가의 벽돌집이 내 집이에요. 그 집 문 앞에 표지가 있어요
 export const HOME_DOOR = SPOTS.home.clone()
 

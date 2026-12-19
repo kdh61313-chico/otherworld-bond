@@ -12,18 +12,20 @@ type Step =
   | { do: 'talk'; who: string; goal: string; lines: string[] }
   | { do: 'bring'; who: string; goal: string; items: [string, number][]; lines: string[]; wait?: string[] }
   | { do: 'kill'; kinds: string[]; n: number; goal: string }
-  | { do: 'reach'; at: [number, number][]; r: number; night?: boolean; goal: string; lines: string[]; item?: [string, number] }
+  | { do: 'reach'; at: [number, number][]; r: number; night?: boolean; goal: string; lines: string[]; item?: [string, number]; spawn?: [string, number] }
 
 export interface SideDef {
   id: string
-  type: 'req' | 'story' | 'hidden'
+  type: 'req' | 'story' | 'hidden' | 'trial'
   title: string
   giver: string // NPC id (orban, leona …) 또는 주민 이름
   need?: string // 이 본편 퀘스트를 마친 뒤부터
   talks?: number // 숨은 퀘스트: 이만큼 말을 걸어야 시작해요
   start: string[]
   steps: Step[]
-  reward: { gold?: number; xp?: number; items?: [string, number][]; weapon?: Rarity; title?: string }
+  reward: { gold?: number; xp?: number; items?: [string, number][]; weapon?: Rarity; title?: string; adv?: string }
+  /** 시험을 못 받는 까닭 (받을 수 있으면 null) */
+  deny?: (s: SaveData) => string | null
 }
 
 const v = (p: THREE.Vector2): [number, number] => [p.x, p.y]
@@ -222,6 +224,8 @@ export interface SideHost {
   persist(): void
   log(msg: string): void
   setDialogOpen(on: boolean): void
+  spawnTrial(kind: string, x: number, z: number, level: number): void
+  advance(adv: string): void
 }
 
 export class SideQuests {
@@ -242,6 +246,7 @@ export class SideQuests {
     const s = this.s
     if (s.side![d.id] || s.sideDone!.includes(d.id) || !passed(s, d.need)) return false
     if (d.type === 'hidden') return (s.talkN![d.giver] ?? 0) >= (d.talks ?? 5)
+    if (d.deny && d.deny(s)) return false
     return true
   }
 
@@ -270,10 +275,12 @@ export class SideQuests {
       }
     }
     for (const d of SIDE) {
-      if (d.giver !== who || !this.available(d)) continue
+      if (d.giver !== who) continue
+      if (d.deny && !s.side![d.id] && !s.sideDone!.includes(d.id)) { const why = d.deny(s); if (why) { this.g.talk([why]); return true } }
+      if (!this.available(d)) continue
       this.g.talk(d.start, () => {
         s.side![d.id] = { step: 0, n: 0 }
-        this.g.toast(`${d.type === 'hidden' ? '숨은 이야기' : '서브 퀘스트'} 「${d.title}」을(를) 받았어요`)
+        this.g.toast(`${d.type === 'hidden' ? '숨은 이야기' : d.type === 'trial' ? '전직 시험' : '서브 퀘스트'} 「${d.title}」을(를) 받았어요`)
         this.g.log(`서브 퀘스트 「${d.title}」: ${this.step(d).goal}`)
         this.g.persist()
       })
@@ -291,11 +298,12 @@ export class SideQuests {
       delete s.side![d.id]
       s.sideDone!.push(d.id)
       const r = d.reward
-      this.g.toast(`${d.type === 'hidden' ? '숨은 이야기' : '서브 퀘스트'} 「${d.title}」 완료!`)
+      this.g.toast(`${d.type === 'hidden' ? '숨은 이야기' : d.type === 'trial' ? '전직 시험' : '서브 퀘스트'} 「${d.title}」 완료!`)
       if (r.gold) this.g.giveGold(r.gold)
       if (r.xp) this.g.gainXp(r.xp)
       for (const [id, n] of r.items ?? []) this.g.give(id, n, '보상:')
       if (r.weapon) this.g.giveWeapon(r.weapon, undefined, '보상:')
+      if (r.adv) this.g.advance(r.adv)
     } else this.g.log(`「${d.title}」 다음 목표: ${this.step(d).goal}`)
     this.g.persist()
   }
@@ -329,7 +337,7 @@ export class SideQuests {
       const st = this.step(d)
       if (st.do !== 'reach' || (st.night && !this.g.isNight())) continue
       if (!st.at.some(([x, z]) => Math.hypot(p.x - x, p.z - z) < st.r)) continue
-      this.g.talk(st.lines, () => { if (st.item) this.g.give(st.item[0], st.item[1]); this.next(d) })
+      this.g.talk(st.lines, () => { if (st.item) this.g.give(st.item[0], st.item[1]); if (st.spawn) { const [x, z] = st.at[0]; this.g.spawnTrial(st.spawn[0], x + 6, z + 6, st.spawn[1]) } this.next(d) })
       return
     }
   }
@@ -337,7 +345,7 @@ export class SideQuests {
   // ───── 퀘스트 창에 보여 줄 내용 ─────
   listHtml(esc: (s: string) => string) {
     const s = this.s
-    const tag = { req: '부탁', story: '이야기', hidden: '숨은 이야기' }
+    const tag = { req: '부탁', story: '이야기', hidden: '숨은 이야기', trial: '전직 시험' }
     const act = this.active().map((d) => {
       const st = this.step(d)
       const prog = st.do === 'kill' ? ` (${s.side![d.id].n}/${st.n})` : ''
@@ -345,8 +353,8 @@ export class SideQuests {
     }).join('')
     const b = this.board()
     const bl = Object.keys(b.acc).map((id) => { const bd = BOARD.find((x) => x.id === id)!; return `<li><b>${esc(bd.title)}</b> <small class="note">의뢰</small><br><span class="note">${esc(bd.desc)}${bd.kinds ? ` (${Math.min(b.acc[id], bd.n)}/${bd.n})` : ''}</span></li>` }).join('')
-    const shown = SIDE.filter((d) => d.type !== 'hidden')
-    const doneN = s.sideDone!.filter((id) => this.def(id)?.type !== 'hidden').length
+    const shown = SIDE.filter((d) => d.type !== 'hidden' && d.type !== 'trial')
+    const doneN = s.sideDone!.filter((id) => { const t = this.def(id)?.type; return t !== 'hidden' && t !== 'trial' }).length
     return `<h4>서브 퀘스트 <small class="note">${doneN} / ${shown.length} 완료</small></h4>
       <ul class="side">${act + bl || '<li class="note">받은 서브 퀘스트가 없어요. 머리 위에 ! 가 뜬 사람에게 말을 걸어 보세요. 모험가 길드 앞 게시판에도 의뢰가 붙어요.</li>'}</ul>`
   }

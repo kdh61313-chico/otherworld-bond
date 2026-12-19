@@ -245,7 +245,9 @@ export interface Box { x: number; z: number; hw: number; hd: number; rot: number
 // ───── 모듈식 집 짓기 ─────
 const H = 3.12
 const ROOFS: Record<number, number[]> = { 4: [4, 6, 8], 6: [4, 6, 8, 10, 12, 14], 8: [8, 10, 12, 14] }
-export interface HouseOpts { w: 4 | 6 | 8; l: number; floors: 1 | 2 | 3; brick?: boolean; seed?: number; chimney?: boolean }
+export interface HouseOpts { w: 4 | 6 | 8; l: number; floors: 1 | 2 | 3; brick?: boolean; seed?: number; chimney?: boolean
+  /** 동네마다 다른 색: 칸마다 고를 색 목록 */
+  palette?: { plaster?: number[]; roof?: number[]; trim?: number[] } }
 
 export function houseSizes(w: 4 | 6 | 8) { return ROOFS[w] }
 
@@ -262,7 +264,8 @@ export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
   const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   rand(); rand()
   // 집마다 벽 색과 지붕 색, 문과 창 모양이 달라요
-  const tint = { MI_Plaster: PLASTERS[(rand() * PLASTERS.length) | 0], MI_RoundTiles: ROOF_TINTS[(rand() * ROOF_TINTS.length) | 0], MI_WoodTrim: TRIMS[(rand() * TRIMS.length) | 0] }
+  const pl = o.palette?.plaster ?? PLASTERS, rf = o.palette?.roof ?? ROOF_TINTS, tr = o.palette?.trim ?? TRIMS
+  const tint = { MI_Plaster: pl[(rand() * pl.length) | 0], MI_RoundTiles: rf[(rand() * rf.length) | 0], MI_WoodTrim: tr[(rand() * tr.length) | 0] }
   const flat = rand() < 0.4
   const put = (name: string, x: number, y: number, z: number, ry = 0) => {
     const m = new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)
@@ -334,9 +337,9 @@ export function buildHouse(b: Batcher, base: THREE.Matrix4, o: HouseOpts): Box {
 }
 
 // 성문 옆 네모난 탑 (돌 벽 여러 층 + 뾰족 지붕)
-export function buildTower(b: Batcher, base: THREE.Matrix4, floors = 3) {
+export function buildTower(b: Batcher, base: THREE.Matrix4, floors = 3, tint?: Record<string, number>) {
   const put = (name: string, x: number, y: number, z: number, ry = 0) => {
-    b.add('village.glb', name, new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)))
+    b.add('village.glb', name, new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().makeRotationY(ry).setPosition(x, y, z)), tint)
   }
   for (let f = 0; f < floors; f++) {
     const y = f * H

@@ -951,7 +951,7 @@ export class Player {
     // 카메라 회전
     this.camYaw -= input.look.x
     this.camPitch = Math.max(-0.25, Math.min(1.2, this.camPitch + input.look.y))
-    this.camDist = Math.max(3.5, Math.min(14, this.camDist + input.zoom * 0.8))
+    this.camDist = Math.max(3.5, Math.min((globalThis as { __camMax?: number }).__camMax ?? 14, this.camDist + input.zoom * 0.8))
 
     if (this.dead) {
       this.deadT -= dt

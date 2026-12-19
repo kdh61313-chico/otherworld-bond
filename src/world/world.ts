@@ -3,11 +3,15 @@ import { tickEnemyFx } from '../game/enemy'
 import { interiors, watery, windowPanes } from '../engine/atmos'
 import * as THREE from 'three'
 import { INTERIORS, WINDOW_PANES, Batcher, Scatter, buildHouse, buildTower, houseSizes, src, type Box, type Chunk } from './kit'
-import { buildTerrain, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y, ISLE, isleStones } from './terrain'
+import { OFFMAP, heightAt, pathDist, PLACES, PATHS, CITY_R, WALL_R, BOUNDS, fbm, RUNE_STONES, seaD, coastZ, WATER_Y, ISLE, isleStones } from './terrain'
 import { buildTradeCity, signBoard, type Deck, type Bob } from './city'
 import { buildRealms, type RealmOut, type RealmId } from './realms'
 import { buildEast, type EastOut } from './east'
 import { atmos } from '../engine/atmos'
+import { CORE } from './continent'
+import { Streamer } from './stream'
+import { coreDist, lakeAt } from './continent'
+const CG = 16 // 충돌 격자 한 칸
 
 const UP = new THREE.Vector3(0, 1, 0)
 const ONE = new THREE.Vector3(1, 1, 1)
@@ -46,7 +50,7 @@ export class World {
   private near: number
   constructor(quality: 'low' | 'high') {
     this.near = quality === 'high' ? 90 : 55
-    this.group.add(buildTerrain(quality))
+    this.stream = new Streamer({ group: this.group, chunks: this.chunks, addDynamic: (k, c, b) => this.addDynamic(k, c, b), removeDynamic: (k) => this.removeDynamic(k) }, quality)
     this.water = this.buildCity()
     this.buildSea()
     this.buildField(quality)
@@ -63,6 +67,7 @@ export class World {
     for (const gt of this.realms.gates) gt.inside.visible = false
     if (WINDOW_PANES.length) { this.group.add(windowPanes(WINDOW_PANES)); WINDOW_PANES.length = 0 }
     if (INTERIORS.length) { this.group.add(interiors(INTERIORS)); INTERIORS.length = 0 }
+    this.indexStatic()
   }
 
   // ───── 교역 도시 (city.ts) ─────
@@ -80,10 +85,10 @@ export class World {
   // ───── 바다: 해안선을 따라 자른 넓은 물판 ─────
   private buildSea() {
     const shape = new THREE.Shape()
-    const x0 = -480, x1 = 760
+    const x0 = BOUNDS.minX - 1500, x1 = BOUNDS.maxX + 1500
     shape.moveTo(x0, -(coastZ(x0) - 2))
-    for (let x = x0 + 4; x <= x1; x += 4) shape.lineTo(x, -(coastZ(x) - 2))
-    shape.lineTo(x1, -1400); shape.lineTo(x0, -1400); shape.closePath()
+    for (let x = x0 + 4; x <= x1; x += Math.abs(x) < 700 ? 4 : 12) shape.lineTo(x, -(coastZ(x) - 2))
+    shape.lineTo(x1, -(BOUNDS.maxZ + 4000)); shape.lineTo(x0, -(BOUNDS.maxZ + 4000)); shape.closePath()
     const geo = new THREE.ShapeGeometry(shape)
     geo.rotateX(-Math.PI / 2)
     const uv = geo.attributes.uv as THREE.BufferAttribute, pos = geo.attributes.position as THREE.BufferAttribute
@@ -140,9 +145,9 @@ export class World {
       Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) > 18 && Math.hypot(x - PLACES.den.x, z - PLACES.den.y) > 13 &&
       Math.hypot(x - PLACES.watch.x, z - PLACES.watch.y) > 24 && Math.hypot(x - PLACES.border.x, z - PLACES.border.y) > 34 && Math.hypot(x - PLACES.dragon.x, z - PLACES.dragon.y) > 30 && Math.hypot(x - PLACES.grave.x, z - PLACES.grave.y) > 18 && RUNE_STONES.every((r) => Math.hypot(x - r.x, z - r.y) > 5) &&
       Math.hypot(x - PLACES.altar.x, z - PLACES.altar.y) > 13 && Math.hypot(x - PLACES.wreck.x, z - PLACES.wreck.y) > 12 && !this.settled(x, z)
-    const area = ((BOUNDS.maxX - BOUNDS.minX) * (BOUNDS.maxZ - BOUNDS.minZ)) / 382800 // 맵이 넓어진 만큼 더 심어요
-    const rx = () => BOUNDS.minX + 4 + rand() * (BOUNDS.maxX - BOUNDS.minX - 8)
-    const rz = () => BOUNDS.minZ + 4 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 8)
+    const area = ((CORE.maxX - CORE.minX) * (CORE.maxZ - CORE.minZ)) / 382800 // 가운데 땅 (대륙은 조각마다 따로 심어요)
+    const rx = () => CORE.minX + 4 + rand() * (CORE.maxX - CORE.minX - 8)
+    const rz = () => CORE.minZ + 4 + rand() * (CORE.maxZ - CORE.minZ - 8)
 
     // 나무: 숲 지대에 모이고, 높은 언덕엔 소나무, 차원문 근처는 죽은 나무
     const trees = Math.round((hi ? 900 : 450) * area)
@@ -164,7 +169,7 @@ export class World {
     for (let n = 0, tries = 0; n < (hi ? 340 : 170) && tries < 6000; tries++) {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 68
       const x = PLACES.forest.x + Math.cos(a) * r, z = PLACES.forest.y + Math.sin(a) * r
-      if (!free(x, z, 5) || z < BOUNDS.minZ + 8) continue
+      if (!free(x, z, 5) || z < CORE.minZ + 8) continue
       const p = rand()
       const kind = p < 0.12 ? 'GiantPine_1' : p < 0.3 ? `TallThick_${1 + ((rand() * 2) | 0)}` : p < 0.45 ? `Birch_${1 + ((rand() * 3) | 0)}` : p < 0.55 ? `TwistedTree_${1 + ((rand() * 3) | 0)}` : `CommonTree_${1 + ((rand() * 5) | 0)}`
       const s = 1 + rand() * 0.6
@@ -953,7 +958,7 @@ export class World {
 
   // 내 집(x<-600)은 평평한 방바닥
   groundAt(x: number, z: number) {
-    if (x < -600) return 0
+    if (x < -OFFMAP) return 0
     const h = heightAt(x, z)
     if (z > 55) { const d = this.deckAt(x, z); if (d) return Math.max(h, d.y) }
     if (x > 150 && z > 110) { const i = this.isleAt(x, z); if (i) return Math.max(h, i.y) }
@@ -1001,15 +1006,44 @@ export class World {
     return null
   }
 
-  inDungeon(x: number) { return x > 600 }
+  inDungeon(x: number) { return x > OFFMAP }
 
   dungeonCenter = DUNGEON
 
   // 충돌과 경계 처리
   // 길게 이어진 성벽 (x = x0 + (z - z0) × slope, 가운데 문은 비워요)
   lineWalls: { x0: number; z0: number; slope: number; zMin: number; zMax: number; gap: number; half: number }[] = []
+  // ───── 충돌 격자 (넓은 대륙에서도 가까운 것만 살펴요) ─────
+  private cg = new Map<number, { c: Collider[]; b: Box[] }>()
+  private dyn = new Map<string, { c: Collider[]; b: Box[] }>()
+  private indexed = { c: 0, b: 0 }
+  private cell(x: number, z: number) { return Math.floor(x / CG) * 100003 + Math.floor(z / CG) }
+  private put(c: Collider[], b: Box[], remove = false) {
+    const each = (x: number, z: number, r: number, fn: (e: { c: Collider[]; b: Box[] }) => void) => {
+      for (let cx = Math.floor((x - r) / CG); cx <= Math.floor((x + r) / CG); cx++) for (let cz = Math.floor((z - r) / CG); cz <= Math.floor((z + r) / CG); cz++) {
+        const k = cx * 100003 + cz
+        let e = this.cg.get(k)
+        if (!e) { if (remove) continue; this.cg.set(k, (e = { c: [], b: [] })) }
+        fn(e)
+      }
+    }
+    for (const o of c) each(o.x, o.z, o.r + 1, (e) => { if (remove) { const i = e.c.indexOf(o); if (i >= 0) e.c.splice(i, 1) } else e.c.push(o) })
+    for (const o of b) each(o.x, o.z, Math.hypot(o.hw, o.hd) + 1, (e) => { if (remove) { const i = e.b.indexOf(o); if (i >= 0) e.b.splice(i, 1) } else e.b.push(o) })
+  }
+  /** 처음 지은 것들 (도시, 들판) 충돌을 격자에 넣어요 */
+  indexStatic() {
+    if (this.indexed.c === this.colliders.length && this.indexed.b === this.boxes.length) return
+    this.put(this.colliders.slice(this.indexed.c), this.boxes.slice(this.indexed.b))
+    this.indexed = { c: this.colliders.length, b: this.boxes.length }
+  }
+  addDynamic(key: string, c: Collider[], b: Box[]) { this.removeDynamic(key); this.dyn.set(key, { c, b }); this.put(c, b) }
+  removeDynamic(key: string) { const d = this.dyn.get(key); if (d) { this.put(d.c, d.b, true); this.dyn.delete(key) } }
+  stream: Streamer
+  /** 물에 빠지기 전 마지막으로 서 있던 곳 */
+  private dry = new WeakMap<THREE.Vector3, { x: number; z: number }>()
+
   resolve(pos: THREE.Vector3, radius = 0.5) {
-    if (pos.x < -600) return
+    if (pos.x < -OFFMAP) return
     if (this.inDungeon(pos.x)) {
       const dx = pos.x - DUNGEON.x, dz = pos.z - DUNGEON.z
       const d = Math.hypot(dx, dz)
@@ -1026,7 +1060,9 @@ export class World {
       const wx = w.x0 + (pos.z - w.z0) * w.slope, d = pos.x - wx, min = w.half + radius
       if (Math.abs(d) < min) pos.x = wx + (d >= 0 ? min : -min)
     }
-    for (const c of this.colliders) {
+    this.indexStatic()
+    const cell = this.cg.get(this.cell(pos.x, pos.z))
+    if (cell) for (const c of cell.c) {
       const dx = pos.x - c.x, dz = pos.z - c.z
       const min = c.r + radius
       const d2 = dx * dx + dz * dz
@@ -1036,7 +1072,7 @@ export class World {
         pos.z = c.z + (dz / d) * min
       }
     }
-    for (const b of this.boxes) {
+    if (cell) for (const b of cell.b) {
       const c = Math.cos(b.rot), sn = Math.sin(b.rot)
       const dx = pos.x - b.x, dz = pos.z - b.z
       // 상자 기준 좌표로 돌려서 가장 가까운 점을 찾아요
@@ -1060,6 +1096,19 @@ export class World {
       pos.x = b.x + nlx * c + nlz * sn
       pos.z = b.z - nlx * sn + nlz * c
     }
+    // 대륙 바깥쪽: 바다와 호수는 마지막으로 마른 땅에 서 있던 곳으로 돌려보내요
+    if (coreDist(pos.x, pos.z) > 40) {
+      const h = heightAt(pos.x, pos.z)
+      const lake = h < 6 ? lakeAt(pos.x, pos.z, 1.02) : null
+      const wet = h < WATER_Y - 0.25 || (lake && h < lake.y - 0.35)
+      const last = this.dry.get(pos)
+      if (wet && !this.isleAt(pos.x, pos.z, -radius * 0.3)) { if (last) { pos.x = last.x; pos.z = last.z } }
+      else if (last) { last.x = pos.x; last.z = pos.z } else this.dry.set(pos, { x: pos.x, z: pos.z })
+      pos.x = Math.max(BOUNDS.minX + 6, Math.min(BOUNDS.maxX - 6, pos.x))
+      pos.z = Math.max(BOUNDS.minZ + 6, Math.min(BOUNDS.maxZ - 6, pos.z))
+      return
+    }
+    { const last = this.dry.get(pos); if (last) { last.x = pos.x; last.z = pos.z } else this.dry.set(pos, { x: pos.x, z: pos.z }) }
     // 바다: 잔교 위가 아니면 물가에서 멈춰요 (모래사장은 발목까지 들어갈 수 있어요)
     const allow = Math.abs(pos.x) < 84 && pos.z < 120 ? -0.4 : 1.6
     if (seaD(pos.x, pos.z) > allow && !this.deckAt(pos.x, pos.z, -radius * 0.5) && !this.isleAt(pos.x, pos.z, -radius * 0.3)) {
@@ -1089,7 +1138,8 @@ export class World {
     }
   }
 
-  update(dt: number, t: number, cam?: THREE.Vector3) {
+  update(dt: number, t: number, cam?: THREE.Vector3, player?: THREE.Vector3) {
+    if (player) { const off = Math.abs(player.x) > OFFMAP; this.stream.setVisible(!off); if (!off) this.stream.update(player.x, player.z, dt) }
     if (cam) this.cull(cam)
     ;(this.water.material as THREE.MeshStandardMaterial).emissive.setHSL(0.56, 0.6, 0.08 + Math.sin(t * 2) * 0.03)
     if (this.spin) this.spin.rotation.y += dt * 0.6
