@@ -261,9 +261,21 @@ export const QUESTS: QuestDef[] = [
   { id: 'c5_cheong', chapter: 5, title: '언덕의 정자', goal: '청하성 북서쪽 언덕 정자의 청운자 찾아가기', kind: 'talk', target: 'cheong', marker: [396, -104] },
   { id: 'c5_night', chapter: 5, title: '객잔의 밤', goal: '운래 객잔을 노리는 검은 자객 5명 처치', kind: 'kill', target: 'assassin', count: 5, marker: [456, -6] },
   { id: 'c5_end', chapter: 5, title: '5장 끝', goal: '광장의 연무진과 이야기하기', kind: 'talk', target: 'yeon', marker: [436, -20] },
+  // ── 6장 「국경의 불씨」 ──
+  { id: 'c6_call', chapter: 6, title: '청운자의 소식', goal: '언덕 정자의 청운자에게 이야기 듣기', kind: 'talk', target: 'cheong', marker: [396, -104] },
+  { id: 'c6_fort', chapter: 6, title: '회색바위 요새', goal: '교역 도시 서쪽 완충 지대의 회색바위 요새로 가기', kind: 'reach', marker: [-680, -150] },
+  { id: 'c6_rift1', chapter: 6, title: '첫째 문', goal: '요새 동쪽 언덕의 차원문에서 나온 괴물 6마리 처치', kind: 'kill', target: 'rift1', count: 6, marker: [-610, -110] },
+  { id: 'c6_quarrel', chapter: 6, title: '붉은 쇠못', goal: '요새의 레오나에게 문 자리에서 주운 쇠못 보여 주기', kind: 'talk', target: 'leona', marker: [-676, -158] },
+  { id: 'c6_rift2', chapter: 6, title: '둘째 문', goal: '서쪽 늪가의 차원문에서 나온 괴물 8마리 처치', kind: 'kill', target: 'rift2', count: 8, marker: [-765, -130] },
+  { id: 'c6_trail', chapter: 6, title: '진흙 위 발자국', goal: '늪가에서 숲으로 이어진 발자국 따라가기', kind: 'reach', marker: [-738, -206] },
+  { id: 'c6_sylvia', chapter: 6, title: '가면과 인장', goal: '요새의 실비아에게 타다 남은 편지 보여 주기', kind: 'talk', target: 'sylvia', marker: [-688, -166] },
+  { id: 'c6_rift3', chapter: 6, title: '셋째 문', goal: '북쪽 바위 언덕의 차원문에서 나온 괴물 10마리 처치', kind: 'kill', target: 'rift3', count: 10, marker: [-650, -248] },
+  { id: 'c6_siege', chapter: 6, title: '무너지는 요새', goal: '요새로 쏟아지는 괴물 14마리 처치', kind: 'kill', target: 'siege', count: 14, marker: [-680, -160] },
+  { id: 'c6_boss', chapter: 6, title: '요새를 삼키는 자', goal: '요새 마당을 뚫고 나온 그롬 쓰러뜨리기', kind: 'kill', target: 'behemoth', marker: [-680, -164] },
+  { id: 'c6_end', chapter: 6, title: '6장 끝', goal: '요새 마당의 연무진과 이야기하기', kind: 'talk', target: 'yeon', marker: [-674, -156] },
 ]
 
-export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」', 4: '4장 「가면 쓴 손님」' }
+export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」', 4: '4장 「가면 쓴 손님」', 5: '5장 「청하성의 그림자」', 6: '6장 「국경의 불씨」' }
 
 export const DIALOG: Record<string, string[]> = {
   arrive: [
@@ -553,6 +565,79 @@ export const DIALOG: Record<string, string[]> = {
     '청운자: (멀리서) 서두르지 말게, 젊은이들. 문은 도망가지 않아. 다만 사람이 도망갈 뿐이지.',
     '— 5장 「청하성의 그림자」 끝 —',
   ],
+  c6_call: [
+    '청운자: 오, 둘 다 왔군. 황도로 떠나기 전에 들려줄 소식이 있네.',
+    '청운자: 교역 도시 서쪽, 두 나라 사이 완충 지대에서 차원문이 잇따라 열리고 있다는군. 하룻밤 새 셋이나.',
+    '연무진: 완충 지대면... 왕국도 제국도 군대를 들일 수 없는 땅이잖아요.',
+    '청운자: 그래서 문제지. 서쪽 기사단도, 제국 천룡위도 "조사"를 핑계로 군사를 보냈다네. 두 군대가 한 요새에서 마주치게 생겼어.',
+    '청운자: 회색바위 요새. 옛 전쟁이 끝나고 두 나라가 함께 지키기로 한 곳이지. 지금 그곳은 마른 짚단이야. 불씨 하나면 들판 전체가 타오를 걸세.',
+    '연무진: 황도는 잠깐 미루자. 거기서 전쟁이 나면 사부님을 찾을 길도 막혀.',
+    '청운자: 교역 도시를 지나 서쪽 큰길로 한참 가다가, 붉은 깃발과 파란 깃발이 함께 걸린 요새를 찾게.',
+  ],
+  c6_fort: [
+    '(요새 마당 한가운데, 파란 망토의 왕국 기사들과 붉은 갑옷의 천룡위가 칼자루에 손을 얹은 채 마주 서 있다.)',
+    '레오나: ...연무진? 제국 무인이 여기 왜 있지? 그리고 당신까지.',
+    '연무진: 그건 내가 할 말이야, 기사단장. 완충 지대에 기사단을 끌고 온 건 왕국이 먼저잖아.',
+    '레오나: 문이 열렸어. 백성을 지키는 게 기사의 일이다.',
+    '연무진: 우리도 마찬가지야. 저 문에서 나온 것들이 제국 마을을 덮쳤다고.',
+    '(두 사람이 동시에 당신을 돌아본다.)',
+    '레오나: ...좋아. 서로를 못 믿겠으면 당신이 증인이 돼. 요새 동쪽 언덕의 첫째 문부터 막자.',
+  ],
+  c6_rift1_done: [
+    '(문 둘레의 괴물이 모두 쓰러지자, 일렁이던 차원문이 쪼그라들며 닫힌다.)',
+    '(문이 있던 자리에 무언가 박혀 있다. 붉은 용 문양이 새겨진 쇠못... 제국 천룡위의 표식이다.)',
+    '(레오나에게 보여 줘야겠다.)',
+  ],
+  c6_quarrel: [
+    '레오나: 천룡위의 쇠못? 그럼 문을 일부러 연 게 제국이라는 거야?',
+    '연무진: 말도 안 돼! 누가 우리 문양을 갖다 놨겠지!',
+    '레오나: 증거가 바로 여기 있는데?',
+    '연무진: 유적에서 왕국 기사단 패가 나왔을 때도 그렇게 말할 거야? 그때도 왕국이 문을 열었다고?',
+    '(레오나의 손이 칼자루를 꽉 쥔다. 마당의 병사들이 웅성거리며 서로를 노려본다.)',
+    '실비아: (그림자 속에서 걸어 나오며) 그만들 하시죠. 진짜 싸워야 할 상대는 따로 있으니까.',
+    '실비아: 쇠못도, 기사단 패도... 누군가 일부러 흘린 거예요. 두 나라가 서로를 의심하도록.',
+    '실비아: 서쪽 늪가에 둘째 문이 있어요. 저는 여기서 그 "누군가"의 꼬리를 쫓을게요.',
+  ],
+  c6_rift2_done: [
+    '(둘째 문이 닫혔다. 이번엔 문 자리에 파란 깃털 장식이 떨어져 있다. 왕국 기사단 투구의 것이다.)',
+    '(그런데 진흙 위에, 군화도 기사 장화도 아닌 가벼운 발자국이 숲 쪽으로 급히 이어져 있다.)',
+  ],
+  c6_trail: [
+    '(발자국이 끝난 빈터에 꺼진 모닥불과 찢어진 천막이 남아 있다. 누군가 서둘러 떠났다.)',
+    '(천막 안, 반쯤 탄 편지가 있다.)',
+    '「...두 나라의 요새 둘레에 문을 셋 열 것. 첫 문에는 제국의 쇠못을, 둘째 문에는 왕국의 깃털을. 셋째 문이 열리면 요새는 안에서부터 무너지리라.」',
+    '(편지 끝에는 가면 문양이 그려져 있고, 귀퉁이에는 익숙한 인장이 찍혀 있다. 청하 관아의 인장... 백리환?)',
+  ],
+  c6_sylvia: [
+    '실비아: 가면 결사... 그리고 백리환의 인장. 역시 그랬군요.',
+    '실비아: 백리환은 제국 관리지만, 제가 쫓던 "서쪽 손님"과 몇 달째 편지를 주고받았어요. 지금은 청하성에서도 황도에서도 행방이 묘연하고요.',
+    '실비아: 이 편지면 레오나와 연무진을 진정시킬 수 있어요. 하지만 셋째 문이 먼저예요. 요새 북쪽 바위 언덕. 그게 열리면 요새가 무너진대요.',
+    '실비아: 서두르세요. ...저는 백리환을 쫓을게요. 오랜만에 재미있는 상대네요.',
+  ],
+  c6_rift3_done: [
+    '(셋째 문을 지키던 괴물이 쓰러지는 순간, 발밑의 땅이 크게 울린다.)',
+    '(문이 닫히지 않는다! 오히려 보랏빛 금이 땅을 타고 요새 쪽으로 번져 간다.)',
+    '연무진: (멀리서 외치는 소리) 요새로! 문 셋이 땅속에서 이어졌어. 요새 한가운데가 열리고 있어!',
+  ],
+  c6_siege_done: [
+    '레오나: 기사단, 천룡위와 함께 성문을 막아라! 지금은 누가 어느 나라 사람인지 따질 때가 아니야!',
+    '연무진: 처음으로 마음이 맞네, 기사단장!',
+    '(그 순간 요새 마당 바닥이 갈라지며, 거대한 무언가가 결정을 비늘처럼 두른 채 기어오른다.)',
+  ],
+  c6_boss_done: [
+    '(거대 변이체 그롬이 무너지며 보랏빛 결정이 사방으로 흩어진다. 마당의 균열이 천천히 닫힌다.)',
+    '레오나: ...천룡위가 내 등을 맡아 줄 줄은 몰랐어.',
+    '연무진: 기사단이 우리 앞에 방패를 내밀 줄도 몰랐지.',
+  ],
+  c6_end: [
+    '연무진: 실비아가 남긴 편지 봤어. 가면 결사, 그리고 백리환. 우리가 칼을 겨눴으면 딱 그자들이 바라는 대로 됐겠지.',
+    '레오나: 왕국엔 내가 직접 보고하겠어. 쇠못 얘기는 빼고.',
+    '연무진: 제국에도 깃털 얘기는 안 할게. ...대신 하나만 약속해. 다음에 문이 열리면, 칼을 뽑기 전에 서로를 먼저 부르기로.',
+    '레오나: (작게 웃으며) 기사의 맹세로.',
+    '(그때, 멀리 대륙 한가운데 하늘이 잠깐 보랏빛으로 물든다. 교역 도시 북쪽, 아주 오래된 유적이 잠든 쪽이다.)',
+    '청운자: (바람에 실려 온 목소리) 불씨는 껐네. 하지만 아궁이는 아직 저 한가운데 남아 있지.',
+    '— 6장 「국경의 불씨」 끝 —',
+  ],
   yeon_idle: ['연무진: 칼은 매일 닦아야 녹이 안 슬어. 마음도 마찬가지고. ...사부님 말씀이야.'],
   baek_idle: ['백리환: 바쁘네. 용건이 있으면 짧게 하게.'],
   cheong_idle: ['청운자: 차가 식기 전에 마시게. 세상일은 찻잔 속 찻잎처럼 가라앉기 마련이지.'],
@@ -568,7 +653,8 @@ export const DIALOG: Record<string, string[]> = {
 
 export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain' | 'cultist' | 'wraith' | 'morg' | 'colossus' | 'duelist' | 'bandit' | 'banditchief' | 'assassin'
   | 'drake' | 'fiend' | 'skullghost' | 'skmage' | 'skrogue' | 'sporeking' | 'golem' | 'fox' | 'bison' | 'snowyeti'
-export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus', 'banditchief']
+  | 'orcbrute' | 'squid' | 'spikeblob' | 'toadman' | 'bat' | 'mushbrute' | 'phantom' | 'behemoth'
+export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus', 'banditchief', 'behemoth']
 export interface EnemyDef {
   kind: EnemyKind
   name: string
@@ -598,6 +684,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   wraith: { kind: 'wraith', name: '가면 망령', hp: 1300, atk: 88, speed: 5.6, range: 3, xp: 440, scale: 1.1 },
   morg: { kind: 'morg', name: '가면 결사 부단장 모르그', hp: 13000, atk: 100, speed: 5.4, range: 3.4, xp: 3800, scale: 1.45 },
   colossus: { kind: 'colossus', name: '변이 거신', hp: 22000, atk: 112, speed: 4.6, range: 6.5, xp: 6500, scale: 3 },
+  behemoth: { kind: 'behemoth', name: '요새를 삼키는 자 그롬', hp: 46000, atk: 150, speed: 5.2, range: 6, xp: 12000, scale: 2.8 },
   // ── 5장 ──
   duelist: { kind: 'duelist', name: '청풍문 연무진 (대련)', hp: 5200, atk: 55, speed: 6.2, range: 2.6, xp: 900, scale: 1 },
   bandit: { kind: 'bandit', name: '흑풍채 산적', hp: 2100, atk: 96, speed: 5.4, range: 2.6, xp: 560, scale: 1 },
@@ -614,12 +701,27 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   fiend: { kind: 'fiend', name: '황무지 악귀', hp: 1450, atk: 84, speed: 5.6, range: 2.8, xp: 410, scale: 1.15 },
   golem: { kind: 'golem', name: '바위 골렘', hp: 2300, atk: 88, speed: 4, range: 3.4, xp: 520, scale: 1.5 },
   drake: { kind: 'drake', name: '산맥 비룡', hp: 1600, atk: 90, speed: 6.2, range: 3.2, xp: 460, scale: 1.3 },
+  orcbrute: { kind: 'orcbrute', name: '들판 먹깨비', hp: 900, atk: 60, speed: 5.2, range: 2.6, xp: 230, scale: 1.2 },
+  squid: { kind: 'squid', name: '그늘 박쥐마', hp: 700, atk: 50, speed: 5, range: 2.8, xp: 190, scale: 1.1 },
+  spikeblob: { kind: 'spikeblob', name: '가시 독액', hp: 380, atk: 34, speed: 4.4, range: 2.2, xp: 95, scale: 1 },
+  toadman: { kind: 'toadman', name: '늪 두꺼비 전사', hp: 820, atk: 58, speed: 5, range: 2.6, xp: 210, scale: 1.1 },
+  bat: { kind: 'bat', name: '독침 날벌레', hp: 420, atk: 40, speed: 7, range: 2.2, xp: 110, scale: 0.9 },
+  mushbrute: { kind: 'mushbrute', name: '포자 먹보', hp: 1100, atk: 64, speed: 4.2, range: 2.8, xp: 260, scale: 1.25 },
+  phantom: { kind: 'phantom', name: '떠도는 원혼', hp: 760, atk: 62, speed: 5.8, range: 2.6, xp: 220, scale: 1.05 },
+}
+/** 변종·정예 이름에 쓰는 짧은 이름 */
+export const ENEMY_SHORT: Partial<Record<EnemyKind, string>> = {
+  wolf: '늑대', fox: '여우', bison: '들소', mutant: '변이체', skeleton: '해골', skrogue: '해골 도적', skmage: '해골 주술사', skknight: '해골 기사',
+  yeti: '설인', snowyeti: '서리 아귀', skullghost: '해골령', sporeking: '버섯 군주', fiend: '악귀', golem: '골렘', drake: '비룡',
+  smuggler: '밀수꾼', corsair: '해적', cultist: '가면 결사원', wraith: '망령', bandit: '산적', assassin: '자객', colossus: '거신',
+  orcbrute: '먹깨비', squid: '박쥐마', spikeblob: '가시 독액', toadman: '두꺼비 전사', bat: '날벌레', mushbrute: '포자 먹보', phantom: '원혼',
 }
 /** 이름표에 보이는 기본 레벨 (필드 몬스터는 지역 레벨을 따라요) */
 export const ENEMY_LV: Record<EnemyKind, number> = {
   wolf: 3, fox: 2, mutant: 5, bison: 4, boss: 8, skeleton: 11, skrogue: 11, skmage: 12, skknight: 13, yeti: 14, guardian: 15,
-  smuggler: 16, corsair: 17, captain: 19, skullghost: 17, snowyeti: 16, cultist: 20, wraith: 21, morg: 23, colossus: 24,
+  smuggler: 16, corsair: 17, captain: 19, skullghost: 17, snowyeti: 16, cultist: 20, wraith: 21, morg: 23, colossus: 24, behemoth: 30,
   sporeking: 20, fiend: 22, golem: 23, drake: 24, duelist: 25, bandit: 25, banditchief: 27, assassin: 26,
+  orcbrute: 12, squid: 10, spikeblob: 6, toadman: 12, bat: 7, mushbrute: 14, phantom: 15,
 }
 
 // 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19, 4장은 Lv 21~23, 5장은 Lv 25~27 정도에서 끝나요)

@@ -74,7 +74,7 @@ export interface SaveData {
 }
 
 export interface Settings {
-  quality: 'low' | 'high'
+  quality: 'potato' | 'low' | 'high'
   tutorial: boolean
   online: boolean
   hitFx: 'full' | 'calm'

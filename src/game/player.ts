@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { WATER_Y } from '../world/terrain'
 import { JOBS, RACES, XP_TABLE, MAX_LEVEL, RANGED_KINDS, type JobDef, type RaceDef, type SkillDef } from '../data'
 import type { SaveData } from '../save'
 import { ITEMS, ensureInventory, type ItemDef } from '../items'
@@ -26,6 +27,7 @@ export interface PlayerHost {
   onRespawn(): void
   canControl(): boolean
   isNight?(): boolean
+  perfectDodge?(from: THREE.Vector3): void
 }
 
 interface Projectile {
@@ -69,6 +71,8 @@ export class Player {
   critRate = 0.15
   mods!: TotalMods
   ride: { speed: number; height: number } | null = null // 탈것을 탄 동안
+  boat: THREE.Object3D | null = null // 직접 모는 조각배
+  private boatV = 0
   emote: Anim | null = null // 감정 표현 (/앉기, /환호 …)
   emoteT = 0
   private skillWin = 0
@@ -81,6 +85,7 @@ export class Player {
   private dodgeCd = 0
   private dodgeDir = new THREE.Vector3()
   private iframe = 0
+  private perfectCd = 0
   private attackCd = 0
   private combo = 0
   private comboT = 0
@@ -259,6 +264,16 @@ export class Player {
     if (this.dead || this.god) return
     if (this.counterT > 0) { this.counterStrike(from); return }
     if (this.iframe > 0) {
+      // 구르는 도중에 맞을 뻔하면 완벽 회피: 시간이 느려지고 반격 기회가 생겨요
+      if (this.dodgeT > 0 && this.perfectCd <= 0) {
+        this.perfectCd = 1.5
+        this.ult = Math.min(100, this.ult + 12)
+        this.mp = Math.min(this.maxMp, this.mp + 10)
+        this.host.fx.number(this.pos.clone().setY(this.pos.y + 2.2), '완벽 회피!', 'crit')
+        this.host.fx.ring(this.pos, 0x7ad0ff, 3.5, 0.5)
+        this.host.perfectDodge?.(from)
+        return
+      }
       this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '회피!', 'info')
       if (this.mods.cores.has('dodgeCounter') && this.counterCd <= 0) { this.counterCd = 1.2; this.later(0.05, () => this.counterStrike(from)) }
       if (this.has('absorb')) { this.mp = Math.min(this.maxMp, this.mp + 15); this.absorbT = 5; this.host.fx.ring(this.pos, 0xb08aff, 1.8, 0.4) }
@@ -930,7 +945,7 @@ export class Player {
     const world = this.host.world
     const control = this.host.canControl() && !this.dead
     for (const k of [0, 1, 2]) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt)
-    this.attackCd -= dt; this.atkBuf -= dt; this.comboT -= dt; this.lockT -= dt; this.dodgeCd -= dt; this.iframe -= dt
+    this.attackCd -= dt; this.atkBuf -= dt; this.comboT -= dt; this.lockT -= dt; this.dodgeCd -= dt; this.iframe -= dt; this.perfectCd -= dt
     this.potionCd = Math.max(0, this.potionCd - dt); this.swapCd -= dt
     this.guardT -= dt; this.buffT -= dt; this.inCombatT -= dt; this.counterT -= dt; this.skillWin -= dt; this.overloadT -= dt; this.counterCd -= dt
     if (this.overloadT > 0) this.skillCd = [0, 0, 0]
@@ -1033,6 +1048,29 @@ export class Player {
       this.push.multiplyScalar(Math.exp(-dt * 10))
     }
 
+    // 배: 물 위에서만 움직이고, 뭍에 닿으면 멈춰요
+    if (this.boat) {
+      const want = control ? this.moveDir(input.move.x, input.move.y) : new THREE.Vector3()
+      if (want.lengthSq() > 0.001) {
+        const target = Math.atan2(want.x, want.z)
+        this.yaw += Math.atan2(Math.sin(target - this.yaw), Math.cos(target - this.yaw)) * Math.min(1, dt * 2.2)
+      }
+      this.boatV += ((want.lengthSq() > 0.001 ? 13 : 0) - this.boatV) * Math.min(1, dt * 1.2)
+      const nx = this.pos.x + Math.sin(this.yaw) * this.boatV * dt, nz = this.pos.z + Math.cos(this.yaw) * this.boatV * dt
+      if (world.groundAt(nx, nz) < WATER_Y - 0.6) { this.pos.x = nx; this.pos.z = nz } else this.boatV *= 0.3
+      const bob = Math.sin(performance.now() / 600) * 0.08
+      this.pos.y = WATER_Y + 0.15 + bob
+      this.vy = 0; this.onGround = true
+      this.moveSpeed = 0
+      this.boat.position.set(this.pos.x, WATER_Y + bob, this.pos.z)
+      this.boat.rotation.set(Math.sin(performance.now() / 900) * 0.04, this.yaw, Math.sin(performance.now() / 700) * 0.05)
+      this.avatar.play('sit')
+      this.avatar.root.position.copy(this.pos)
+      this.avatar.root.rotation.y = this.yaw
+      this.avatar.update(dt)
+      this.updateProjectiles(dt)
+      return
+    }
     // 중력과 땅
     const gravity = this.gliding ? 10 : 26
     this.vy -= gravity * dt

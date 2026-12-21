@@ -9,6 +9,7 @@ import { cityNav, SPOTS, PIERS, PIER_END, DECK_Y } from '../world/city'
 import type { CTown } from '../world/continent'
 import type { FolkSpec } from '../world/stream'
 import { NATION_LINES, MASTER_IDLE } from './nationlines'
+import { PERF } from '../engine/perf'
 
 // 마을 사람들. 교역 도시 거리를 따라 자유롭게 오가고, 말을 걸면 진행에 맞는 소문을 들려줘요
 const LINES_CH1 = [
@@ -88,7 +89,7 @@ export class Townsfolk {
   constructor(private scene: THREE.Scene, private world: World, private layer: HTMLElement, quality: 'low' | 'high' = 'high') {
     const rand = this.rand
     // 교역 도시를 걷는 사람들
-    const n = quality === 'high' ? 34 : 18
+    const n = quality === 'high' ? 34 : PERF.potato ? 9 : 18
     for (let k = 0; k < n; k++) {
       const node = this.nav.nodes[Math.floor(rand() * this.nav.nodes.length)]
       const body = rand() < 0.5 ? 'm' : 'f'
@@ -138,7 +139,7 @@ export class Townsfolk {
   addRealmFolk(quality: 'low' | 'high') {
     for (const f of FOLK) {
       const t = TOWNS.find((k) => k.id === f.town)!
-      if (!f.still && quality === 'low' && this.rand() < 0.4) continue
+      if (!f.still && quality === 'low' && this.rand() < (PERF.potato ? 0.75 : 0.4)) continue
       const a = this.rand() * Math.PI * 2, r = this.rand() * t.r
       this.add({
         town: f.town, name: f.name, role: f.role ?? '', body: f.body, kid: f.kid, race: f.race, skin: f.skin, realm: t.realm,

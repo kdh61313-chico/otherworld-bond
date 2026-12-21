@@ -10,6 +10,7 @@ import { JOBS, type JobId } from './data'
 import { loadSave, writeSave, loadSettings, writeSettings, storeVrm, loadVrm, type SaveData, type Look } from './save'
 import { titleScreen, inkTransition, createScreen, gachaScreen, settingsOnly, type WeaponPick } from './ui/screens'
 import { Game } from './game/game'
+import { applyQuality } from './engine/perf'
 
 const app = document.getElementById('app')!
 const loading = document.createElement('div')
@@ -21,10 +22,11 @@ const ldBar = loading.querySelector('i') as HTMLElement
 const settings = loadSettings()
 await preload(CORE_ASSETS, (d, n) => { ldBar.style.transform = `scaleX(${d / n})` })
 await clips()
-const renderer = new Renderer(app, settings.quality)
+const gq = applyQuality(settings.quality)
+const renderer = new Renderer(app, gq)
 if (location.search.includes('debug')) (globalThis as unknown as { __r: Renderer }).__r = renderer
 setCaptureRenderer(renderer.renderer)
-const world = new World(settings.quality)
+const world = new World(gq)
 renderer.scene.add(world.group)
 
 let mode: 'title' | 'create' | 'game' = 'title'
@@ -166,9 +168,19 @@ async function startGame(save: SaveData) {
 }
 
 let last = performance.now()
+// 한동안 너무 느리면 감자 모드를 권해요 (한 번만)
+let slowT = 0, slowN = 0, slowAsked = false
 function frame(now: number) {
-  const dt = Math.min(0.05, (now - last) / 1000)
+  const raw = (now - last) / 1000
+  const dt = Math.min(0.05, raw)
   last = now
+  if (mode === 'game' && game && !slowAsked && settings.quality !== 'potato') {
+    slowT += raw; slowN++
+    if (slowT > 12) {
+      if (slowN / slowT < 20) { slowAsked = true; game.hud.toast('화면이 많이 끊겨요. 설정 → 그래픽 품질에서 「감자」를 골라 보세요') }
+      slowT = 0; slowN = 0
+    }
+  }
   if (mode !== 'create' && renderer.camera.view?.enabled) renderer.camera.clearViewOffset()
   if (mode === 'game' && game) game.update(dt)
   else if (mode === 'create') { if (preview) { preview.root.rotation.y += (previewYaw - preview.root.rotation.y) * Math.min(1, dt * 8); preview.update(dt) } createCamera(dt) }

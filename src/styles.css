@@ -606,3 +606,31 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .advcard .ln { font-size: 13px; opacity: .75; }
 .advcard ul { margin: 10px 0 12px; padding-left: 18px; font-size: 14px; line-height: 1.6; }
 .advcard .core { border-left: 3px solid var(--ac); padding: 6px 10px; background: rgba(0,0,0,.25); font-size: 14px; margin-bottom: 12px; }
+
+/* ───── 보스전 ───── */
+.bossrow { display: flex; justify-content: center; align-items: baseline; gap: 10px; }
+.bphase { font-size: 13px; letter-spacing: 0.1em; color: #ffb070; }
+.bphase:empty { display: none; }
+.bossbar .bar.hp { position: relative; }
+.bossbar .bar.hp b { position: absolute; inset: 0; transform-origin: left; background: #f4e6c8; opacity: 0.75; }
+.bossbar .bar.hp i { position: relative; }
+.bossbar .bar.stag { height: 5px; margin-top: 4px; background: rgba(0,0,0,0.45); }
+.bossbar .bar.stag i { display: block; height: 100%; transform-origin: left; background: linear-gradient(90deg, #c8a040, #ffe27a); }
+.bossbar .bar.stag.full i { background: #fff4b0; box-shadow: 0 0 10px #ffe27a; animation: stagpulse 0.4s infinite alternate; }
+@keyframes stagpulse { to { opacity: 0.55; } }
+.bossbar.enraged { box-shadow: 0 0 24px rgba(255, 40, 20, 0.55), inset 0 0 12px rgba(255, 40, 20, 0.3); }
+.bossbar.enraged .bphase { color: #ff5a3a; }
+.bosscard { position: fixed; left: 0; right: 0; top: 40%; text-align: center; pointer-events: none; z-index: 30; color: #f4ead6; text-shadow: 0 2px 18px #000, 0 0 2px #000; }
+.bosscard.hidden { display: none; }
+.bosscard small { display: block; font-family: var(--display); font-size: 18px; letter-spacing: 0.5em; color: #d8b878; opacity: 0; }
+.bosscard h2 { margin: 6px 0; font-family: var(--display); font-size: clamp(40px, 7vw, 84px); letter-spacing: 0.18em; font-weight: 700; opacity: 0; }
+.bosscard .bcline { display: block; height: 2px; width: 0; margin: 0 auto; background: linear-gradient(90deg, transparent, #c8a060, transparent); }
+.bosscard.show small { animation: bcin 3.2s ease forwards 0.15s; }
+.bosscard.show h2 { animation: bcname 3.2s ease forwards; }
+.bosscard.show .bcline { animation: bcline 3.2s ease forwards; }
+@keyframes bcin { 0% { opacity: 0; transform: translateY(8px); } 15%, 80% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+@keyframes bcname { 0% { opacity: 0; letter-spacing: 0.6em; filter: blur(6px); } 18%, 80% { opacity: 1; letter-spacing: 0.18em; filter: none; } 100% { opacity: 0; } }
+@keyframes bcline { 0% { width: 0; } 25%, 80% { width: min(620px, 70vw); opacity: 1; } 100% { opacity: 0; } }
+.pdflash { position: fixed; inset: 0; pointer-events: none; z-index: 25; opacity: 0; box-shadow: inset 0 0 160px 40px rgba(90, 200, 255, 0.85); }
+.pdflash.on { animation: pdf 0.9s ease-out; }
+@keyframes pdf { 0% { opacity: 1; backdrop-filter: saturate(0.3) brightness(1.15); } 100% { opacity: 0; } }

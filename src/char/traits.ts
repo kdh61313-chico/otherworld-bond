@@ -5,43 +5,30 @@ import * as THREE from 'three'
 /** 털 꼬리: 마디마다 굵기가 다른 타원구를 이어 붙여요. 뿌리는 가늘고, 가운데가 통통하고, 끝은 붓처럼 모여요.
  *  아래로 내려갔다가 위로 휘어 올라가는 S자 모양이에요. joints를 흔들면 살랑거려요. */
 export function furTail(o: { len: number; thick: number; fur: THREE.Material; tip?: THREE.Material; tipFrac?: number; curl?: number; segs?: number }) {
-  const N = o.segs ?? 9
+  const N = o.segs ?? 10
   const L = o.len / N
   const root = new THREE.Group()
   const joints: THREE.Group[] = []
   let parent: THREE.Object3D = root
   const curl = o.curl ?? 1
   const tipFrom = Math.floor(N * (1 - (o.tipFrac ?? 0.25)))
+  // 굵기: 뿌리는 가늘고 → 가운데 통통 → 끝은 붓끝처럼 뾰족
+  const prof = (t: number) => (t < 0.5 ? 0.4 + 0.6 * Math.sin((t / 0.5) * Math.PI / 2) : 1 - 0.92 * Math.pow((t - 0.5) / 0.5, 1.4))
   for (let k = 0; k < N; k++) {
-    const t = k / (N - 1)
-    // 굵기: 뿌리 0.45 → 가운데 1 → 끝 0.25
-    const prof = t < 0.55 ? 0.45 + 0.55 * Math.sin((t / 0.55) * Math.PI / 2) : 1 - 0.75 * Math.pow((t - 0.55) / 0.45, 1.6)
-    const r = o.thick * prof
+    const t0 = k / N, t1 = (k + 1) / N
+    const r0 = o.thick * prof(t0), r1 = Math.max(0.004, o.thick * prof(t1))
     const j = new THREE.Group()
     const mat = k >= tipFrom && o.tip ? o.tip : o.fur
-    const seg = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 9), mat)
-    seg.scale.set(r, L * 0.78, r * 0.92)
-    seg.position.y = -L / 2
-    seg.castShadow = true
-    j.add(seg)
-    // 털 뭉치: 옆으로 삐져나온 작은 털 덩어리로 보송한 느낌
-    if (k > 0 && k < tipFrom) for (let q = 0; q < 3; q++) {
-      const a = q * 2.1 + k
-      const tuft = new THREE.Mesh(new THREE.SphereGeometry(1, 7, 5), mat)
-      tuft.scale.set(r * 0.55, L * 0.5, r * 0.45)
-      tuft.position.set(Math.cos(a) * r * 0.62, -L * 0.45, Math.sin(a) * r * 0.62)
-      tuft.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5)
-      j.add(tuft)
-    }
-    // 아래로 늘어졌다가(처음 마디들) 위로 둥글게 말려 올라가요
-    j.rotation.x = k === 0 ? -0.2 : (t < 0.3 ? 0.04 : 0.17 * curl)
+    // 이어지는 원뿔대 + 마디마다 구: 끊김 없이 매끈한 꼬리
+    const seg = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, L, 14, 1, true), mat)
+    seg.position.y = -L / 2; seg.castShadow = true
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(r0, 14, 10), mat)
+    j.add(seg, ball)
+    // 살짝 아래로 늘어졌다가 위로 둥글게 말려 올라가요
+    j.rotation.x = k === 0 ? 0 : t0 < 0.3 ? -0.06 : 0.2 * curl
     parent.add(j); joints.push(j)
-    const next = new THREE.Group(); next.position.y = -L * 0.92; j.add(next); parent = next
+    const next = new THREE.Group(); next.position.y = -L; j.add(next); parent = next
   }
-  // 끝은 둥글게 모인 털
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(o.thick * 0.3, 10, 8), o.tip ?? o.fur)
-  cap.scale.y = 1.6; cap.position.y = -L * 0.1
-  parent.add(cap)
   return { root, joints }
 }
 
@@ -111,6 +98,52 @@ export function curvedHorn(o: { len: number; r: number; curl: number; out: numbe
     const ring = new THREE.Mesh(new THREE.TorusGeometry(o.r * (1 - 0.9 * t) * 1.02, o.r * 0.12, 5, 14), o.rings)
     ring.position.copy(p); ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan)
     g.add(ring)
+  }
+  return g
+}
+
+/** 엘프 귀: 길고 끝이 뾰족한 잎 모양. 바깥쪽으로 비스듬히 뒤로 뻗어요 */
+export function elfEar(o: { len: number; skin: THREE.Material; inner: THREE.Material }) {
+  const g = new THREE.Group()
+  const L = o.len, W = L * 0.42
+  const sh = (k: number) => {
+    const s = new THREE.Shape()
+    s.moveTo(0, -W * 0.5 * k)
+    s.bezierCurveTo(L * 0.35 * k, -W * 0.62 * k, L * 0.75 * k, -W * 0.25 * k, L * k, W * 0.18 * k)
+    s.bezierCurveTo(L * 0.62 * k, W * 0.2 * k, L * 0.3 * k, W * 0.5 * k, 0, W * 0.5 * k)
+    s.quadraticCurveTo(-W * 0.12, 0, 0, -W * 0.5 * k)
+    return s
+  }
+  const outer = new THREE.Mesh(new THREE.ExtrudeGeometry(sh(1), { depth: W * 0.12, bevelEnabled: true, bevelThickness: W * 0.06, bevelSize: W * 0.05, bevelSegments: 2, curveSegments: 12 }), o.skin)
+  const inner = new THREE.Mesh(new THREE.ExtrudeGeometry(sh(0.72), { depth: W * 0.04, bevelEnabled: false, curveSegments: 12 }), o.inner)
+  inner.position.set(L * 0.06, 0, W * 0.15)
+  outer.castShadow = true
+  g.add(outer, inner)
+  return g
+}
+
+/** 접힌 용 날개: 뼈대 세 줄 사이에 얇은 막 */
+export function dragonWing(o: { span: number; bone: THREE.Material; skin: THREE.Material }) {
+  const g = new THREE.Group()
+  const S = o.span
+  const tips: [number, number][] = [[S, S * 0.55], [S * 0.92, S * 0.1], [S * 0.66, -S * 0.3], [S * 0.32, -S * 0.42]]
+  const mem = new THREE.Shape()
+  mem.moveTo(0, 0)
+  for (let i = 0; i < tips.length; i++) {
+    const [x, y] = tips[i]
+    if (i === 0) mem.lineTo(x, y)
+    else { const [px, py] = tips[i - 1]; mem.quadraticCurveTo((px + x) / 2 - S * 0.12, (py + y) / 2 - S * 0.05, x, y) }
+  }
+  mem.quadraticCurveTo(S * 0.1, -S * 0.2, 0, 0)
+  const m = new THREE.Mesh(new THREE.ShapeGeometry(mem, 14), o.skin)
+  g.add(m)
+  for (const [x, y] of tips) {
+    const len = Math.hypot(x, y)
+    const b = new THREE.Mesh(new THREE.CylinderGeometry(S * 0.012, S * 0.03, len, 6), o.bone)
+    b.position.set(x / 2, y / 2, 0.003); b.rotation.z = Math.atan2(y, x) - Math.PI / 2
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(S * 0.025, S * 0.09, 5), o.bone)
+    claw.position.set(x, y, 0.003); claw.rotation.z = Math.atan2(y, x) - Math.PI / 2
+    g.add(b, claw)
   }
   return g
 }

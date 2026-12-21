@@ -13,6 +13,7 @@ import { Scatter, type Chunk, type Box } from './kit'
 import { watery, windy } from '../engine/atmos'
 import { makeTent, makeCampfire } from './props'
 import type { EnemyKind } from '../data'
+import { PERF } from '../engine/perf'
 
 export const CH = 256
 type Collider = { x: number; z: number; r: number }
@@ -24,7 +25,7 @@ export interface StreamHost {
   removeDynamic(key: string): void
 }
 export interface SpawnHost {
-  addSpawn(kind: EnemyKind, x: number, z: number, respawn: boolean, level: number, every: number): unknown
+  addSpawn(kind: EnemyKind, x: number, z: number, respawn: boolean, level: number, every: number, wild?: boolean): unknown
   removeSpawn(s: unknown): void
 }
 export interface TownBuilt { group: THREE.Group; cols: Collider[]; boxes: Box[]; dispose(): void; spots: TownSpots }
@@ -183,21 +184,21 @@ function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   const m = mountainAmt(x, z)
   const pick = (...opts: EnemyKind[][]) => opts[(r() * opts.length) | 0]
   if (volcanoK(x, z) > 0.5) return pick(['golem'], ['fiend', 'fiend'], ['drake'], ['skknight', 'skmage', 'skeleton'], ['colossus'])
-  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['fox', 'fox', 'fox'])
-  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['sporeking', 'wraith'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'mutant'])
+  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['spikeblob', 'spikeblob', 'spikeblob'], ['mushbrute', 'toadman'], ['bat', 'bat', 'bat'])
+  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['mushbrute', 'mushbrute'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'phantom'], ['bat', 'bat', 'spikeblob'])
   if (savannaK(x, z) > 0.5) return pick(['bison', 'bison', 'bison'], ['wolf', 'wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'assassin'], ['fox', 'bison'])
-  if (plateauK(x, z) > 0.5) return pick(['golem'], ['drake'], ['bandit', 'bandit', 'skknight'], ['yeti'])
+  if (plateauK(x, z) > 0.5) return pick(['golem'], ['drake'], ['bandit', 'bandit', 'skknight'], ['yeti'], ['orcbrute', 'orcbrute', 'orcbrute'])
   if (wk > 0.4) return pick(['fiend', 'fiend'], ['mutant', 'mutant', 'mutant'], ['wraith', 'fiend'], ['colossus'], ['golem', 'mutant'])
   if (dk > 0.5) return pick(['skeleton', 'skrogue', 'skknight'], ['skmage', 'skrogue', 'skrogue'], ['assassin', 'assassin'], ['golem'], ['fiend', 'skeleton'])
   if (sk > 0.5) return pick(['snowyeti'], ['snowyeti', 'wolf', 'wolf'], ['yeti'], ['wolf', 'wolf', 'wolf'], ['drake'])
-  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['wraith', 'skullghost'], ['sporeking', 'mutant'], ['skmage', 'skeleton'])
-  if (m > 60) return pick(['drake'], ['golem'], ['skeleton', 'skknight'], ['snowyeti'], ['bandit', 'bandit'])
+  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['toadman', 'toadman', 'toadman'], ['phantom', 'phantom'], ['sporeking', 'spikeblob'], ['skmage', 'skeleton'])
+  if (m > 60) return pick(['drake'], ['golem'], ['skeleton', 'skknight'], ['snowyeti'], ['orcbrute', 'orcbrute'], ['bat', 'bat', 'bat'])
   if (ek > 0.5) return pick(['bandit', 'bandit', 'bandit'], ['assassin', 'duelist'], ['wolf', 'wolf'], ['fox', 'fox'], ['skrogue', 'bandit'])
-  if (mk > 0.4) return pick(['wraith', 'cultist'], ['wolf', 'wolf', 'wolf'], ['skeleton', 'skmage'], ['skullghost', 'cultist'])
+  if (mk > 0.4) return pick(['wraith', 'cultist'], ['wolf', 'wolf', 'wolf'], ['skeleton', 'skmage'], ['phantom', 'phantom'], ['skullghost', 'cultist'])
   if (lakeAt(x, z, 1.8)) return pick(['smuggler', 'smuggler'], ['wolf', 'wolf'], ['bison', 'bison'])
-  if (z > coastZ(x) - 160) return pick(['corsair', 'smuggler'], ['smuggler', 'smuggler'], ['corsair', 'corsair'])
-  if (forestK(x, z) > 0.5) return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'wolf'], ['bandit', 'bandit'], ['sporeking'])
-  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit'], ['cultist', 'wolf'], ['skrogue', 'skeleton'])
+  if (z > coastZ(x) - 160) return pick(['corsair', 'smuggler'], ['smuggler', 'smuggler'], ['squid', 'squid'], ['squid', 'corsair'])
+  if (forestK(x, z) > 0.5) return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'wolf'], ['bandit', 'bandit'], ['mushbrute'], ['orcbrute', 'orcbrute'], ['spikeblob', 'spikeblob'])
+  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit'], ['cultist', 'wolf'], ['skrogue', 'skeleton'], ['spikeblob', 'spikeblob'], ['orcbrute', 'wolf'])
 }
 
 const POI_BOX = new THREE.BoxGeometry(1, 1, 1), POI_CYL = new THREE.CylinderGeometry(0.5, 0.55, 1, 9)
@@ -238,6 +239,7 @@ export class Streamer {
     this.seg0 = this.hi ? 96 : 64
     this.seg0core = this.hi ? 160 : 110
     if (!this.hi) { this.R0 = 200; this.R1 = 560; this.scatterR = 240 }
+    if (PERF.potato) { this.R0 = 140; this.R1 = 380; this.scatterR = 140; this.seg0 = 40; this.seg0core = 72 }
     this.buildLakes()
   }
 
@@ -608,7 +610,7 @@ export class Streamer {
     }
     yield
     // 풀과 꽃: 가까이에서만 보여요
-    const gn = this.hi ? 1500 : 520
+    const gn = Math.round((this.hi ? 1500 : 520) * PERF.grass)
     for (let k = 0; k < gn; k++) {
       const x = x0 + r() * CH, z = z0 + r() * CH
       const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z)
@@ -708,7 +710,7 @@ export class Streamer {
     // 몬스터 무리
     if (this.spawns) {
       const n = 2 + ((r() * 3) | 0)
-      for (const [fx, fz, kinds] of extraFoes) { const lv = levelAt(fx, fz); for (const kind of kinds) { const a = r() * 6.28, d = 2 + r() * 4; c.spawns.push(this.spawns.addSpawn(kind, fx + Math.cos(a) * d, fz + Math.sin(a) * d, true, lv, 50 + r() * 30)) } }
+      for (const [fx, fz, kinds] of extraFoes) { const lv = levelAt(fx, fz); for (const kind of kinds) { const a = r() * 6.28, d = 2 + r() * 4; c.spawns.push(this.spawns.addSpawn(kind, fx + Math.cos(a) * d, fz + Math.sin(a) * d, true, lv, 50 + r() * 30, true)) } }
       for (let k = 0; k < n; k++) {
         const x = x0 + 30 + r() * (CH - 60), z = z0 + 30 + r() * (CH - 60)
         const h = heightAt(x, z)
@@ -716,7 +718,7 @@ export class Streamer {
         const lv = levelAt(x, z)
         for (const kind of foesAt(x, z, r)) {
           const a = r() * 6.28, d = 2 + r() * 5
-          c.spawns.push(this.spawns.addSpawn(kind, x + Math.cos(a) * d, z + Math.sin(a) * d, true, lv, 45 + r() * 30))
+          c.spawns.push(this.spawns.addSpawn(kind, x + Math.cos(a) * d, z + Math.sin(a) * d, true, lv, 45 + r() * 30, true))
         }
       }
     }

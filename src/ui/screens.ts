@@ -373,7 +373,7 @@ export function menuScreen(hooks: MenuHooks) {
   const tabs: Record<string, () => string> = {
     char: () => hooks.statsHtml(),
     set: () => `
-      <div class="opt"><span>그래픽 품질 <small class="note">(바꾸면 다시 불러와요)</small></span><select data-sel="quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>높음</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>낮음 (폰 추천)</option></select></div>
+      <div class="opt"><span>그래픽 품질 <small class="note">(바꾸면 다시 불러와요)</small></span><select data-sel="quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>높음</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>낮음 (폰 추천)</option><option value="potato" ${s.quality === 'potato' ? 'selected' : ''}>감자 (렉 심할 때)</option></select></div>
       <div class="opt"><span>타격 연출</span><select data-sel="hitFx"><option value="full" ${s.hitFx === 'full' ? 'selected' : ''}>화려하게</option><option value="calm" ${s.hitFx === 'calm' ? 'selected' : ''}>절제되게</option></select></div>
       <div class="opt"><span>도움말 팝업</span>${tog('tutorial', s.tutorial)}</div>
       <div class="opt"><span>온라인 (주변 플레이어 보기) <small class="note">(바꾸면 다시 불러와요)</small></span>${tog('online', s.online)}</div>

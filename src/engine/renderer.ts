@@ -5,6 +5,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { PERF } from './perf'
 
 // 애니메이션 풍 툰 셰이딩에 쓰는 3단계 명암 텍스처
 let gradient: THREE.DataTexture | null = null
@@ -53,12 +54,12 @@ export class Renderer {
   constructor(container: HTMLElement, quality: 'low' | 'high') {
     this.quality = quality
     this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.25))
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.25) * PERF.scale)
     this.renderer.setSize(innerWidth, innerHeight)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.05
-    this.renderer.shadowMap.enabled = true
+    this.renderer.shadowMap.enabled = !PERF.potato
     this.renderer.shadowMap.type = quality === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap
     container.appendChild(this.renderer.domElement)
 
@@ -68,7 +69,7 @@ export class Renderer {
     this.hemi = new THREE.HemisphereLight(0xcfe6ff, 0x5b6b45, 1.4)
     this.scene.add(this.hemi)
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.6)
-    this.sun.castShadow = true
+    this.sun.castShadow = !PERF.potato
     const s = quality === 'high' ? 2048 : 1024
     this.sun.shadow.mapSize.set(s, s)
     const c = this.sun.shadow.camera
@@ -172,15 +173,30 @@ export class Renderer {
   }
 
   private setupPost() {
-    this.composer = new EffectComposer(this.renderer)
+    // 깊이를 같이 그려서 외곽선(애니메이션 느낌)을 그릴 수 있게 해요
+    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: 0 })
+    rt.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight)
+    rt.depthTexture.type = THREE.UnsignedIntType
+    this.composer = new EffectComposer(this.renderer, rt)
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (!t.depthTexture) { t.depthTexture = new THREE.DepthTexture(innerWidth, innerHeight); t.depthTexture.type = THREE.UnsignedIntType }
     this.composer.addPass(new RenderPass(this.scene, this.camera))
     // 햇빛 줄기: 밝은 하늘을 해 쪽으로 번지게 (마인크래프트 셰이더 같은 느낌)
     this.rays = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, sun: { value: new THREE.Vector2(0.5, 0.8) }, vis: { value: 1 }, strength: { value: 0.55 } },
+      uniforms: { tDiffuse: { value: null }, tDepth: { value: null }, near: { value: this.camera.near }, far: { value: this.camera.far }, px: { value: new THREE.Vector2(1 / innerWidth, 1 / innerHeight) }, ink: { value: 1 }, sun: { value: new THREE.Vector2(0.5, 0.8) }, vis: { value: 1 }, strength: { value: 0.55 } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
-      fragmentShader: `uniform sampler2D tDiffuse; uniform vec2 sun; uniform float vis; uniform float strength; varying vec2 vUv;
+      fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tDepth; uniform float near; uniform float far; uniform vec2 px; uniform float ink; uniform vec2 sun; uniform float vis; uniform float strength; varying vec2 vUv;
+        float lin(vec2 uv){ float z = texture2D(tDepth, uv).x * 2.0 - 1.0; return (2.0 * near * far) / (far + near - z * (far - near)); }
         void main(){
           vec4 base = texture2D(tDiffuse, vUv);
+          // 외곽선: 깊이가 갑자기 바뀌는 곳(물체 가장자리)을 먹선처럼 어둡게
+          float d0 = lin(vUv);
+          float dd = abs(lin(vUv + vec2(px.x, 0.0)) - d0) + abs(lin(vUv - vec2(px.x, 0.0)) - d0) + abs(lin(vUv + vec2(0.0, px.y)) - d0) + abs(lin(vUv - vec2(0.0, px.y)) - d0);
+          float edge = smoothstep(0.06, 0.16, dd / max(d0, 0.5)) * smoothstep(140.0, 30.0, d0) * ink;
+          // 셀 셰이딩: 밝기를 살짝 계단지게
+          float l0 = dot(base.rgb, vec3(0.299, 0.587, 0.114));
+          float q = (floor(l0 * 5.0 + 0.5) / 5.0) / max(l0, 0.001);
+          base.rgb *= mix(1.0, clamp(q, 0.7, 1.3), 0.16 * ink * smoothstep(120.0, 20.0, d0));
+          base.rgb = mix(base.rgb, base.rgb * vec3(0.22, 0.2, 0.26), edge * 0.85);
           vec2 dir = (vUv - sun) * (1.0 / 40.0) * 0.9;
           vec2 uv = vUv; float decay = 1.0; vec3 acc = vec3(0.0);
           for (int i = 0; i < 40; i++){
@@ -225,6 +241,7 @@ export class Renderer {
     this.camera.updateProjectionMatrix()
     this.renderer.setSize(innerWidth, innerHeight)
     this.composer?.setSize(innerWidth, innerHeight)
+    this.rays?.uniforms.px.value.set(1 / innerWidth, 1 / innerHeight)
   }
 
   followSun(target: THREE.Vector3) {
@@ -244,6 +261,10 @@ export class Renderer {
       const ahead = _v.z < 1 && this.sunDir.y > -0.02
       const edge = Math.max(Math.abs(_v.x), Math.abs(_v.y))
       u.vis.value = ahead ? THREE.MathUtils.smoothstep(2.2, 0.6, edge) : 0
+    }
+    if (this.rays) {
+      const rb = (this.composer as EffectComposer).readBuffer
+      this.rays.uniforms.tDepth.value = rb.depthTexture
     }
     if (this.composer) this.composer.render()
     else this.renderer.render(this.scene, this.camera)

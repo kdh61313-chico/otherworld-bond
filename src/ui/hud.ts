@@ -14,6 +14,21 @@ const h = (html: string) => {
 }
 
 export class Hud {
+  private bossLag = 1
+  // 보스 등장 이름표 (화면 가운데 크게)
+  bossCard(title: string, name: string) {
+    this.el.bctitle.textContent = title
+    this.el.bcname.textContent = name
+    const c = this.el.bosscard
+    c.classList.remove('hidden', 'show'); void c.offsetWidth; c.classList.add('show')
+    clearTimeout(this.bcT); this.bcT = window.setTimeout(() => c.classList.add('hidden'), 3200)
+  }
+  private bcT = 0
+  // 완벽 회피: 화면 가장자리가 푸르게 번쩍여요
+  perfectFlash() {
+    const f = this.el.pdflash
+    f.classList.remove('on'); void f.offsetWidth; f.classList.add('on')
+  }
   root: HTMLElement
   private el: Record<string, HTMLElement> = {}
   private mapCtx: CanvasRenderingContext2D
@@ -49,7 +64,9 @@ export class Hud {
       <div class="party" data-k="party"></div>
       <div class="compass panel" data-k="compass"><div class="strip" data-k="strip"></div></div>
       <div class="clock" data-k="clock"></div>
-      <div class="bossbar panel hidden" data-k="boss"><div data-k="bossname"></div><div class="bar hp"><i data-k="bosshp"></i></div></div>
+      <div class="bossbar panel hidden" data-k="boss"><div class="bossrow"><span class="bphase" data-k="bossphase"></span><span data-k="bossname"></span></div><div class="bar hp"><b data-k="bosslag"></b><i data-k="bosshp"></i></div><div class="bar stag"><i data-k="bossstag"></i></div></div>
+      <div class="bosscard hidden" data-k="bosscard"><small data-k="bctitle"></small><h2 data-k="bcname"></h2><span class="bcline"></span></div>
+      <div class="pdflash" data-k="pdflash"></div>
       <div class="minimap panel" data-k="minimap"><canvas width="340" height="340" data-k="map"></canvas></div>
       <div class="zone" data-k="zone"></div>
       <div class="quest panel" data-k="quest"><div class="t" data-k="qt"></div><div class="g" data-k="qg"></div></div>
@@ -317,8 +334,15 @@ export class Hud {
     const boss = g.enemies.boss()
     if (boss && boss.state !== 'idle') {
       this.el.boss.classList.remove('hidden')
-      this.el.bossname.textContent = boss.def.name + (boss.phase2 ? ' — 분노' : '')
-      this.el.bosshp.style.transform = `scaleX(${Math.max(0, boss.hp / boss.maxHp)})`
+      this.el.bossname.textContent = boss.def.name
+      this.el.bossphase.textContent = boss.groggyT > 0 ? '그로기' : boss.phase3 ? '광폭' : boss.phase2 ? '분노' : ''
+      this.el.boss.classList.toggle('enraged', boss.phase3)
+      const f = Math.max(0, boss.hp / boss.maxHp)
+      this.bossLag = this.bossLag < f ? f : this.bossLag + (f - this.bossLag) * Math.min(1, 0.05)
+      this.el.bosshp.style.transform = `scaleX(${f})`
+      this.el.bosslag.style.transform = `scaleX(${this.bossLag})`
+      this.el.bossstag.style.transform = `scaleX(${boss.groggyT > 0 ? boss.groggyT / 5 : boss.stagger / 100})`
+      this.el.bossstag.parentElement!.classList.toggle('full', boss.groggyT > 0)
     } else this.el.boss.classList.add('hidden')
 
     // 버프

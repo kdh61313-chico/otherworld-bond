@@ -130,7 +130,7 @@ async function main() {
     (window as any).out = out; (window as any).ready = true; return;
   }
   if (mode === 'avatar') {
-    const races = (q.get('one') ? ['human'] : ['human', 'elf', 'beast', 'yokai', 'dragon', 'dwarf', 'machina']) as readonly string[];
+    const races = (q.get('races') ? q.get('races')!.split(',') : q.get('one') ? ['human'] : ['human', 'elf', 'beast', 'yokai', 'dragon', 'dwarf', 'machina']) as readonly string[];
     const J = JOBS as any; const kinds = [J.warrior.weapons[0], J.warrior.weapons[1], J.swordsman.weapons[0], J.mage.weapons[0], J.mage.weapons[1], J.swordsman.weapons[1], J.warrior.weapons[1]];
     races.forEach((race, i) => {
       const av = new Avatar({ model: i % 4, hair: '', skin: '', outfit: '', height: 1 }, race as any);

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { WATER_Y } from '../world/terrain'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
 import type { Renderer } from '../engine/renderer'
@@ -36,6 +37,7 @@ import type { EnemyKind } from '../data'
 import { CTOWNS as CTOWNS_ALL, type CTown, desertK, snowK, jungleK, mushroomK, volcanoK, flowerK, savannaK } from '../world/continent'
 import { Weather, type WeatherKind } from '../engine/weather'
 import { CAVES, CAVE_LOOK, caveAt, caveDoor, type CaveLayout } from '../world/caves'
+import { PERF } from '../engine/perf'
 ITEMS.cave_gem = { id: 'cave_gem', name: '굴 결정', type: 'material', rarity: '희귀', desc: '깊은 굴 바닥에서 자란 빛나는 결정. 장인들이 비싸게 사 가요', price: 120 }
 
 interface Npc { id: string; name: string; avatar: Avatar; pos: THREE.Vector3; label: HTMLDivElement; yaw: number }
@@ -113,8 +115,9 @@ export class Game implements EnemyHost, PlayerHost {
       ;(save.flags ??= {}).qv3 = true
     }
     this.buildNpcs()
-    this.folk = new Townsfolk(this.scene, this.world, this.npcLayer, save.settings.quality)
-    this.folk.addRealmFolk(save.settings.quality)
+    const gq = save.settings.quality === 'high' ? 'high' : 'low'
+    this.folk = new Townsfolk(this.scene, this.world, this.npcLayer, gq)
+    this.folk.addRealmFolk(gq)
     this.folk.hiddenRealm = (r) => !this.save.flags?.['realm_' + r]
     if (!SIDE.some((d) => d.id === REALM_SIDE[0].id)) SIDE.push(...REALM_SIDE)
     if (!SIDE.some((d) => d.type === 'trial')) SIDE.push(...trialQuests())
@@ -177,7 +180,7 @@ export class Game implements EnemyHost, PlayerHost {
     const st = this.world.stream
     const ctx = {
       tileMat: (n: string, t: number, r: number) => this.world.tileMat(n, t, r),
-      quality: this.save.settings.quality,
+      quality: (this.save.settings.quality === 'high' ? 'high' : 'low') as 'high' | 'low',
       masters: (id: string) => mastersIn(id).map((m) => ({ name: m.name, title: m.title, outfit: m.outfit, body: m.body })),
       spawn: (k: EnemyKind, x: number, z: number, lv: number) => this.enemies.addSpawn(k, x, z, true, lv, 120),
       unspawn: (s: unknown) => this.enemies.removeSpawn(s as never),
@@ -215,6 +218,7 @@ export class Game implements EnemyHost, PlayerHost {
   teleport(x: number, z: number, yaw?: number) {
     const p = this.player
     this.sys.dismount()
+    if (p.boat) { if (this.boatMesh) this.scene.remove(this.boatMesh); p.boat = null }
     this.world.stream.ensure(x, z)
     p.pos.set(x, this.world.groundAt(x, z), z)
     p.vy = 0
@@ -294,6 +298,13 @@ export class Game implements EnemyHost, PlayerHost {
     if (qi <= QI('c5_road')) set('cheong', PLACES.egate.x - 7, PLACES.egate.y + 4, -Math.PI / 2, qi === QI('c5_road'))
     else set('cheong', PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, true)
     this.world.setEastGate(qi > QI('c5_road'))
+    // 6장: 회색바위 요새에 레오나, 연무진, 실비아가 모여요
+    const F = PLACES.fort
+    if (qi >= QI('c6_fort')) {
+      set('leona', F.x + 4, F.y + 2, Math.PI * 0.9)
+      set('yeon', F.x + 6, F.y + 6, -Math.PI / 2)
+      set('sylvia', F.x - 8, F.y - 6, 0.6, qi >= QI('c6_rift2') && qi <= QI('c6_sylvia'))
+    }
   }
 
   private setupSpawns() {
@@ -329,6 +340,10 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.save.quest === QI('c5_spar')) this.startSpar()
     if (this.save.quest === QI('c5_chief')) this.wakeChief(false)
     if (this.save.quest === QI('c5_night')) this.startNight(false)
+    // 6장: 열린 차원문과 요새 습격
+    ;(['c6_rift1', 'c6_rift2', 'c6_rift3'] as const).forEach((id, i) => { if (this.save.quest === QI(id)) this.openRift(i, false) })
+    if (this.save.quest === QI('c6_siege')) this.startSiege(false)
+    if (this.save.quest === QI('c6_boss')) this.wakeGrom(false)
     CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, this.save.quest < QI('c3_crates') ? 0 : this.save.quest > QI('c3_crates') || this.save.flags?.['crate' + i] ? 2 : 1))
   }
 
@@ -351,6 +366,48 @@ export class Game implements EnemyHost, PlayerHost {
     // 밤으로 (자객은 밤에 와요)
     const h = this.hour(); if (h > 5 && h < 20) this.timeShift += (22 - h)
     if (talk) setTimeout(() => this.talk(DIALOG.c5_night_start), 600)
+  }
+
+  // ───── 6장 ─────
+  private riftSpawns: unknown[] = []
+  private clearRiftSpawns() { for (const s of this.riftSpawns) this.enemies.removeSpawn(s); this.riftSpawns = [] }
+  private openRift(i: number, fresh: boolean) {
+    this.clearRiftSpawns()
+    const P = [PLACES.rift1, PLACES.rift2, PLACES.rift3][i]
+    this.world.setRift(i, true)
+    const kinds = ([['mutant', 'spikeblob', 'mutant', 'phantom'], ['toadman', 'mutant', 'phantom', 'spikeblob', 'mutant'], ['mutant', 'phantom', 'golem', 'spikeblob', 'mutant', 'wraith']] as const)[i]
+    kinds.forEach((k, j) => { const a = (j / kinds.length) * Math.PI * 2 + 0.3, r = 7 + (j % 2) * 4; this.riftSpawns.push(this.enemies.addSpawn(k, P.x + Math.cos(a) * r, P.y + Math.sin(a) * r, true, 25 + i, 6)) })
+    if (fresh) { this.shake(0.5); this.fx.ring(new THREE.Vector3(P.x, this.world.groundAt(P.x, P.y), P.y), 0xb050ff, 10, 1.2) }
+  }
+  private closeRift(i: number) {
+    this.clearRiftSpawns()
+    this.world.setRift(i, false)
+    const P = [PLACES.rift1, PLACES.rift2, PLACES.rift3][i]
+    this.fx.pillar(new THREE.Vector3(P.x, this.world.groundAt(P.x, P.y), P.y), 0xd8a0ff, 6, 1.5, 0.6)
+  }
+  private startSiege(fresh: boolean) {
+    this.clearRiftSpawns()
+    const F = PLACES.fort
+    const kinds = ['mutant', 'phantom', 'spikeblob', 'golem', 'mutant', 'wraith', 'toadman', 'mutant'] as const
+    kinds.forEach((k, j) => { const a = (j / kinds.length) * Math.PI * 2, r = 12 + (j % 3) * 3; this.riftSpawns.push(this.enemies.addSpawn(k, F.x + Math.cos(a) * r, F.y + Math.sin(a) * r, true, 27, 5)) })
+    for (let i = 0; i < 3; i++) this.world.setRift(i, true)
+    if (fresh) this.shake(0.7)
+  }
+  private wakeGrom(fresh: boolean) {
+    if (this.enemies.boss()) return
+    this.clearRiftSpawns()
+    this.enemies.removeSpawnsOf('behemoth')
+    const F = PLACES.fort
+    this.enemies.addSpawn('behemoth', F.x, F.y - 2, false, 1)
+    if (fresh) {
+      const fy = this.world.groundAt(F.x, F.y)
+      this.fx.ring(new THREE.Vector3(F.x, fy, F.y - 2), 0xb050ff, 16, 1.4)
+      this.shake(1)
+      this.cine([
+        { from: [F.x + 2, fy + 0.8, F.y + 14], to: [F.x + 1, fy + 1.2, F.y + 10], look: [F.x, fy + 1, F.y - 2], look2: [F.x, fy + 7, F.y - 2], dur: 2.8 },
+        { from: [F.x + 20, fy + 12, F.y + 16], to: [F.x + 14, fy + 8, F.y + 18], look: [F.x, fy + 5, F.y - 2], dur: 2.2 },
+      ], () => this.hint('grom', '그롬의 포효(큰 원)는 멀리 떨어지거나 구르기로 딱 맞춰 피하세요. 완벽 회피하면 그로기 게이지가 크게 차요'))
+    }
   }
 
   private wakeCaptain(fresh: boolean) {
@@ -414,6 +471,21 @@ export class Game implements EnemyHost, PlayerHost {
   playerAlive() { return !this.player.dead }
   hurtPlayer(dmg: number, from: THREE.Vector3) { this.player.hurt(dmg, from) }
   shake(a: number) { if (this.save.settings.hitFx === 'full') this.player.addShake(a) }
+  // ───── 보스전 연출 ─────
+  private bulletT = 0
+  perfectDodge(from: THREE.Vector3) {
+    this.bulletT = 0.9
+    this.hud.perfectFlash()
+    const b = this.enemies.boss()
+    if (b && b.pos.distanceTo(this.player.pos) < 30) b.addStagger(16)
+  }
+  bossEvent(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect') {
+    const TITLE: Partial<Record<string, string>> = { behemoth: '차원의 균열에서 기어 나온 것', boss: '차원문의 파수꾼', guardian: '고대 유적의 수호신', captain: '검은 돛의 선장', morg: '가면 교단의 사도', colossus: '결정의 거신', banditchief: '흑풍채의 두목' }
+    if (kind === 'intro') { this.hud.bossCard(TITLE[e.def.kind] ?? '강대한 적', e.def.name); this.bulletT = Math.max(this.bulletT, 0.6) }
+    if (kind === 'phase2') this.hud.bossCard('분노', e.def.name)
+    if (kind === 'phase3') { this.hud.bossCard('광폭화 — 공격이 훨씬 빨라져요', e.def.name); this.bulletT = 0.8 }
+    if (kind === 'groggy') { this.toast(`${e.def.name}이(가) 쓰러졌어요! 지금 몰아치세요`); this.stopT = Math.max(this.stopT, 0.25) }
+  }
   hitStop(t: number) { if (this.save.settings.hitFx === 'full') this.stopT = Math.max(this.stopT, t) }
   toast(msg: string) { this.hud.toast(msg) }
   hint(id: string, msg: string) { this.hud.hint(id, msg) }
@@ -479,6 +551,9 @@ export class Game implements EnemyHost, PlayerHost {
   private drop(e: Enemy) {
     const r = Math.random
     const k = e.def.kind
+    // 정예·희귀는 금화와 장비를 확실히 더 줘요
+    if (e.rank === 'elite') { this.giveGold(40 + e.lv * 6); this.giveWeapon(r() < 0.25 ? '영웅' : '희귀'); if (r() < 0.6) this.give('mutant_shard', 2) }
+    if (e.rank === 'rare') { this.giveGold(200 + e.lv * 20); this.giveWeapon(r() < 0.35 ? '전설' : '영웅'); this.give('mutant_shard', 4); this.toast(`희귀 몬스터 「${e.def.name}」를 쓰러뜨렸어요!`) }
     if (k === 'wolf') {
       this.giveGold(3 + Math.floor(r() * 4))
       if (r() < 0.5) this.give('wolf_fang')
@@ -518,6 +593,10 @@ export class Game implements EnemyHost, PlayerHost {
       this.give('crystal', 3); this.give('iron_plate', 4)
       this.giveWeapon('전설'); this.giveWeapon('영웅')
       if (r() < 0.4) this.give('g_plate')
+    } else if (k === 'behemoth') {
+      this.giveGold(2400)
+      this.give('iron_plate', 6)
+      this.giveWeapon('전설'); this.giveWeapon('영웅'); this.giveWeapon('영웅')
     } else if (k === 'captain') {
       this.giveGold(900)
       this.give('iron_plate', 4)
@@ -537,6 +616,10 @@ export class Game implements EnemyHost, PlayerHost {
     }
   }
 
+  private riftMatch(target: string | undefined, e: Enemy) {
+    const P = target === 'rift1' ? PLACES.rift1 : target === 'rift2' ? PLACES.rift2 : target === 'rift3' ? PLACES.rift3 : target === 'siege' ? PLACES.fort : null
+    return !!P && !e.isBoss && Math.hypot(e.pos.x - P.x, e.pos.z - P.y) < (target === 'siege' ? 55 : 40)
+  }
   onKill(e: Enemy) {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
     this.side.onKill(e.def.kind)
@@ -544,7 +627,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
     const q = this.quest
-    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45))
+    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45) || this.riftMatch(q.target, e))
     if (q && match) {
       this.save.questCount++
       if (this.save.questCount === (q.count ?? 1)) {
@@ -569,6 +652,15 @@ export class Game implements EnemyHost, PlayerHost {
             if (!mk) return after()
             this.cine([{ from: [mk.pos.x + 7, mk.pos.y + 2.5, mk.pos.z + 7], to: [mk.pos.x + 3.5, mk.pos.y + 1.9, mk.pos.z + 4], look: [mk.pos.x, mk.pos.y + 1.6, mk.pos.z], dur: 2.6 }], after)
           }, 1800)
+        }
+        else if (q.id === 'c6_rift1') { this.closeRift(0); this.talk(DIALOG.c6_rift1_done, () => { this.give('c6_spike', 1); this.advance() }) }
+        else if (q.id === 'c6_rift2') { this.closeRift(1); this.talk(DIALOG.c6_rift2_done, () => this.advance()) }
+        else if (q.id === 'c6_rift3') this.talk(DIALOG.c6_rift3_done, () => { this.advance(); this.startSiege(true) })
+        else if (q.id === 'c6_siege') this.talk(DIALOG.c6_siege_done, () => { this.advance(); this.wakeGrom(true) })
+        else if (q.id === 'c6_boss') {
+          this.toast('요새를 삼키는 자 그롬을 쓰러뜨렸어요!')
+          for (let i = 0; i < 3; i++) this.world.setRift(i, false)
+          setTimeout(() => this.talk(DIALOG.c6_boss_done, () => { this.advance(); this.placeNpcs() }), 1800)
         }
         else if (q.id === 'c5_spar') { this.toast('대련에서 이겼어요!'); setTimeout(() => { this.advance(); this.talk(DIALOG.c5_spar_done) }, 1400) }
         else if (q.id === 'c5_bandits') { this.advance(); this.wakeChief(true) }
@@ -657,6 +749,7 @@ export class Game implements EnemyHost, PlayerHost {
       if (q?.id === 'c2_hazel') return this.talk(DIALOG.c2_hazel, () => this.advance())
       if (q?.id === 'c2_back') return this.talk(DIALOG.c2_back, () => this.advance())
       if (q?.id === 'c4_leona') return this.talk(DIALOG.c4_leona, () => this.advance())
+      if (q?.id === 'c6_quarrel') return this.talk(DIALOG.c6_quarrel, () => { this.advance(); this.placeNpcs(); this.openRift(1, true) })
       if (q?.id === 'c4_after') return this.talk(DIALOG.c4_after, () => { this.advance(); this.placeNpcs() })
       if (q?.id === 'c2_oath') return this.talk(DIALOG.c2_oath, () => {
         this.advance()
@@ -677,6 +770,7 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (npc.id === 'sylvia') {
       if (q?.id === 'c4_sylvia') return this.talk(DIALOG.c4_sylvia, () => { this.advance(); this.placeNpcs() })
+      if (q?.id === 'c6_sylvia') return this.talk(DIALOG.c6_sylvia, () => { this.advance(); this.placeNpcs(); this.openRift(2, true) })
       if (this.side.talk('sylvia')) return
       return this.talk(DIALOG.sylvia_idle)
     }
@@ -686,7 +780,14 @@ export class Game implements EnemyHost, PlayerHost {
         this.hud.banner('5장 「청하성의 그림자」', '완료')
         this.giveGold(1800)
         this.giveWeapon('전설', undefined, '연무진의 선물:')
-        setTimeout(() => this.toast('6장은 다음 업데이트에서 이어져요. 그동안 숨겨진 왕국과 서브 퀘스트를 찾아보세요!'), 3800)
+        setTimeout(() => { this.hud.banner('6장 「국경의 불씨」', '두 나라 사이에서'); this.toast('새 목표: 언덕 정자의 청운자 찾아가기') }, 4200)
+      })
+      if (q?.id === 'c6_end') return this.talk(DIALOG.c6_end, () => {
+        this.advance()
+        this.hud.banner('6장 「국경의 불씨」', '완료')
+        this.giveGold(3000)
+        this.giveWeapon('전설', undefined, '레오나와 연무진의 선물:')
+        setTimeout(() => this.toast('7장은 다음 업데이트에서 이어져요. 그동안 숨겨진 왕국과 서브 퀘스트를 찾아보세요!'), 3800)
       })
       if (this.side.talk('yeon')) return
       return this.talk(DIALOG.yeon_idle)
@@ -698,6 +799,7 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (npc.id === 'cheong') {
       if (q?.id === 'c5_cheong') return this.talk(DIALOG.c5_cheong, () => { this.advance(); this.startNight() })
+      if (q?.id === 'c6_call') return this.talk(DIALOG.c6_call, () => this.advance())
       if (this.side.talk('cheong')) return
       return this.talk(DIALOG.cheong_idle)
     }
@@ -907,6 +1009,18 @@ export class Game implements EnemyHost, PlayerHost {
       const d = n.pos.distanceTo(p)
       if (d < 4) cands.push({ d: d - 0.5, text: `${n.name}과(와) 대화`, run: () => this.talkTo(n) })
     }
+    // 조각배: 바닷가에서 띄우고, 뭍에 닿으면 내려요
+    if (this.player.boat) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2, lx = p.x + Math.sin(a) * 3.5, lz = p.z + Math.cos(a) * 3.5
+        if (this.world.groundAt(lx, lz) > WATER_Y + 0.15) { cands.push({ d: 0, text: '배에서 내리기', run: () => this.leaveBoat(lx, lz) }); break }
+      }
+    } else if (!this.player.ride && this.world.groundAt(p.x, p.z) > WATER_Y - 0.3) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2, sx = p.x + Math.sin(a) * 4, sz = p.z + Math.cos(a) * 4
+        if (this.world.groundAt(sx, sz) < WATER_Y - 0.9) { cands.push({ d: 2.5, text: '조각배 띄우기 (바다로 나가기)', run: () => this.boardBoat(sx, sz, a) }); break }
+      }
+    }
     const ri = this.realm?.interact(p)
     if (ri) cands.push({ d: 1, ...ri })
     const tv = this.travel?.interact(p)
@@ -987,6 +1101,14 @@ export class Game implements EnemyHost, PlayerHost {
         { from: [cx - 8, cy + 3, cz + 10], to: [cx + 2, cy + 2.4, cz + 7], look: [cx + 4, cy + 1.6, cz + 2], dur: 2.4 },
       ], () => this.talk(DIALOG.c5_city, () => { this.advance(); this.startSpar() }))
     }
+    if (q.id === 'c6_fort') {
+      const F = PLACES.fort, fy = this.world.groundAt(F.x, F.y)
+      return this.cine([
+        { from: [F.x + 40, fy + 26, F.y + 50], to: [F.x + 24, fy + 18, F.y + 40], look: [F.x, fy + 4, F.y], dur: 3.2 },
+        { from: [F.x + 9, fy + 2.2, F.y + 8], to: [F.x + 7, fy + 2, F.y + 5], look: [F.x + 5, fy + 1.6, F.y + 3], dur: 2.4 },
+      ], () => this.talk(DIALOG.c6_fort, () => { this.advance(); this.openRift(0, true) }))
+    }
+    if (q.id === 'c6_trail') return this.talk(DIALOG.c6_trail, () => { this.give('c6_letter', 1); this.advance(); this.placeNpcs() })
     if (q.id === 'c5_tent') return this.talk(DIALOG.c5_tent, () => { this.give('c5_order', 1); this.advance() })
     if (q.id === 'c4_trail' || q.id === 'c4_fork' || q.id === 'c4_note') {
       this.fx.ring(new THREE.Vector3(q.marker[0], this.world.groundAt(q.marker[0], q.marker[1]), q.marker[1]), 0x8ad8ff, 5, 1)
@@ -1015,6 +1137,51 @@ export class Game implements EnemyHost, PlayerHost {
     ], () => this.talk(DIALOG.c4_ruin, () => { this.advance(); this.ruinWave(); this.hint('hold', '유적 둘레에서 쏟아지는 괴물을 쓰러뜨려 펠릭스를 지켜요') })) }
     if (q.id === 'c2_tomb') this.talk(DIALOG.c2_tomb, () => { this.advance(); this.wakeGuardian(true) })
     // 'den' 은 굴에 들어가면 진행돼요
+  }
+
+  // ───── 조각배 ─────
+  private boatMesh: THREE.Group | null = null
+  private lastLand = new THREE.Vector3()
+  private makeBoat() {
+    const g = new THREE.Group()
+    const wood = new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.85 })
+    const dark = new THREE.MeshStandardMaterial({ color: 0x4a3220, roughness: 0.9 })
+    // 배 바닥: 반쪽 원통을 늘려 앞뒤를 뾰족하게
+    const hullG = new THREE.CylinderGeometry(0.85, 0.85, 4.2, 14, 6, true, Math.PI / 2, Math.PI)
+    const pos = hullG.getAttribute('position') as THREE.BufferAttribute
+    for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / 2.1, k = 1 - Math.pow(Math.abs(y), 2.4) * 0.85; pos.setX(i, pos.getX(i) * k); pos.setZ(i, pos.getZ(i) * (0.55 + 0.45 * k)) }
+    hullG.computeVertexNormals()
+    const hull = new THREE.Mesh(hullG, new THREE.MeshStandardMaterial({ color: 0x8a5e3a, roughness: 0.85, side: THREE.DoubleSide }))
+    hull.rotation.x = Math.PI / 2; hull.rotation.z = Math.PI; hull.position.y = 0.55
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 24), dark); rim.scale.set(0.82, 2.05, 1); rim.rotation.x = Math.PI / 2; rim.position.y = 0.56
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.08, 0.4), wood); seat.position.set(0, 0.35, -0.3)
+    const seat2 = seat.clone(); seat2.position.z = 1.1
+    for (const sx of [-1, 1]) {
+      const oar = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.4, 6), wood); oar.rotation.z = sx * 1.15; oar.position.set(sx * 1.25, 0.25, -0.2)
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.22), wood); blade.position.set(sx * 2.25, -0.2, -0.2); blade.rotation.z = sx * 1.15
+      g.add(oar, blade)
+    }
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffd080, emissive: 0xffb040, emissiveIntensity: 2 })); lamp.position.set(0, 0.9, 1.9)
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 5), dark); post.position.set(0, 0.65, 1.9)
+    g.add(hull, rim, seat, seat2, post, lamp)
+    g.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.castShadow = true })
+    return g
+  }
+  private boardBoat(x: number, z: number, yaw: number) {
+    this.lastLand.copy(this.player.pos)
+    this.boatMesh ??= this.makeBoat()
+    this.scene.add(this.boatMesh)
+    this.player.boat = this.boatMesh
+    this.player.pos.set(x, WATER_Y, z)
+    this.player.yaw = yaw
+    this.fx.ring(new THREE.Vector3(x, WATER_Y + 0.05, z), 0xbfe8ff, 3, 0.5)
+    this.hint('boat', '조각배: 방향키로 노를 저어요. 뭍 가까이에서 상호작용(E)으로 내릴 수 있어요. 섬에도 갈 수 있어요!')
+  }
+  private leaveBoat(x: number, z: number) {
+    if (this.boatMesh) this.scene.remove(this.boatMesh)
+    this.player.boat = null
+    this.player.pos.set(x, this.world.groundAt(x, z), z)
+    this.persist()
   }
 
   // ───── 감정 표현 ─────
@@ -1054,7 +1221,7 @@ export class Game implements EnemyHost, PlayerHost {
     r.hemi.color.set(mix(0x5a6aa8, 0xcfe6ff, 0xffd0b0))
     r.sun.intensity = 0.2 + d * 2.4
     r.sun.color.set(mix(0x9fb4ff, 0xfff1d6, 0xffa860))
-    this.fogBase = 260 + d * 120
+    this.fogBase = (260 + d * 120) * (PERF.potato ? 0.6 : 1)
     ;(r.scene.fog as THREE.Fog).far = this.fogBase
   }
 
@@ -1393,7 +1560,7 @@ export class Game implements EnemyHost, PlayerHost {
 
   persist() {
     const p = this.player
-    const pos = p.dead ? CITY_SPAWN : p.pos
+    const pos = p.dead ? CITY_SPAWN : p.boat ? this.lastLand : p.pos
     this.save.pos = [pos.x, pos.y, pos.z]
     this.save.fog = this.fog?.serialize()
     writeSave(this.save)
@@ -1414,9 +1581,12 @@ export class Game implements EnemyHost, PlayerHost {
     // 타격 정지
     let dt = rawDt
     if (this.stopT > 0) { this.stopT -= rawDt; dt = rawDt * 0.15 }
+    // 완벽 회피 슬로모션: 적만 느려져요
+    let edt = dt
+    if (this.bulletT > 0) { this.bulletT -= rawDt; edt = dt * 0.22 }
 
     this.player.update(dt, rawDt)
-    this.enemies.update(this.cut ? 0 : dt, this.t, this.camera)
+    this.enemies.update(this.cut ? 0 : edt, this.t, this.camera)
     // 적과 겹치지 않게 밀어내기
     const pp = this.player.pos
     for (const e of this.enemies.enemies) {

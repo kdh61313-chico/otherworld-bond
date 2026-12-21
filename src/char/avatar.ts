@@ -9,7 +9,7 @@ import { WEAPON_LOOKS, buildHeld } from './weapons'
 import type { Look, OutfitSrc } from '../save'
 import { deformFace, eyeTexture, skinTexture, hasMakeup } from './face'
 import { buildHat, buildEarrings, buildDeco, buildTie } from './accessories'
-import { furTail, animalEar, curvedHorn } from './traits'
+import { furTail, animalEar, curvedHorn, elfEar, dragonWing } from './traits'
 
 export type Anim =
   | 'idle' | 'combat' | 'walk' | 'run' | 'sprint' | 'jump' | 'djump' | 'fall' | 'glide' | 'land'
@@ -160,6 +160,7 @@ export class Avatar {
   private handL: THREE.Object3D | null = null
   private tail: THREE.Object3D | null = null
   private tailJoints: THREE.Group[] = []
+  private wings: THREE.Group | null = null
   private flash = 0
   private flashMats: THREE.MeshStandardMaterial[] = []
   private dress: { accent: THREE.Color; hairColor: THREE.Color; hairStyle: number; f: boolean } | null = null
@@ -366,13 +367,21 @@ export class Avatar {
     const hairMat = stdMat(hair.getHex(), { roughness: 0.8 })
     void hp
     if (this.race === 'elf') {
+      // 엘프: 길고 뾰족한 귀, 이마의 은빛 잎 장식
+      const inner = stdMat(0xe8a898, { roughness: 0.7 }); inner.color.multiply(skin)
       for (const sx of [-1, 1]) {
-        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.13, 8), skinMat)
-        ear.scale.z = 0.45
-        ear.rotation.z = -sx * 1.25
-        ear.rotation.y = sx * 0.3
-        at(ear, sx * 0.085, 0.095, -0.01)
+        const ear = elfEar({ len: 0.15, skin: skinMat, inner })
+        ear.scale.x = sx
+        ear.rotation.set(0.15, -sx * 0.55, sx * 0.42)
+        at(ear, sx * 0.075, 0.095, -0.015)
       }
+      const leafM = stdMat(0xd8e4e0, { roughness: 0.3, metalness: 0.7 })
+      const gem = new THREE.MeshStandardMaterial({ color: 0x7affc8, emissive: 0x2ad89a, emissiveIntensity: 1.4 })
+      const band = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.004, 5, 28, Math.PI * 1.15), leafM)
+      band.rotation.set(-0.25, 0, Math.PI * -0.075 + Math.PI); band.scale.set(1, 0.92, 1)
+      at(band, 0, 0.16, 0.0)
+      const g0 = new THREE.Mesh(new THREE.OctahedronGeometry(0.012, 0), gem); g0.scale.y = 1.5
+      at(g0, 0, 0.165, 0.098)
     }
     if (this.race === 'beast' || this.race === 'yokai') {
       // 여우·늑대 귀와 털 꼬리. 요괴(구미호 혈통)는 끝이 흰 꼬리가 셋이에요
@@ -398,7 +407,7 @@ export class Avatar {
       }
       const ps = socket(pelvis)
       t.position.set(0, -0.03, -0.12)
-      t.rotation.x = 1.45
+      t.rotation.x = 1.2
       ps.add(t)
       this.tail = t
       this.tailJoints = joints
@@ -443,15 +452,71 @@ export class Avatar {
       this.tail = root
       this.tailJoints = joints
     }
+    if (this.race === 'dwarf') {
+      // 드워프: 수염에 금속 고리, 이마에 룬 새긴 머리띠
+      const gold = stdMat(0xc89a40, { roughness: 0.35, metalness: 0.8 })
+      if (!this.dress?.f) for (const [x, y] of [[-0.03, -0.015], [0.03, -0.015], [0, -0.045]] as const) {
+        const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.02, 10, 1, true), gold)
+        at(ring, x, y, 0.105)
+      }
+      const rune = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.007, 5, 28, Math.PI), stdMat(0x5a4a3a, { roughness: 0.6, metalness: 0.5 }))
+      rune.rotation.set(-0.15, 0, Math.PI); at(rune, 0, 0.14, 0.005)
+      const stone = new THREE.Mesh(new THREE.OctahedronGeometry(0.014, 0), new THREE.MeshStandardMaterial({ color: 0xff9a40, emissive: 0xc05010, emissiveIntensity: 1.2 }))
+      at(stone, 0, 0.145, 0.1)
+    }
+    if (this.race === 'dragon' && chest) {
+      // 용인: 등에 접힌 작은 날개, 뺨의 비늘
+      const boneM = stdMat(0x22302a, { roughness: 0.45 })
+      const memM = stdMat(0x3a6a52, { roughness: 0.6, side: THREE.DoubleSide })
+      const cs = socket(chest)
+      const wings = new THREE.Group()
+      for (const sx of [-1, 1]) {
+        const w = dragonWing({ span: 0.42, bone: boneM, skin: memM })
+        w.scale.x = sx
+        w.rotation.set(0.25, -sx * 0.9, sx * 0.25)
+        w.position.set(sx * 0.07, 0.06, -0.13)
+        wings.add(w)
+      }
+      cs.add(wings)
+      this.wings = wings
+      const scaleM = stdMat(0x3f7a5a, { roughness: 0.4, metalness: 0.2 })
+      for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) {
+        const sc = new THREE.Mesh(new THREE.CircleGeometry(0.009, 6), scaleM)
+        sc.rotation.y = sx * 1.25
+        at(sc, sx * 0.083, 0.06 - k * 0.016, 0.03 - k * 0.006)
+      }
+    }
     if (this.race === 'machina') {
-      const glow = new THREE.MeshStandardMaterial({ color: 0x5ff0ff, emissive: 0x2fd0ff, emissiveIntensity: 2 })
-      const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.03), glow)
-      at(visor, 0, 0.1, 0.09)
+      // 기계인: 얼굴의 빛나는 이음선, 귀 대신 원형 장치, 등의 배열 장치, 가슴의 코어
+      const glow = new THREE.MeshStandardMaterial({ color: 0x5ff0ff, emissive: 0x2fd0ff, emissiveIntensity: 2.2 })
+      const metal = stdMat(0x8a94a4, { roughness: 0.3, metalness: 0.85 })
+      const dark = stdMat(0x2a3038, { roughness: 0.4, metalness: 0.7 })
+      for (const sx of [-1, 1]) {
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.042, 0.025, 20), metal); disc.rotation.z = Math.PI / 2
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.026, 0.005, 6, 20), glow); ring.rotation.y = Math.PI / 2
+        at(disc, sx * 0.09, 0.09, -0.01); at(ring, sx * 0.104, 0.09, -0.01)
+        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.07, 0.03), dark); fin.rotation.x = -0.5
+        at(fin, sx * 0.095, 0.14, -0.035)
+        const seam = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.05, 0.004), glow); seam.rotation.z = sx * 0.2
+        at(seam, sx * 0.05, 0.05, 0.095)
+      }
       if (chest) {
         const cs = socket(chest)
-        const core = new THREE.Mesh(new THREE.CircleGeometry(0.035, 16), glow)
-        core.position.set(0, 0.05, 0.14)
-        cs.add(core)
+        const core = new THREE.Mesh(new THREE.CircleGeometry(0.032, 20), glow); core.position.set(0, 0.05, 0.145)
+        const rim = new THREE.Mesh(new THREE.TorusGeometry(0.042, 0.008, 6, 24), metal); rim.position.set(0, 0.05, 0.142)
+        cs.add(core, rim)
+        // 등: 동력 장치 (빛나는 분사구 두 개와 펼친 방열판)
+        const pack = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.24, 0.08), dark); pack.position.set(0, 0.07, -0.16)
+        const plate = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.18, 0.01), metal); plate.position.z = -0.045; pack.add(plate)
+        const ln = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.14, 0.004), glow); ln.position.z = -0.052; pack.add(ln)
+        for (const sx of [-1, 1]) {
+          const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.07, 12), metal); noz.position.set(sx * 0.06, -0.14, -0.01)
+          const fl = new THREE.Mesh(new THREE.CircleGeometry(0.024, 12), glow); fl.rotation.x = Math.PI / 2; fl.position.set(sx * 0.06, -0.176, -0.01)
+          const fin = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.2, 0.06), dark); fin.position.set(sx * 0.13, 0.04, 0); fin.rotation.z = -sx * 0.5
+          const fg = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.16, 0.004), glow); fg.position.set(0, 0, -0.032); fin.add(fg)
+          pack.add(noz, fl, fin)
+        }
+        cs.add(pack)
       }
     }
   }
@@ -589,6 +654,7 @@ export class Avatar {
       if (this.tailJoints.length) this.tailJoints.forEach((j, k) => { const i = k % 9, w = Math.floor(k / 9); j.rotation.z = Math.sin(tm * 2.2 - i * 0.5 + w * 1.3) * (0.03 + i * 0.014) })
       else this.tail.rotation.z = Math.sin(tm * 2.5) * 0.18
     }
+    if (this.wings) { const tm = performance.now() / 1000; this.wings.children.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (0.9 + Math.sin(tm * 1.6) * 0.06) }) }
     if (this.vrm) {
       // 저절로 눈 깜빡이기
       const em = this.vrm.expressionManager
