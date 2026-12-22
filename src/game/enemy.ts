@@ -11,7 +11,7 @@ import { desertK, snowK, swampK, wasteK, volcanoK, jungleK, mushroomK, eastK } f
 import { PERF } from '../engine/perf'
 
 export interface EnemyHost {
-  bossEvent?(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect'): void
+  bossEvent?(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon'): void
   world: World
   fx: Effects
   playerPos: THREE.Vector3
@@ -42,19 +42,27 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   corsair: { file: 'enemies/Anne.glb', height: 1.78, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
   captain: { file: 'enemies/Captain_Barbarossa.glb', height: 2.9, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
   // ── 4장 ──
-  cultist: { file: 'enemies/Henry.glb', height: 1.86, tint: 0x8e8aa6, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  cultist: { file: 'enemies/RPG_Mage.glb', height: 1.95, tint: 0x8e8aa6, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: 'Spellcast_Shoot', heavy: 'Spellcast_Long', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
   wraith: { file: 'enemies/Tribal.glb', height: 2.3, tint: 0xc4b8e8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   morg: { file: 'enemies/Henry.glb', height: 2.7, tint: 0x5a5470, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
-  duelist: { file: 'enemies/Henry.glb', height: 1.84, tint: 0xd8e4ff, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
-  bandit: { file: 'enemies/Henry.glb', height: 1.86, tint: 0x7a6250, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
-  banditchief: { file: 'enemies/Henry.glb', height: 2.75, tint: 0x4a3a30, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Punch', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
-  assassin: { file: 'enemies/Anne.glb', height: 1.78, tint: 0x2c2a34, clips: { idle: 'Idle', walk: 'Walk', run: 'Run', attack: 'Sword', heavy: 'Sword', hit: 'HitReact', dead: 'Death', roar: 'Jump' } },
+  duelist: { file: 'enemies/RPG_Knight.glb', height: 1.95, tint: 0xd8e4ff, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Slice_Diagonal', heavy: '1H_Melee_Attack_Stab', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  bandit: { file: 'enemies/RPG_Rogue.glb', height: 1.9, tint: 0x9a7a60, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: 'Dualwield_Melee_Attack_Chop', heavy: 'Dualwield_Melee_Attack_Stab', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  banditchief: { file: 'enemies/RPG_Barbarian.glb', height: 2.9, tint: 0xa08a78, clips: { idle: '2H_Melee_Idle', walk: 'Walking_A', run: 'Running_A', attack: '2H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spinning', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  assassin: { file: 'enemies/RPG_Rogue.glb', height: 1.88, tint: 0x707088, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: 'Dualwield_Melee_Attack_Stab', heavy: 'Dualwield_Melee_Attack_Slice', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
   colossus: { file: 'enemies/Orc.glb', height: 7.4, tint: 0x9a7ae6, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   fox: { file: 'enemies/Fox.glb', height: 1.15, tint: 0xd07040, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack', heavy: 'Attack', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
   bison: { file: 'enemies/Bull.glb', height: 2.1, tint: 0xe0b080, clips: { idle: 'Idle', walk: 'Walk', run: 'Gallop', attack: 'Attack_Headbutt', heavy: 'Attack_Kick', hit: 'Idle_HitReact_Left', dead: 'Death', roar: 'Idle_2' } },
   skrogue: { file: 'enemies/Skeleton_Rogue.glb', height: 1.8, tint: 0xd8ccb8, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt', attack: '1H_Melee_Attack_Stab', heavy: '1H_Melee_Attack_Slice_Diagonal' } },
   skmage: { file: 'enemies/Skeleton_Mage.glb', height: 1.9, tint: 0xd0c8d8, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', hit: 'Hit_A', dead: 'Death_A', roar: 'Taunt', attack: 'Spellcast_Shoot', heavy: 'Spellcast_Raise' } },
   skullghost: { file: 'enemies/Ghost_Skull.glb', height: 2.1, tint: 0x9ab8a8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  darkknight: { file: 'enemies/RPG_Knight.glb', height: 2.0, tint: 0x9090a4, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '1H_Melee_Attack_Chop', heavy: 'Block_Attack', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  greatknight: { file: 'enemies/RPG_Knight2H.glb', height: 2.1, tint: 0x8a7a90, clips: { idle: '2H_Melee_Idle', walk: 'Walking_A', run: 'Running_A', attack: '2H_Melee_Attack_Chop', heavy: '2H_Melee_Attack_Spin', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  berserker: { file: 'enemies/RPG_Barbarian.glb', height: 2.05, tint: 0xb8a890, clips: { idle: '2H_Melee_Idle', walk: 'Walking_A', run: 'Running_A', attack: '2H_Melee_Attack_Slice', heavy: '2H_Melee_Attack_Spinning', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  crossbowman: { file: 'enemies/RPG_Crossbow.glb', height: 1.85, tint: 0x8a7a6a, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: '2H_Ranged_Shoot', heavy: '2H_Ranged_Shoot', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  raider: { file: 'enemies/RPG_BarbarianDual.glb', height: 2.1, tint: 0x8ab070, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: 'Dualwield_Melee_Attack_Chop', heavy: 'Dualwield_Melee_Attack_Slice', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  warlock: { file: 'enemies/RPG_Mage.glb', height: 1.95, tint: 0x6a4a8a, clips: { idle: 'Idle', walk: 'Walking_A', run: 'Running_A', attack: 'Spellcast_Shoot', heavy: 'Spellcast_Long', hit: 'Hit_A', dead: 'Death_A', roar: 'Cheer' } },
+  devourer: { file: 'enemies/Demon.glb', height: 9.5, tint: 0x3a2a4a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  tendril: { file: 'enemies/Squidle.glb', height: 4.4, tint: 0x4a2a5a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   behemoth: { file: 'enemies/Dragon_Evolved.glb', height: 6.4, tint: 0x5a4a6a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   snowyeti: { file: 'enemies/Yeti.glb', height: 2.7, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   sporeking: { file: 'enemies/Mushroom_King.glb', height: 2.6, tint: 0x9a7a9a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
@@ -69,7 +77,7 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   mushbrute: { file: 'enemies/Mushnub_Evolved.glb', height: 2.2, tint: 0xa07a7a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   phantom: { file: 'enemies/Ghost.glb', height: 2.2, tint: 0x9aa8c8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
 }
-const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain', 'cultist', 'morg', 'duelist', 'bandit', 'banditchief', 'assassin']
+const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain', 'morg']
 // 회색 가면 (결사원과 부단장 얼굴에 씌워요)
 function maskMesh(size: number) {
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 80
@@ -297,14 +305,14 @@ export function buildModel(kind: EnemyKind) {
     spike(find(/LowerArm\.?L|Forearm\.?L/i), 2, 0.2 * big, new THREE.Vector3(0, 0.3, -1), 0.8)
     spike(find(/LowerArm\.?R|Forearm\.?R/i), 2, 0.2 * big, new THREE.Vector3(0, 0.3, -1), 0.8)
     spike(find(/^Head$|Head$/i), 2, 0.22 * big, new THREE.Vector3(0, 1, -0.5), 0.6)
-  } else if (kind === 'boss' || kind === 'colossus' || kind === 'behemoth') {
+  } else if (kind === 'boss' || kind === 'colossus' || kind === 'behemoth' || kind === 'devourer') {
     const crystal = new THREE.MeshStandardMaterial({ color: 0xc58cff, emissive: 0x7a2fd0, emissiveIntensity: 1.4, roughness: 0.25, metalness: 0.1 })
-    const n = kind === 'boss' ? 7 : kind === 'behemoth' ? 14 : 9
+    const n = kind === 'boss' ? 7 : kind === 'behemoth' || kind === 'devourer' ? 16 : 9
     for (let i = 0; i < n; i++) {
-      const c = new THREE.Mesh(new THREE.OctahedronGeometry(kind === 'boss' ? 0.22 : kind === 'colossus' ? 0.4 : kind === 'behemoth' ? 0.55 : 0.1, 0), crystal)
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(kind === 'boss' ? 0.22 : kind === 'colossus' ? 0.4 : kind === 'behemoth' || kind === 'devourer' ? 0.7 : 0.1, 0), crystal)
       const a = (i / n) * Math.PI - Math.PI / 2
       if (kind === 'boss') c.position.set(Math.sin(a) * 0.35, spec.height * 0.92 + Math.cos(a) * 0.12, -0.9 + i * 0.28)
-      else if (kind === 'behemoth') { c.position.set(Math.sin(a) * 1.1, spec.height * (0.55 + (i % 4) * 0.08), -0.9 - (i % 3) * 0.35); c.scale.set(1, 1.8 + (i % 3) * 0.5, 1); c.rotation.x = -0.5 }
+      else if (kind === 'behemoth' || kind === 'devourer') { c.position.set(Math.sin(a) * 1.1, spec.height * (0.55 + (i % 4) * 0.08), -0.9 - (i % 3) * 0.35); c.scale.set(1, 1.8 + (i % 3) * 0.5, 1); c.rotation.x = -0.5 }
       else if (kind === 'colossus') c.position.set(Math.sin(a) * 1.3, spec.height * 0.74 + Math.cos(a) * 0.5, -0.7 - Math.abs(Math.cos(a)) * 0.2)
       else c.position.set(Math.sin(a) * 0.32, spec.height * 0.78 + Math.cos(i) * 0.08, -0.18)
       c.scale.y = 2.4
@@ -737,6 +745,70 @@ export class Enemy {
       if (r < 0.55) return this.startAttack('wing', 0.85 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 8, yaw, arc: 2.6 }])
       if (r < 0.75) return this.startAttack('charge', 1.0 * sp, atk * 1.3, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 26, w: 5 }])
       return this.startAttack('slam', 1.2 * sp, atk * 1.4, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 9 }])
+    }
+    // ── RPG 사람형 적 ──
+    const sc = this.def.scale
+    if (k === 'crossbowman' || k === 'warlock') {
+      // 멀리서 쏘고, 가까이 오면 뒤로 물러나요
+      if (dist < 4.5 && Math.random() < 0.5) return this.startAttack('kick', 0.5, atk * 0.8, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3, yaw, arc: 1.6 }])
+      if (k === 'warlock' && Math.random() < 0.4) return this.startAttack('hex', 1.0, atk * 1.2, [{ kind: 'circle', x: p.x, z: p.z, r: 2.8 }])
+      if (k === 'warlock') return this.startAttack('bolt', 0.8, atk, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 16, w: 1.4 }])
+      return Math.random() < 0.3
+        ? this.startAttack('volley', 1.0, atk * 0.8, [-0.25, 0, 0.25].map((d) => ({ kind: 'rect' as const, x: this.pos.x, z: this.pos.z, yaw: yaw + d, len: 16, w: 1.1 })))
+        : this.startAttack('bolt', 0.75, atk, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 17, w: 1.2 }])
+    }
+    if (k === 'darkknight') {
+      const r = Math.random()
+      if (r < 0.25) return this.startAttack('lunge', 0.8, atk * 1.25, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 7, w: 2 }])
+      if (r < 0.45) return this.startAttack('heavy', 0.95, atk * 1.35, [{ kind: 'circle', x: fx(1.8), z: fz(1.8), r: 2.4 }])
+      return this.startAttack('chop', 0.6, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3.2, yaw, arc: 1.4 }])
+    }
+    if (k === 'greatknight' || k === 'berserker' || k === 'banditchief') {
+      const r = Math.random()
+      if (r < 0.3) return this.startAttack('spin', 1.0, atk * 1.2, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 3.6 * sc }])
+      if (r < 0.5 && dist > 4) return this.startAttack('leap', 1.0, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3 }])
+      if (r < 0.7) return this.startAttack('cleave', 0.85, atk * 1.15, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 5.5 * sc, w: 2.4 }])
+      return this.startAttack('slash', 0.65, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3.4 * sc, yaw, arc: 2 }])
+    }
+    if (k === 'bandit' || k === 'assassin' || k === 'raider' || k === 'skrogue' || k === 'duelist') {
+      const r = Math.random()
+      if (r < 0.28) return this.startAttack('lunge', 0.6, atk * 1.2, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 6, w: 1.6 }])
+      if (r < 0.42) return this.startAttack('spin', 0.75, atk * 1.1, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 3 }])
+      return this.startAttack('slash', 0.5, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 2.9 * sc, yaw, arc: 1.5 }])
+    }
+    if (k === 'tendril') {
+      // 촉수: 제자리에서 내리치거나 휩쓸어요
+      return Math.random() < 0.5
+        ? this.startAttack('slam', 1.0, atk, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 7, w: 2.2 }])
+        : this.startAttack('swipe', 1.1, atk * 0.9, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 5.5, yaw, arc: 2.6 }])
+    }
+    if (k === 'devourer') {
+      const sp = this.tempo()
+      const r = Math.random()
+      if (r < 0.16) { this.host.bossEvent?.(this, 'summon'); return this.startAttack('quake', 1.3 * sp, atk * 0.9, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 9 }]) }
+      if (this.phase2 && r < 0.34) {
+        // 삼키기: 넓은 원 안에서 가운데만 빼고 전부 (고리 모양 안전지대)
+        const shapes: Shape[] = []
+        for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; shapes.push({ kind: 'circle', x: this.pos.x + Math.cos(a) * 14, z: this.pos.z + Math.sin(a) * 14, r: 4 }) }
+        for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.3; shapes.push({ kind: 'circle', x: this.pos.x + Math.cos(a) * 6.5, z: this.pos.z + Math.sin(a) * 6.5, r: 3 }) }
+        return this.startAttack('crystals', 1.4 * sp, atk * 1.4, shapes)
+      }
+      if (r < 0.5) return this.startAttack('runes', 1.2 * sp, atk * 1.2, [-0.6, -0.2, 0.2, 0.6].map((d) => ({ kind: 'rect' as const, x: this.pos.x, z: this.pos.z, yaw: yaw + d, len: 32, w: 3 })))
+      if (r < 0.68) {
+        const shapes: Shape[] = []
+        for (let i = 0; i < 9; i++) { const a = Math.random() * Math.PI * 2, d = i === 0 ? 0 : 3 + Math.random() * 9; shapes.push({ kind: 'circle', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: 2.6 }) }
+        return this.startAttack('tentacle', 1.15 * sp, atk * 1.1, shapes)
+      }
+      if (r < 0.84) return this.startAttack('breath', 1.25 * sp, atk * 1.3, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 24, yaw, arc: 0.9 }])
+      return this.startAttack('slam', 1.1 * sp, atk * 1.5, [{ kind: 'circle', x: fx(5), z: fz(5), r: 8 }])
+    }
+    // ── 보스가 아닌 그 밖의 몬스터: 몸집에 맞는 작은 공격 ──
+    if (!isBoss(k)) {
+      const r = Math.random()
+      const reach = Math.max(2.4, this.def.range + 0.4)
+      if (r < 0.2) return this.startAttack('heavy', 0.95, atk * 1.35, [{ kind: 'circle', x: fx(reach * 0.6), z: fz(reach * 0.6), r: 1.6 + sc }])
+      if (r < 0.34 && dist > 3) return this.startAttack('lunge', 0.7, atk * 1.15, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 4 + sc * 2, w: 1.4 + sc * 0.5 }])
+      return this.startAttack('bite', 0.55, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: reach, yaw, arc: 1.5 }])
     }
     // 보스
     const speedUp = this.tempo()

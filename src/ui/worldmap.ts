@@ -1,6 +1,7 @@
 // 대륙 전체 양피지 지도: 32m마다 땅 높이를 재서 바탕을 칠하고, 길·나라 경계·도시·이름난 곳을 잉크로 그려요.
 // 처음 한 번만 그리고 미니맵과 큰 지도가 같이 써요. 교역 도시 일대는 자세한 지도(mapart)를 위에 겹쳐요.
 import { heightAt, fbm, WATER_Y } from '../world/terrain'
+import { coastLines, terrainArt, seaLife, compass, frame, cartouche } from './mapdeco'
 import { RIVERS, BRIDGES, roadDist } from '../world/continent'
 import { PATHS } from '../world/terrain'
 import { WORLD, NATIONS, CTOWNS, LANDMARKS, LAKES, nationAt, roadSegs, mountainAmt, desertK, snowK, swampK, wasteK, lakeAt, forestK, jungleK, type CTown } from '../world/continent'
@@ -66,12 +67,8 @@ export function paintWorld(): HTMLCanvasElement {
   x.imageSmoothingEnabled = true
   x.drawImage(small, 0, 0, gw * G * WS, gh * G * WS)
 
-  // 2) 해안선과 호숫가: 높이가 물높이를 지나는 곳에 잉크 점
-  x.fillStyle = 'rgba(58, 36, 18, 0.75)'
-  for (let j = 1; j < gh - 1; j++) for (let i = 1; i < gw - 1; i++) {
-    const a = Hh(i, j) > WATER_Y, b2 = Hh(i + 1, j) > WATER_Y, c2 = Hh(i, j + 1) > WATER_Y
-    if (a !== b2 || a !== c2) x.fillRect(i * G * WS - 1, j * G * WS - 1, 2.4, 2.4)
-  }
+  // 2) 해안선: 바다 쪽 물결 등고선 몇 겹과 굵은 잉크 해안선
+  coastLines(x, hg, gw, gh, G * WS)
   for (const l of LAKES) { x.beginPath(); x.ellipse(px(l.x), pz(l.z), l.r * WS * 0.92, l.r * WS * 0.8, 0, 0, 7); x.strokeStyle = 'rgba(58,36,18,0.35)'; x.lineWidth = 1; x.stroke() }
 
   // 강: 파란 잉크 선 (하류로 갈수록 굵게), 이름
@@ -89,20 +86,9 @@ export function paintWorld(): HTMLCanvasElement {
   for (const [n, sx, sz] of [['서쪽 큰바다', -10000, -2500], ['북쪽 얼음바다', -200, -8900], ['동쪽 해', 9250, -2300], ['남쪽 청파해', 0, 2300], ['안쪽 바다', 4000, -4000]] as const) x.fillText(n, px(sx), pz(sz))
   x.restore()
 
-  // 3) 산 봉우리 그림
-  let seed = 3
-  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  for (let k = 0; k < 2600; k++) {
-    const wx = WORLD.minX + rand() * WW, wz = WORLD.minZ + rand() * WH
-    const m = mountainAmt(wx, wz)
-    if (m < 90 || heightAt(wx, wz) < 20) continue
-    const X = px(wx), Z = pz(wz), s = 4 + Math.min(6, m / 60)
-    x.beginPath(); x.moveTo(X - s, Z + s * 0.6); x.lineTo(X, Z - s); x.lineTo(X + s, Z + s * 0.6)
-    x.fillStyle = snowK(wx, wz) > 0.4 || m > 260 ? 'rgba(246,244,236,0.9)' : 'rgba(176,150,112,0.85)'; x.fill()
-    x.strokeStyle = 'rgba(58,36,18,0.7)'; x.lineWidth = 1; x.stroke()
-    x.beginPath(); x.moveTo(X, Z - s); x.lineTo(X + s * 0.3, Z + s * 0.6); x.strokeStyle = 'rgba(58,36,18,0.35)'; x.stroke()
-  }
-
+  // 3) 산맥·숲·사막·늪 그림 (손으로 그린 지도처럼, 위에서 아래 순서로 겹쳐요)
+  terrainArt(x, WORLD.minX, WORLD.minZ, WW, WH, px, pz, 1, 3, 26000)
+  seaLife(x, WORLD.minX, WORLD.minZ, WW, WH, px, pz, 1.2)
   // 4) 나라 경계: 칸마다 나라가 바뀌는 변의 가운데를 이어 매끈한 선으로 그려요
   drawBorders(x, WORLD.minX, WORLD.minZ, WORLD.maxX, WORLD.maxZ, 64, px, pz, 1)
 
@@ -123,6 +109,10 @@ export function paintWorld(): HTMLCanvasElement {
     x.fillStyle = 'rgba(120, 30, 24, 0.5)'
     x.fillText(n.name.split('').join(' '), px(n.x), pz(n.z) + (n.id === 'east' || n.id === 'west' ? 70 : 46))
   }
+  // 8) 나침반, 제목 두루마리, 장식 테두리
+  compass(x, W - 120, H - 130, 62)
+  cartouche(x, W / 2, 60, 420, '이 계 연  대 륙 전 도', '— 동서의 왕국과 바다 건너 섬들 —')
+  frame(x, W, H, 26)
   cache = c
   return c
 }

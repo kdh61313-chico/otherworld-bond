@@ -1,4 +1,5 @@
 // 서브 퀘스트: 마을 사람 부탁, 인물 개인 이야기, 의뢰 게시판, 숨은 연쇄 퀘스트
+import { boardBonus } from './guilds'
 import * as THREE from 'three'
 import { QUESTS, type Rarity } from '../data'
 import { ITEMS } from '../items'
@@ -209,6 +210,8 @@ QITEM('c4_note', '제단의 쪽지', '「보름 밤. 첫 번째 문. 서쪽 왕�
 QITEM('c4_token', '붉은 옻칠 패', '가면 쓴 손님이 떨어뜨린 동쪽 제국의 패')
 QITEM('c5_order', '관아의 밀서', '「패는 서쪽 손님에게 넘길 것. 값은 관아가 치른다.」 천룡위와 청하 관아의 인장이 찍혀 있다')
 QITEM('c6_spike', '천룡위의 쇠못', '첫째 문 자리에 박혀 있던 붉은 용 문양의 쇠못. 너무 눈에 띄는 곳에 있었다')
+QITEM('c7_shard', '가면 문양 봉인석', '동쪽 봉인 기둥에서 떨어진 돌조각. 회색 가면의 문양이 새겨져 있다')
+QITEM('orban_note', '오르반의 조사 수첩', '오르반이 20년 동안 적어 온 수첩. 마지막 장에 「결정 넷, 동서남북」이라고 적혀 있다')
 QITEM('c6_letter', '가면의 지령서', '「첫 문에는 제국의 쇠못을, 둘째 문에는 왕국의 깃털을.」 가면 문양과 청하 관아의 인장')
 QITEM('c4_letter', '반쯤 탄 편지', '「…천룡위께 올림. 서쪽의 문돌은 모두 모았사옵니다. 보름 밤, 유적에서…」')
 ITEMS.g_dawnbell = { id: 'g_dawnbell', name: '새벽 종 노리개', type: 'armor', gear: 'trinket', rarity: '전설', desc: '백 년 만에 울린 종에서 떨어진 노리개', price: 2000, hp: 10, atk: 8, crit: 4 }
@@ -377,7 +380,7 @@ export class SideQuests {
     for (let i = 0; i < 3 && pool.length; i++) out.push(pool.splice((seed >>> (i * 5)) % pool.length, 1)[0])
     return out
   }
-  private boardGold(b: BoardDef) { return Math.round(b.gold * (1 + this.s.level / 25)) }
+  private boardGold(b: BoardDef) { return Math.round(b.gold * (1 + this.s.level / 25) * boardBonus(this.s)) }
 
   openBoard() {
     this.g.setDialogOpen(true)

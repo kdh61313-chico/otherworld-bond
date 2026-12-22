@@ -63,6 +63,7 @@ export class World {
     this.buildDen()
     this.buildOutposts()
     this.buildFort()
+    this.buildGate7()
     this.buildCoast()
     this.buildSecrets()
     this.exitPortal = this.buildDungeon()
@@ -1010,6 +1011,153 @@ export class World {
     }
   }
   setRift(i: number, on: boolean) { const r = this.rifts[i]; if (r) r.visible = on }
+
+  // ───── 7장: 태초의 문 (대륙 한가운데의 큰 유적) ─────
+  private g7 = { open: 0, target: 0, neon: 0, neonT: 0, seals: [] as { beam: THREE.Mesh; rune: THREE.Mesh; on: boolean; done: boolean }[], disc: null as THREE.Mesh | null, rim: null as THREE.Mesh | null, light: null as THREE.PointLight | null, neonM: null as THREE.Mesh | null, motes: null as THREE.Points | null }
+  private buildGate7() {
+    const g = new THREE.Group()
+    const b = new Batcher()
+    const { x: gx, y: gz } = PLACES.gate7
+    const gy = heightAt(gx, gz)
+    const at = (x: number, z: number, ry = 0, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, heightAt(x, z), z), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(s, s, s))
+    let seed = 77
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    // 넓은 돌바닥 (세 겹 계단식 원)
+    const stone = this.tileMat('Floor_UnevenBrick', 0x9a948a, 0.35)
+    for (const [r, h] of [[30, 0.5], [22, 0.9], [14, 1.3]] as const) {
+      const f = new THREE.Mesh(new THREE.CylinderGeometry(r, r + 1, h, 56), stone)
+      f.position.set(gx, gy + h / 2 - 0.3, gz); f.receiveShadow = true; g.add(f)
+    }
+    // 둘레의 무너진 열주 (높고 낮은 기둥들, 몇 개는 쓰러졌어요)
+    const colM = new THREE.MeshStandardMaterial({ color: 0xb8b0a2, roughness: 0.85 })
+    const capM = new THREE.MeshStandardMaterial({ color: 0xa69e90, roughness: 0.8 })
+    for (let k = 0; k < 20; k++) {
+      const a = (k / 20) * Math.PI * 2
+      if (Math.sin(a) > 0.93) continue // 남쪽 입구는 비워요
+      const x = gx + Math.cos(a) * 27, z = gz + Math.sin(a) * 27, y = heightAt(x, z)
+      const broken = rand() < 0.35
+      const h = broken ? 2 + rand() * 3 : 9 + rand() * 2
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.05, h, 14), colM)
+      col.position.set(x, y + h / 2, z); col.castShadow = true; g.add(col)
+      const base = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.8, 2.6), capM); base.position.set(x, y + 0.2, z); g.add(base)
+      if (!broken) { const cap = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.7, 2.4), capM); cap.position.set(x, y + h + 0.3, z); g.add(cap) }
+      else { // 쓰러진 기둥 조각
+        const piece = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.9, 5, 12), colM)
+        const pa = a + (rand() - 0.5) * 1.2
+        piece.position.set(x + Math.cos(pa) * 3.5, heightAt(x + Math.cos(pa) * 3.5, z + Math.sin(pa) * 3.5) + 0.8, z + Math.sin(pa) * 3.5)
+        piece.rotation.set(Math.PI / 2, 0, pa); g.add(piece)
+        this.colliders.push({ x: piece.position.x, z: piece.position.z, r: 1.6 })
+      }
+      this.colliders.push({ x, z, r: 1.3 })
+    }
+    // 바닥 틈에서 솟은 보랏빛 결정 (오래전 문이 열렸던 흔적)
+    const crys = new THREE.MeshStandardMaterial({ color: 0x5a2a7a, emissive: 0x9a40e0, emissiveIntensity: 1.1, roughness: 0.25, metalness: 0.1, flatShading: true })
+    for (let k = 0; k < 26; k++) {
+      const a = rand() * Math.PI * 2, r = 16 + rand() * 30
+      const x = gx + Math.cos(a) * r, z = gz + Math.sin(a) * r
+      const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.6 + rand() * 1.4, 0), crys)
+      c.scale.y = 2 + rand() * 2.5
+      c.position.set(x, heightAt(x, z) + c.scale.y * 0.4, z); c.rotation.set((rand() - 0.5) * 0.6, rand() * 6, (rand() - 0.5) * 0.6)
+      g.add(c)
+    }
+    for (let k = 0; k < 14; k++) {
+      const a = rand() * Math.PI * 2, r = 32 + rand() * 30
+      b.add('nature.glb', `Rock_Medium_${1 + ((rand() * 4) | 0)}`, at(gx + Math.cos(a) * r, gz + Math.sin(a) * r, rand() * 6, 0.6 + rand() * 0.8))
+    }
+    // 거대한 문: 두 개의 기둥과 위를 잇는 돌 아치, 가운데 일렁이는 막
+    const archM = new THREE.MeshStandardMaterial({ color: 0x6e6a74, roughness: 0.7 })
+    const runeM = new THREE.MeshStandardMaterial({ color: 0x2a1a3a, emissive: 0xa050ff, emissiveIntensity: 0.6, roughness: 0.5 })
+    for (const s of [-1, 1]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(3.4, 22, 3.4), archM)
+      p.position.set(gx + s * 10, gy + 11, gz - 4); p.castShadow = true; g.add(p)
+      const rn = new THREE.Mesh(new THREE.BoxGeometry(0.2, 16, 1.4), runeM)
+      rn.position.set(gx + s * 8.25, gy + 10, gz - 4); g.add(rn)
+      this.colliders.push({ x: gx + s * 10, z: gz - 4, r: 2.4 })
+    }
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(10, 1.7, 12, 40, Math.PI), archM)
+    arch.position.set(gx, gy + 20, gz - 4); g.add(arch)
+    const key = new THREE.Mesh(new THREE.OctahedronGeometry(1.8, 0), crys); key.position.set(gx, gy + 31.5, gz - 4); key.scale.y = 1.6; g.add(key)
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(9.2, 64), new THREE.MeshBasicMaterial({ color: 0x8a3aff, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }))
+    disc.position.set(gx, gy + 13, gz - 4); disc.scale.set(1, 1.4, 1); g.add(disc)
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(9.2, 0.35, 8, 64), new THREE.MeshBasicMaterial({ color: 0xe0a0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }))
+    rim.position.copy(disc.position); rim.scale.set(1, 1.4, 1); g.add(rim)
+    // 문 너머로 비치는 네온 도시 (끝에서 잠깐 보여요)
+    const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256
+    const cx = cv.getContext('2d')!
+    const gr = cx.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#120822'); gr.addColorStop(1, '#3a0a4a'); cx.fillStyle = gr; cx.fillRect(0, 0, 256, 256)
+    for (let i = 0; i < 40; i++) {
+      const w = 6 + rand() * 18, h = 40 + rand() * 150, x = rand() * 256
+      cx.fillStyle = '#0a0612'; cx.fillRect(x, 256 - h, w, h)
+      for (let j = 0; j < h / 8; j++) if (rand() < 0.5) { cx.fillStyle = rand() < 0.5 ? '#3af0ff' : '#ff4ad8'; cx.fillRect(x + 1 + rand() * (w - 3), 256 - h + j * 8 + 2, 2, 2) }
+    }
+    cx.fillStyle = 'rgba(255,80,220,0.5)'; cx.fillRect(0, 200, 256, 2)
+    const neonM = new THREE.Mesh(new THREE.CircleGeometry(8.8, 48), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false }))
+    neonM.position.copy(disc.position).add(new THREE.Vector3(0, 0, -0.05)); neonM.scale.set(1, 1.4, 1); g.add(neonM)
+    const light = new THREE.PointLight(0xb050ff, 0, 60); light.position.set(gx, gy + 12, gz); g.add(light)
+    // 문 둘레로 떠오르는 빛 알갱이
+    const N = 160, pos = new Float32Array(N * 3)
+    for (let i = 0; i < N; i++) { pos[i * 3] = gx + (rand() - 0.5) * 30; pos[i * 3 + 1] = gy + rand() * 26; pos[i * 3 + 2] = gz - 4 + (rand() - 0.5) * 10 }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3))
+    const motes = new THREE.Points(pg, new THREE.PointsMaterial({ color: 0xd8a0ff, size: 0.35, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }))
+    g.add(motes)
+    Object.assign(this.g7, { disc, rim, light, neonM, motes })
+    // 봉인 기둥 셋
+    for (const P of [PLACES.seal1, PLACES.seal2, PLACES.seal3]) {
+      const y = heightAt(P.x, P.y)
+      const ob = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.3, 9, 4), archM); ob.position.set(P.x, y + 4.5, P.y); ob.rotation.y = Math.PI / 4; ob.castShadow = true; g.add(ob)
+      const rune = new THREE.Mesh(new THREE.BoxGeometry(0.12, 6, 0.7), runeM.clone()); rune.position.set(P.x + 0.62, y + 4.6, P.y); rune.rotation.y = Math.PI / 4; g.add(rune)
+      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; b.add('nature.glb', `Rock_Medium_${1 + k}`, at(P.x + Math.cos(a) * 3.4, P.y + Math.sin(a) * 3.4, a, 0.4)) }
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 60, 12, 1, true), new THREE.MeshBasicMaterial({ color: 0xc070ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }))
+      beam.position.set(P.x, y + 30, P.y); g.add(beam)
+      this.colliders.push({ x: P.x, z: P.y, r: 1.6 })
+      this.g7.seals.push({ beam, rune, on: false, done: false })
+    }
+    // 남쪽 연합 야영지: 왕국과 제국의 천막이 나란히
+    {
+      const { x: cx0, y: cz0 } = PLACES.camp7
+      for (const [tx, tz, ry, blue] of [[-8, 0, 0.3, 1], [-11, 6, 0.1, 1], [8, 0, -0.3, 0], [11, 6, -0.1, 0]] as const) {
+        const tent = makeTent({ color: blue ? 0x3a62a8 : 0xa83a32, trim: blue ? 0xd8c070 : 0x2a2a2a })
+        tent.position.set(cx0 + tx, heightAt(cx0 + tx, cz0 + tz), cz0 + tz); tent.rotation.y = ry
+        g.add(tent); this.colliders.push({ x: cx0 + tx, z: cz0 + tz, r: 2.4 })
+      }
+      const ct = makeCommandTent(); ct.position.set(cx0, heightAt(cx0, cz0 + 10), cz0 + 10); g.add(ct); this.colliders.push({ x: cx0, z: cz0 + 10, r: 3.2 })
+      const fire = makeCampfire(); fire.position.set(cx0, heightAt(cx0, cz0 + 2), cz0 + 2); g.add(fire)
+      const fl = new THREE.PointLight(0xff8a40, 4, 10); fl.position.set(cx0, heightAt(cx0, cz0 + 2) + 1.2, cz0 + 2); g.add(fl); this.fires.push(fl)
+      this.colliders.push({ x: cx0, z: cz0 + 2, r: 0.8 })
+      for (const [px, pz, n] of [[-4, 12, 'Prop_Crate'], [5, 13, 'Prop_Crate'], [-14, -2, 'Prop_Wagon']] as const) { b.add('village.glb', n, at(cx0 + px, cz0 + pz, px * 0.1)); this.colliders.push({ x: cx0 + px, z: cz0 + pz, r: n === 'Prop_Wagon' ? 1.7 : 0.8 }) }
+    }
+    g.add(b.build())
+    this.group.add(g)
+  }
+  /** 7장: 문이 얼마나 열렸는지 (0 닫힘 ~ 1 완전히 열림) */
+  setGate7(open: number, neon = 0) { this.g7.target = open; this.g7.neonT = neon }
+  setSeal7(i: number, on: boolean, done = false) { const s = this.g7.seals[i]; if (s) { s.on = on; s.done = done } }
+  private tickGate7(t: number, dt: number) {
+    const G = this.g7
+    if (!G.disc) return
+    G.open += (G.target - G.open) * Math.min(1, dt * 1.2)
+    G.neon += (G.neonT - G.neon) * Math.min(1, dt * 0.8)
+    const o = G.open
+    ;(G.disc.material as THREE.MeshBasicMaterial).opacity = 0.65 * o
+    ;(G.disc.material as THREE.MeshBasicMaterial).color.setHSL(0.78 + Math.sin(t * 2) * 0.03, 0.9, 0.55)
+    G.disc.rotation.z += dt * (0.3 + o)
+    G.disc.scale.set(o, 1.4 * o + 0.001, 1)
+    ;(G.rim!.material as THREE.MeshBasicMaterial).opacity = Math.min(1, o * 1.6) * (0.7 + Math.sin(t * 6) * 0.2)
+    G.rim!.scale.set(0.2 + o * 0.8, (0.2 + o * 0.8) * 1.4, 1)
+    G.light!.intensity = o * 30 + Math.sin(t * 9) * o * 4
+    ;(G.neonM!.material as THREE.MeshBasicMaterial).opacity = G.neon * 0.9
+    ;(G.motes!.material as THREE.PointsMaterial).opacity = Math.min(1, o * 1.5)
+    const pa = G.motes!.geometry.attributes.position as THREE.BufferAttribute
+    if (o > 0.02) { for (let i = 0; i < pa.count; i++) { let y = pa.getY(i) + dt * (1 + (i % 5)) * o; if (y > heightAt(PLACES.gate7.x, PLACES.gate7.y) + 28) y -= 28; pa.setY(i, y) } pa.needsUpdate = true }
+    for (const s of G.seals) {
+      const bm = s.beam.material as THREE.MeshBasicMaterial
+      const want = s.done ? 0.35 : s.on ? 0.15 + Math.sin(t * 4) * 0.08 : 0
+      bm.opacity += (want - bm.opacity) * Math.min(1, dt * 3)
+      bm.color.setHex(s.done ? 0x80e0ff : 0xc070ff)
+      ;(s.rune.material as THREE.MeshStandardMaterial).emissive.setHex(s.done ? 0x60d0ff : 0xa050ff)
+      ;(s.rune.material as THREE.MeshStandardMaterial).emissiveIntensity = s.done ? 2.2 : s.on ? 1.4 + Math.sin(t * 5) : 0.5
+    }
+  }
   private tickRifts(t: number) {
     for (const r of this.rifts) {
       if (!r.visible) continue
@@ -1290,6 +1438,7 @@ export class World {
     if (this.spin) this.spin.rotation.y += dt * 0.6
     this.realms.tick(dt, t)
     this.tickRifts(t)
+    this.tickGate7(t, dt)
     if (this.eastT < 1) { this.eastT = Math.min(1, this.eastT + dt / 2.5); const e = this.eastT; this.eastDoor(this.eastOpen ? e * e * (3 - 2 * e) : 1 - e) }
     this.east.lanterns.emissiveIntensity = 0.35 + atmos.night.value * 1.3
     for (let i = 0; i < this.woodMist.length; i++) { const m = this.woodMist[i]; m.rotation.z += dt * 0.02 * (i % 2 ? 1 : -1); (m.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(t * 0.3 + i) * 0.08 }

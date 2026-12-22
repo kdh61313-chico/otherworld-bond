@@ -1,3 +1,4 @@
+import { Guilds } from './guilds'
 import * as THREE from 'three'
 import { WATER_Y } from '../world/terrain'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
@@ -63,6 +64,7 @@ export class Game implements EnemyHost, PlayerHost {
   folk!: Townsfolk
   lampLights: LampLights | null = null
   side!: SideQuests
+  guilds!: Guilds
   travel!: Travel
   realm?: RealmSys
   fog!: Fog
@@ -123,6 +125,8 @@ export class Game implements EnemyHost, PlayerHost {
     if (!SIDE.some((d) => d.type === 'trial')) SIDE.push(...trialQuests())
     this.setupSpawns()
     this.sys = new Systems(this)
+    const g0 = this
+    this.guilds = new Guilds({ get save() { return g0.save }, toast: (m) => this.toast(m), giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), talk: (l, d) => this.talk(l, d), setDialogOpen: (on) => { this.dialogOpen = on }, persist: () => this.persist() })
     this.side = new SideQuests({
       save: this.save,
       talk: (l, d) => this.talk(l, d),
@@ -305,6 +309,17 @@ export class Game implements EnemyHost, PlayerHost {
       set('yeon', F.x + 6, F.y + 6, -Math.PI / 2)
       set('sylvia', F.x - 8, F.y - 6, 0.6, qi >= QI('c6_rift2') && qi <= QI('c6_sylvia'))
     }
+    // 7장: 태초의 문 남쪽 연합 야영지
+    const K = PLACES.camp7, G7 = PLACES.gate7
+    if (qi >= QI('c7_camp')) {
+      set('leona', K.x - 4, K.y + 1, Math.PI, true)
+      set('yeon', K.x + 5, K.y + 1, Math.PI, true)
+      set('sylvia', K.x - 6, K.y - 4, 0.4, qi >= QI('c7_seal2'))
+      const atGate = qi >= QI('c7_gate') && qi <= QI('c7_boss')
+      if (qi <= QI('c7_boss')) set('orban', atGate ? G7.x + 5 : K.x + 1, atGate ? G7.y + 16 : K.y - 3, Math.PI, true)
+    }
+    if (qi > QI('c7_boss')) set('orban', 4, 6, 0.9, false)
+    set('masked', qi >= QI('c7_gate') && qi <= QI('c7_horde') ? G7.x : PLACES.portal.x, qi >= QI('c7_gate') && qi <= QI('c7_horde') ? G7.y + 2 : PLACES.portal.y - 7, 0, (qi >= QI('c4_ruin') && qi <= QI('c4_colossus')) || qi === QI('c7_gate'))
   }
 
   private setupSpawns() {
@@ -344,6 +359,8 @@ export class Game implements EnemyHost, PlayerHost {
     ;(['c6_rift1', 'c6_rift2', 'c6_rift3'] as const).forEach((id, i) => { if (this.save.quest === QI(id)) this.openRift(i, false) })
     if (this.save.quest === QI('c6_siege')) this.startSiege(false)
     if (this.save.quest === QI('c6_boss')) this.wakeGrom(false)
+    // 7장: 봉인 기둥과 태초의 문
+    this.restoreGate7()
     CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, this.save.quest < QI('c3_crates') ? 0 : this.save.quest > QI('c3_crates') || this.save.flags?.['crate' + i] ? 2 : 1))
   }
 
@@ -375,7 +392,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.clearRiftSpawns()
     const P = [PLACES.rift1, PLACES.rift2, PLACES.rift3][i]
     this.world.setRift(i, true)
-    const kinds = ([['mutant', 'spikeblob', 'mutant', 'phantom'], ['toadman', 'mutant', 'phantom', 'spikeblob', 'mutant'], ['mutant', 'phantom', 'golem', 'spikeblob', 'mutant', 'wraith']] as const)[i]
+    const kinds = ([['mutant', 'fiend', 'mutant', 'phantom'], ['darkknight', 'mutant', 'phantom', 'fiend', 'mutant'], ['mutant', 'phantom', 'golem', 'fiend', 'mutant', 'wraith']] as const)[i]
     kinds.forEach((k, j) => { const a = (j / kinds.length) * Math.PI * 2 + 0.3, r = 7 + (j % 2) * 4; this.riftSpawns.push(this.enemies.addSpawn(k, P.x + Math.cos(a) * r, P.y + Math.sin(a) * r, true, 25 + i, 6)) })
     if (fresh) { this.shake(0.5); this.fx.ring(new THREE.Vector3(P.x, this.world.groundAt(P.x, P.y), P.y), 0xb050ff, 10, 1.2) }
   }
@@ -388,7 +405,7 @@ export class Game implements EnemyHost, PlayerHost {
   private startSiege(fresh: boolean) {
     this.clearRiftSpawns()
     const F = PLACES.fort
-    const kinds = ['mutant', 'phantom', 'spikeblob', 'golem', 'mutant', 'wraith', 'toadman', 'mutant'] as const
+    const kinds = ['mutant', 'phantom', 'fiend', 'golem', 'mutant', 'wraith', 'darkknight', 'mutant'] as const
     kinds.forEach((k, j) => { const a = (j / kinds.length) * Math.PI * 2, r = 12 + (j % 3) * 3; this.riftSpawns.push(this.enemies.addSpawn(k, F.x + Math.cos(a) * r, F.y + Math.sin(a) * r, true, 27, 5)) })
     for (let i = 0; i < 3; i++) this.world.setRift(i, true)
     if (fresh) this.shake(0.7)
@@ -408,6 +425,79 @@ export class Game implements EnemyHost, PlayerHost {
         { from: [F.x + 20, fy + 12, F.y + 16], to: [F.x + 14, fy + 8, F.y + 18], look: [F.x, fy + 5, F.y - 2], dur: 2.2 },
       ], () => this.hint('grom', '그롬의 포효(큰 원)는 멀리 떨어지거나 구르기로 딱 맞춰 피하세요. 완벽 회피하면 그로기 게이지가 크게 차요'))
     }
+  }
+
+  // ───── 7장 ─────
+  private restoreGate7() {
+    const qi = this.save.quest
+    const done = (i: number) => qi > QI((['c7_seal1', 'c7_seal2', 'c7_seal3'] as const)[i])
+    for (let i = 0; i < 3; i++) this.world.setSeal7(i, qi >= QI('c7_camp') && qi < QI('c7_gate') && !done(i), done(i) && qi < QI('c7_gate'))
+    if (qi >= QI('c7_camp') && qi < QI('c7_gate')) this.world.setGate7(0.12)
+    if (qi === QI('c7_horde') || qi === QI('c7_boss')) this.world.setGate7(1)
+    if (qi === QI('c7_seal1')) this.openSeal(0, false)
+    if (qi === QI('c7_seal2')) this.openSeal(1, false)
+    if (qi === QI('c7_seal3')) this.openSeal(2, false)
+    if (qi === QI('c7_horde')) this.startHorde(false)
+    if (qi === QI('c7_boss')) this.wakeDevourer(false)
+  }
+  private openSeal(i: number, fresh: boolean) {
+    this.clearRiftSpawns()
+    const P = [PLACES.seal1, PLACES.seal2, PLACES.seal3][i]
+    this.world.setSeal7(i, true, false)
+    const kinds = ([['mutant', 'fiend', 'mutant', 'darkknight', 'phantom', 'fiend', 'mutant'], ['greatknight', 'mutant', 'fiend', 'warlock', 'mutant', 'phantom', 'darkknight', 'fiend'], ['cultist', 'warlock', 'darkknight', 'cultist', 'wraith', 'warlock', 'cultist', 'darkknight', 'wraith']] as const)[i]
+    kinds.forEach((k, j) => { const a = (j / kinds.length) * Math.PI * 2 + 0.5, r = 6 + (j % 3) * 3; this.riftSpawns.push(this.enemies.addSpawn(k, P.x + Math.cos(a) * r, P.y + Math.sin(a) * r, true, 30 + i, 7)) })
+    if (fresh) { this.shake(0.4); this.fx.ring(new THREE.Vector3(P.x, this.world.groundAt(P.x, P.y), P.y), 0xb050ff, 9, 1.1) }
+  }
+  private sealDone(i: number) {
+    this.clearRiftSpawns()
+    this.world.setSeal7(i, false, true)
+    const P = [PLACES.seal1, PLACES.seal2, PLACES.seal3][i]
+    this.fx.pillar(new THREE.Vector3(P.x, this.world.groundAt(P.x, P.y), P.y), 0x80e0ff, 8, 1.6, 0.8)
+  }
+  private startHorde(fresh: boolean) {
+    this.clearRiftSpawns()
+    const G = PLACES.gate7
+    const kinds = ['mutant', 'fiend', 'darkknight', 'mutant', 'phantom', 'greatknight', 'fiend', 'mutant', 'warlock', 'wraith'] as const
+    kinds.forEach((k, j) => { const a = -Math.PI / 2 + (j / kinds.length - 0.5) * 2.4, r = 8 + (j % 3) * 5; this.riftSpawns.push(this.enemies.addSpawn(k, G.x + Math.cos(a) * r, G.y + 6 + Math.sin(a) * r * 0.5, true, 32, 4)) })
+    if (fresh) this.shake(0.8)
+  }
+  private wakeDevourer(fresh: boolean) {
+    if (this.enemies.boss()) return
+    this.clearRiftSpawns()
+    this.enemies.removeSpawnsOf('devourer')
+    const G = PLACES.gate7
+    this.enemies.addSpawn('devourer', G.x, G.y + 2, false, 1)
+    if (fresh) {
+      const gy = this.world.groundAt(G.x, G.y)
+      this.fx.ring(new THREE.Vector3(G.x, gy, G.y + 2), 0xb050ff, 22, 1.6)
+      this.shake(1.2)
+      this.cine([
+        { from: [G.x + 3, gy + 1, G.y + 26], to: [G.x + 2, gy + 1.5, G.y + 20], look: [G.x, gy + 4, G.y], look2: [G.x, gy + 12, G.y], dur: 3 },
+        { from: [G.x - 26, gy + 14, G.y + 22], to: [G.x - 18, gy + 9, G.y + 26], look: [G.x, gy + 8, G.y], dur: 2.4 },
+      ], () => this.hint('devourer', '탐식자는 촉수를 불러내요. 촉수부터 끊어 내고, 땅에 뜨는 표시를 보고 피하세요. 분노하면 고리 모양으로 공격해요 — 가운데나 바깥이 안전해요'))
+    }
+  }
+  private orbanTaken() {
+    const G = PLACES.gate7, gy = this.world.groundAt(G.x, G.y)
+    const o = this.npcs.find((n) => n.id === 'orban')
+    this.talk(DIALOG.c7_boss_done.slice(0, 3), () => {
+      this.cine([
+        { from: [G.x + 12, gy + 4, G.y + 26], to: [G.x + 6, gy + 6, G.y + 22], look: o ? [o.pos.x, o.pos.y + 1.4, o.pos.z] : [G.x, gy + 2, G.y + 10], look2: [G.x, gy + 12, G.y - 4], dur: 3.4 },
+      ], () => {
+        if (o) { this.fx.burst(o.pos.clone().setY(o.pos.y + 1.2), 0xb050ff, 3); o.avatar.root.visible = false; o.label.style.display = 'none' }
+        this.talk(DIALOG.c7_boss_done.slice(3, 4), () => {
+          this.world.setGate7(1, 1)
+          this.cine([
+            { from: [G.x, gy + 8, G.y + 34], to: [G.x, gy + 12, G.y + 18], look: [G.x, gy + 13, G.y - 4], dur: 4.5 },
+          ], () => this.talk(DIALOG.c7_boss_done.slice(4), () => {
+            this.world.setGate7(0, 0)
+            this.shake(1.4)
+            for (let i = 0; i < 3; i++) this.world.setSeal7(i, false, false)
+            this.advance(); this.placeNpcs()
+          }))
+        })
+      })
+    })
   }
 
   private wakeCaptain(fresh: boolean) {
@@ -479,11 +569,22 @@ export class Game implements EnemyHost, PlayerHost {
     const b = this.enemies.boss()
     if (b && b.pos.distanceTo(this.player.pos) < 30) b.addStagger(16)
   }
-  bossEvent(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect') {
-    const TITLE: Partial<Record<string, string>> = { behemoth: '차원의 균열에서 기어 나온 것', boss: '차원문의 파수꾼', guardian: '고대 유적의 수호신', captain: '검은 돛의 선장', morg: '가면 교단의 사도', colossus: '결정의 거신', banditchief: '흑풍채의 두목' }
+  bossEvent(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon') {
+    const TITLE: Partial<Record<string, string>> = { behemoth: '차원의 균열에서 기어 나온 것', boss: '차원문의 파수꾼', guardian: '고대 유적의 수호신', captain: '검은 돛의 선장', morg: '가면 교단의 사도', colossus: '결정의 거신', banditchief: '흑풍채의 두목', devourer: '차원문 너머의 굶주림' }
     if (kind === 'intro') { this.hud.bossCard(TITLE[e.def.kind] ?? '강대한 적', e.def.name); this.bulletT = Math.max(this.bulletT, 0.6) }
     if (kind === 'phase2') this.hud.bossCard('분노', e.def.name)
     if (kind === 'phase3') { this.hud.bossCard('광폭화 — 공격이 훨씬 빨라져요', e.def.name); this.bulletT = 0.8 }
+    if (kind === 'summon') {
+      // 탐식자가 촉수를 불러내요: 보스 둘레에 셋 (이미 많으면 안 불러요)
+      const alive = this.enemies.enemies.filter((x) => x.def.kind === 'tendril' && x.alive).length
+      for (let i = alive; i < 4 && i < alive + 3; i++) {
+        const a = Math.random() * Math.PI * 2, d = 8 + Math.random() * 6
+        const x = e.pos.x + Math.cos(a) * d, z = e.pos.z + Math.sin(a) * d
+        this.enemies.addSpawn('tendril', x, z, false)
+        this.fx.pillar(new THREE.Vector3(x, this.world.groundAt(x, z), z), 0xb050ff, 6, 1, 0.6)
+      }
+      this.toast('땅속에서 촉수가 솟아올라요!')
+    }
     if (kind === 'groggy') { this.toast(`${e.def.name}이(가) 쓰러졌어요! 지금 몰아치세요`); this.stopT = Math.max(this.stopT, 0.25) }
   }
   hitStop(t: number) { if (this.save.settings.hitFx === 'full') this.stopT = Math.max(this.stopT, t) }
@@ -617,8 +718,9 @@ export class Game implements EnemyHost, PlayerHost {
   }
 
   private riftMatch(target: string | undefined, e: Enemy) {
-    const P = target === 'rift1' ? PLACES.rift1 : target === 'rift2' ? PLACES.rift2 : target === 'rift3' ? PLACES.rift3 : target === 'siege' ? PLACES.fort : null
-    return !!P && !e.isBoss && Math.hypot(e.pos.x - P.x, e.pos.z - P.y) < (target === 'siege' ? 55 : 40)
+    const P = target === 'rift1' ? PLACES.rift1 : target === 'rift2' ? PLACES.rift2 : target === 'rift3' ? PLACES.rift3 : target === 'siege' ? PLACES.fort
+      : target === 'seal1' ? PLACES.seal1 : target === 'seal2' ? PLACES.seal2 : target === 'seal3' ? PLACES.seal3 : target === 'gate' ? PLACES.gate7 : null
+    return !!P && !e.isBoss && e.def.kind !== 'tendril' && Math.hypot(e.pos.x - P.x, e.pos.z - P.y) < (target === 'siege' || target === 'gate' ? 55 : 40)
   }
   onKill(e: Enemy) {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
@@ -661,6 +763,15 @@ export class Game implements EnemyHost, PlayerHost {
           this.toast('요새를 삼키는 자 그롬을 쓰러뜨렸어요!')
           for (let i = 0; i < 3; i++) this.world.setRift(i, false)
           setTimeout(() => this.talk(DIALOG.c6_boss_done, () => { this.advance(); this.placeNpcs() }), 1800)
+        }
+        else if (q.id === 'c7_seal1') { this.sealDone(0); this.talk(DIALOG.c7_seal1_done, () => { this.advance(); this.openSeal(1, true) }) }
+        else if (q.id === 'c7_seal2') { this.sealDone(1); this.talk(DIALOG.c7_seal2_done, () => { this.give('c7_shard', 1); this.advance(); this.placeNpcs() }) }
+        else if (q.id === 'c7_seal3') { this.sealDone(2); this.talk(DIALOG.c7_seal3_done, () => this.advance()) }
+        else if (q.id === 'c7_horde') this.talk(DIALOG.c7_horde_done, () => { this.advance(); this.wakeDevourer(true) })
+        else if (q.id === 'c7_boss') {
+          this.toast('문을 지키는 탐식자를 쓰러뜨렸어요!')
+          this.clearRiftSpawns(); this.enemies.removeSpawnsOf('tendril')
+          setTimeout(() => this.orbanTaken(), 1800)
         }
         else if (q.id === 'c5_spar') { this.toast('대련에서 이겼어요!'); setTimeout(() => { this.advance(); this.talk(DIALOG.c5_spar_done) }, 1400) }
         else if (q.id === 'c5_bandits') { this.advance(); this.wakeChief(true) }
@@ -734,6 +845,7 @@ export class Game implements EnemyHost, PlayerHost {
       if (q?.id === 'c2_letter') return this.talk(DIALOG.c2_letter, () => this.advance())
       if (q?.id === 'c3_rumor') return this.talk(DIALOG.c3_rumor, () => this.advance())
       if (q?.id === 'c4_orban') return this.talk(DIALOG.c4_orban, () => this.advance())
+      if (q?.id === 'c7_call') return this.talk(DIALOG.c7_call, () => { this.advance(); this.toast('새 목표: 교역 도시 북쪽 고원의 연합 야영지') })
       if (q?.id === 'c4_end') return this.talk(DIALOG.c4_end, () => {
         this.advance()
         this.hud.banner('4장 「가면 쓴 손님」', '완료 · 서쪽 이야기 끝')
@@ -749,6 +861,14 @@ export class Game implements EnemyHost, PlayerHost {
       if (q?.id === 'c2_hazel') return this.talk(DIALOG.c2_hazel, () => this.advance())
       if (q?.id === 'c2_back') return this.talk(DIALOG.c2_back, () => this.advance())
       if (q?.id === 'c4_leona') return this.talk(DIALOG.c4_leona, () => this.advance())
+      if (q?.id === 'c7_end') return this.talk(DIALOG.c7_end, () => {
+        this.advance()
+        this.hud.banner('7장 「닫히지 않는 문」', '완료 · 시즌 1 끝')
+        this.giveGold(6000)
+        this.giveWeapon('전설', undefined, '오르반이 남긴 검:')
+        this.give('orban_note', 1)
+        setTimeout(() => this.toast('시즌 1을 끝냈어요! 시즌 2 「네 개의 결정」은 다음 업데이트에서 이어져요. 그동안 숨겨진 왕국과 서브 퀘스트를 찾아보세요.'), 4200)
+      })
       if (q?.id === 'c6_quarrel') return this.talk(DIALOG.c6_quarrel, () => { this.advance(); this.placeNpcs(); this.openRift(1, true) })
       if (q?.id === 'c4_after') return this.talk(DIALOG.c4_after, () => { this.advance(); this.placeNpcs() })
       if (q?.id === 'c2_oath') return this.talk(DIALOG.c2_oath, () => {
@@ -770,6 +890,7 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (npc.id === 'sylvia') {
       if (q?.id === 'c4_sylvia') return this.talk(DIALOG.c4_sylvia, () => { this.advance(); this.placeNpcs() })
+      if (q?.id === 'c7_mask') return this.talk(DIALOG.c7_mask, () => { this.advance(); this.openSeal(2, true) })
       if (q?.id === 'c6_sylvia') return this.talk(DIALOG.c6_sylvia, () => { this.advance(); this.placeNpcs(); this.openRift(2, true) })
       if (this.side.talk('sylvia')) return
       return this.talk(DIALOG.sylvia_idle)
@@ -787,7 +908,7 @@ export class Game implements EnemyHost, PlayerHost {
         this.hud.banner('6장 「국경의 불씨」', '완료')
         this.giveGold(3000)
         this.giveWeapon('전설', undefined, '레오나와 연무진의 선물:')
-        setTimeout(() => this.toast('7장은 다음 업데이트에서 이어져요. 그동안 숨겨진 왕국과 서브 퀘스트를 찾아보세요!'), 3800)
+        setTimeout(() => { this.hud.banner('7장 「닫히지 않는 문」', '시즌 1 마지막 장'); this.toast('새 목표: 교역 도시의 오르반 찾아가기') }, 4200)
       })
       if (this.side.talk('yeon')) return
       return this.talk(DIALOG.yeon_idle)
@@ -1021,6 +1142,8 @@ export class Game implements EnemyHost, PlayerHost {
         if (this.world.groundAt(sx, sz) < WATER_Y - 0.9) { cands.push({ d: 2.5, text: '조각배 띄우기 (바다로 나가기)', run: () => this.boardBoat(sx, sz, a) }); break }
       }
     }
+    const tr = this.guilds.tradeCandidate(p.x, p.z)
+    if (tr) cands.push({ d: 1.5, ...tr })
     const ri = this.realm?.interact(p)
     if (ri) cands.push({ d: 1, ...ri })
     const tv = this.travel?.interact(p)
@@ -1028,7 +1151,9 @@ export class Game implements EnemyHost, PlayerHost {
     const w = this.folk.near(p, 3.2)
     if (w) {
       const d = w.pos.distanceTo(p)
-      if (SHOPS[w.role ?? '']) cands.push({ d, text: `${w.name}의 가게 (말 걸기 · 물건 보기)`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)], () => { this.shopStock = SHOPS[w.role!]; this.openPanel('shop', true) }) } })
+      if (w.role === 'guildclerk') cands.push({ d, text: `${w.name}에게 말 걸기 (모험가 길드)`, run: () => { this.folk.face(w, p); this.guilds.talkReceptionist(w.name) } })
+      else if (w.role === 'merchantguild') cands.push({ d, text: `${w.name}에게 말 걸기 (상인 길드)`, run: () => { this.folk.face(w, p); this.guilds.talkMerchant(w.name) } })
+      else if (SHOPS[w.role ?? '']) cands.push({ d, text: `${w.name}의 가게 (말 걸기 · 물건 보기)`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)], () => { this.shopStock = SHOPS[w.role!]; this.openPanel('shop', true) }) } })
       else cands.push({ d, text: `${w.name}에게 말 걸기`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) } })
     }
     const bd = Math.hypot(p.x - BOARD_AT.x, p.z - BOARD_AT.z)
@@ -1107,6 +1232,33 @@ export class Game implements EnemyHost, PlayerHost {
         { from: [F.x + 40, fy + 26, F.y + 50], to: [F.x + 24, fy + 18, F.y + 40], look: [F.x, fy + 4, F.y], dur: 3.2 },
         { from: [F.x + 9, fy + 2.2, F.y + 8], to: [F.x + 7, fy + 2, F.y + 5], look: [F.x + 5, fy + 1.6, F.y + 3], dur: 2.4 },
       ], () => this.talk(DIALOG.c6_fort, () => { this.advance(); this.openRift(0, true) }))
+    }
+    if (q.id === 'c7_camp') {
+      const G = PLACES.gate7, gy = this.world.groundAt(G.x, G.y), K = PLACES.camp7, ky = this.world.groundAt(K.x, K.y)
+      this.world.setGate7(0.12)
+      return this.cine([
+        { from: [K.x + 30, ky + 14, K.y + 30], to: [K.x + 10, ky + 26, K.y + 10], look: [G.x, gy + 14, G.y], dur: 3.6 },
+        { from: [G.x + 28, gy + 8, G.y + 20], to: [G.x + 14, gy + 16, G.y + 26], look: [G.x, gy + 14, G.y - 4], dur: 3 },
+        { from: [K.x + 4, ky + 2.4, K.y + 9], to: [K.x + 2, ky + 2.1, K.y + 6], look: [K.x - 2, ky + 1.6, K.y + 1], dur: 2.2 },
+      ], () => this.talk(DIALOG.c7_camp, () => { this.advance(); this.openSeal(0, true) }))
+    }
+    if (q.id === 'c7_gate') {
+      const G = PLACES.gate7, gy = this.world.groundAt(G.x, G.y)
+      return this.cine([
+        { from: [G.x + 6, gy + 2.5, G.y + 14], to: [G.x + 3, gy + 2.2, G.y + 9], look: [G.x, gy + 1.8, G.y + 2], dur: 2.6 },
+      ], () => this.talk(DIALOG.c7_gate, () => {
+        this.world.setGate7(1)
+        for (let i = 0; i < 3; i++) this.world.setSeal7(i, true, false)
+        this.shake(1.2)
+        this.cine([
+          { from: [G.x + 34, gy + 10, G.y + 30], to: [G.x + 20, gy + 18, G.y + 34], look: [G.x, gy + 13, G.y - 4], dur: 3.4 },
+        ], () => {
+          const m = this.npcs.find((n) => n.id === 'masked')
+          if (m) this.fx.burst(m.pos.clone().setY(m.pos.y + 1.2), 0x8a6aa0, 2)
+          this.advance(); this.placeNpcs(); this.startHorde(true)
+          this.hint('horde', '문에서 괴물이 계속 쏟아져요. 오르반 곁을 지키며 16마리를 막아 내세요')
+        })
+      }))
     }
     if (q.id === 'c6_trail') return this.talk(DIALOG.c6_trail, () => { this.give('c6_letter', 1); this.advance(); this.placeNpcs() })
     if (q.id === 'c5_tent') return this.talk(DIALOG.c5_tent, () => { this.give('c5_order', 1); this.advance() })

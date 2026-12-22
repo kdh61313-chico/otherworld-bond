@@ -67,6 +67,8 @@ export interface SaveData {
   talkN?: Record<string, number> // 사람마다 말 건 횟수 (숨은 이야기)
   board?: { day: string; acc: Record<string, number>; done: string[] } // 오늘의 의뢰
   boardN?: number
+  advGuild?: { rank: number; since: number } // 모험가 길드 등급 (0=F)
+  merchant?: { joined: boolean; n: number; cargo?: { dest: string; pay: number; name: string } }
   eggs?: string[] // 찾은 비밀
   pos: [number, number, number]
   settings: Settings

@@ -5,6 +5,8 @@ import { heightAt, groundColor, terrainMaterial, coastZ, WATER_Y } from './terra
 import { CAVES } from './caves'
 import { PLACES, pathDist, RUNE_STONES } from './terrain'
 // 왕국 국경 일대의 손으로 만든 장소 (나무와 몬스터를 두지 않아요)
+// 이야기 장소 둘레는 나무·바위를 심지 않아요 (광장, 요새 마당, 문 자리)
+const STORY_CLEAR: [{ x: number; y: number }, number][] = [[PLACES.fort, 34], [PLACES.rift1, 12], [PLACES.rift2, 12], [PLACES.rift3, 12], [PLACES.hideout, 9], [PLACES.gate7, 50], [PLACES.seal1, 11], [PLACES.seal2, 11], [PLACES.seal3, 11], [PLACES.camp7, 24], [PLACES.altar, 12], [PLACES.cpav, 10], [PLACES.bandit, 26]]
 const HAND: [{ x: number; y: number }, number][] = [[PLACES.portal, 40], [PLACES.watch, 40], [PLACES.bgate, 26], [PLACES.border, 60], [PLACES.dragon, 50], [PLACES.grave, 30], ...RUNE_STONES.map((r) => [r, 8] as [{ x: number; y: number }, number])]
 import { RIVERS, BRIDGES, riverAt, jungleK, savannaK, mushroomK, volcanoK, birchK, plateauK, flowerK, VOLCANO } from './continent'
 import { CORE, WORLD, coreDist, CTOWNS, LAKES, LANDMARKS, lakeAt, lakeN, roadDist, townAt, desertK, snowK, swampK, wasteK, eastK, marchK, forestK, mountainAmt, levelAt, nationAt, type CTown, type Landmark } from './continent'
@@ -183,22 +185,22 @@ function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   const wk = wasteK(x, z), dk = desertK(x, z), sk = snowK(x, z), wk2 = swampK(x, z), ek = eastK(x, z), mk = marchK(x, z)
   const m = mountainAmt(x, z)
   const pick = (...opts: EnemyKind[][]) => opts[(r() * opts.length) | 0]
-  if (volcanoK(x, z) > 0.5) return pick(['golem'], ['fiend', 'fiend'], ['drake'], ['skknight', 'skmage', 'skeleton'], ['colossus'])
-  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['spikeblob', 'spikeblob', 'spikeblob'], ['mushbrute', 'toadman'], ['bat', 'bat', 'bat'])
-  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['mushbrute', 'mushbrute'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'phantom'], ['bat', 'bat', 'spikeblob'])
-  if (savannaK(x, z) > 0.5) return pick(['bison', 'bison', 'bison'], ['wolf', 'wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'assassin'], ['fox', 'bison'])
-  if (plateauK(x, z) > 0.5) return pick(['golem'], ['drake'], ['bandit', 'bandit', 'skknight'], ['yeti'], ['orcbrute', 'orcbrute', 'orcbrute'])
-  if (wk > 0.4) return pick(['fiend', 'fiend'], ['mutant', 'mutant', 'mutant'], ['wraith', 'fiend'], ['colossus'], ['golem', 'mutant'])
-  if (dk > 0.5) return pick(['skeleton', 'skrogue', 'skknight'], ['skmage', 'skrogue', 'skrogue'], ['assassin', 'assassin'], ['golem'], ['fiend', 'skeleton'])
-  if (sk > 0.5) return pick(['snowyeti'], ['snowyeti', 'wolf', 'wolf'], ['yeti'], ['wolf', 'wolf', 'wolf'], ['drake'])
-  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['toadman', 'toadman', 'toadman'], ['phantom', 'phantom'], ['sporeking', 'spikeblob'], ['skmage', 'skeleton'])
-  if (m > 60) return pick(['drake'], ['golem'], ['skeleton', 'skknight'], ['snowyeti'], ['orcbrute', 'orcbrute'], ['bat', 'bat', 'bat'])
-  if (ek > 0.5) return pick(['bandit', 'bandit', 'bandit'], ['assassin', 'duelist'], ['wolf', 'wolf'], ['fox', 'fox'], ['skrogue', 'bandit'])
-  if (mk > 0.4) return pick(['wraith', 'cultist'], ['wolf', 'wolf', 'wolf'], ['skeleton', 'skmage'], ['phantom', 'phantom'], ['skullghost', 'cultist'])
-  if (lakeAt(x, z, 1.8)) return pick(['smuggler', 'smuggler'], ['wolf', 'wolf'], ['bison', 'bison'])
-  if (z > coastZ(x) - 160) return pick(['corsair', 'smuggler'], ['smuggler', 'smuggler'], ['squid', 'squid'], ['squid', 'corsair'])
-  if (forestK(x, z) > 0.5) return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'wolf'], ['bandit', 'bandit'], ['mushbrute'], ['orcbrute', 'orcbrute'], ['spikeblob', 'spikeblob'])
-  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit'], ['cultist', 'wolf'], ['skrogue', 'skeleton'], ['spikeblob', 'spikeblob'], ['orcbrute', 'wolf'])
+  if (volcanoK(x, z) > 0.5) return pick(['golem'], ['fiend', 'fiend', 'warlock'], ['drake'], ['skknight', 'skmage', 'skeleton'], ['greatknight', 'darkknight'], ['colossus'])
+  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['raider', 'raider', 'crossbowman'], ['mushbrute', 'toadman'], ['bandit', 'crossbowman'])
+  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['mushbrute', 'warlock'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'phantom'], ['warlock', 'warlock', 'cultist'])
+  if (savannaK(x, z) > 0.5) return pick(['bison', 'bison', 'bison'], ['wolf', 'wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'crossbowman'], ['raider', 'raider', 'raider'], ['fox', 'bison'])
+  if (plateauK(x, z) > 0.5) return pick(['golem'], ['drake'], ['bandit', 'crossbowman', 'skknight'], ['yeti'], ['raider', 'raider', 'berserker'], ['greatknight'])
+  if (wk > 0.4) return pick(['fiend', 'fiend'], ['mutant', 'mutant', 'mutant'], ['wraith', 'fiend'], ['colossus'], ['golem', 'mutant'], ['darkknight', 'darkknight', 'warlock'])
+  if (dk > 0.5) return pick(['skeleton', 'skrogue', 'skknight'], ['skmage', 'skrogue', 'skrogue'], ['assassin', 'assassin'], ['golem'], ['bandit', 'bandit', 'crossbowman'], ['raider', 'raider'])
+  if (sk > 0.5) return pick(['snowyeti'], ['snowyeti', 'wolf', 'wolf'], ['yeti'], ['wolf', 'wolf', 'wolf'], ['berserker', 'berserker'], ['berserker', 'crossbowman'], ['drake'])
+  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['toadman', 'toadman', 'toadman'], ['phantom', 'phantom'], ['sporeking', 'warlock'], ['skmage', 'skeleton'], ['warlock', 'cultist'])
+  if (m > 60) return pick(['drake'], ['golem'], ['skeleton', 'skknight'], ['snowyeti'], ['berserker', 'raider'], ['greatknight'])
+  if (ek > 0.5) return pick(['bandit', 'bandit', 'bandit'], ['assassin', 'duelist'], ['wolf', 'wolf'], ['fox', 'fox'], ['crossbowman', 'bandit'], ['skrogue', 'bandit'])
+  if (mk > 0.4) return pick(['wraith', 'cultist'], ['wolf', 'wolf', 'wolf'], ['skeleton', 'skmage'], ['phantom', 'phantom'], ['darkknight', 'darkknight'], ['darkknight', 'warlock'], ['greatknight'])
+  if (lakeAt(x, z, 1.8)) return pick(['smuggler', 'smuggler'], ['wolf', 'wolf'], ['bison', 'bison'], ['crossbowman', 'smuggler'])
+  if (z > coastZ(x) - 160) return pick(['corsair', 'smuggler'], ['smuggler', 'smuggler'], ['corsair', 'crossbowman'], ['raider', 'corsair'])
+  if (forestK(x, z) > 0.5) return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'wolf'], ['bandit', 'bandit', 'crossbowman'], ['mushbrute'], ['raider', 'raider'], ['bandit', 'crossbowman', 'crossbowman'])
+  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit', 'crossbowman'], ['cultist', 'wolf'], ['skrogue', 'skeleton'], ['raider', 'raider'], ['darkknight', 'wolf'])
 }
 
 const POI_BOX = new THREE.BoxGeometry(1, 1, 1), POI_CYL = new THREE.CylinderGeometry(0.5, 0.55, 1, 9)
@@ -546,6 +548,7 @@ export class Streamer {
       for (const l of LANDMARKS) if (Math.abs(x - l.x) < 34 && Math.abs(z - l.z) < 34) return true
       for (const cv of CAVES) if (Math.abs(x - cv.x) < 16 && Math.abs(z - cv.z) < 16) return true
       if (x < -1180 && x > -1540 && z < 20 && z > -300 && (pathDist(x, z) < gap + 1 || HAND.some(([p, rr]) => Math.hypot(x - p.x, z - p.y) < rr))) return true
+      for (const [p, rr] of STORY_CLEAR) if (Math.hypot(x - p.x, z - p.y) < rr + gap) return true
       if (lakeAt(x, z, 1.06)) return true
       const rv = riverAt(x, z, 40)
       if (rv && rv.d < rv.w / 2 + 3) return true

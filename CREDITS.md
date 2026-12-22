@@ -11,6 +11,7 @@
   - 말 (Farm Animals)
 - **Moorfall 에셋 모음** (CC0, Quaternius·KayKit 모델을 모은 저장소) — 사슴, 무덤 해골, 해골 기사, 설인, 수호자 모델
 - **KayKit — Kay Lousberg** (https://kaylousberg.com)
+  - KayKit Adventurers 1.0 (CC0) — 기사·광전사·도적·마법사·석궁수 모양 적 (RPG_*.glb)
   - Adventurers 무기 모델
 
 ## 글씨체 — SIL Open Font License 1.1

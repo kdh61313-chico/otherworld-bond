@@ -52,6 +52,7 @@ export const CORE_ASSETS = [
   'harbor.glb', 'enemies/Henry.glb', 'enemies/Anne.glb', 'enemies/Captain_Barbarossa.glb', 'enemies/Enemy_Tentacle.glb', 'enemies/Tribal.glb',
   'enemies/Fox.glb', 'enemies/Skeleton_Rogue.glb', 'enemies/Skeleton_Mage.glb', 'enemies/Ghost_Skull.glb', 'enemies/Mushroom_King.glb', 'enemies/Blue_Demon.glb', 'enemies/Goleling.glb', 'enemies/Dragon_Evolved.glb',
   'enemies/Orc_Enemy.glb', 'enemies/Squidle.glb', 'enemies/Green_Spiky_Blob.glb', 'enemies/Frog.glb', 'enemies/Glub.glb', 'enemies/Mushnub_Evolved.glb', 'enemies/Ghost.glb',
+  'enemies/RPG_Knight.glb', 'enemies/RPG_Knight2H.glb', 'enemies/RPG_Barbarian.glb', 'enemies/RPG_BarbarianDual.glb', 'enemies/RPG_Mage.glb', 'enemies/RPG_Rogue.glb', 'enemies/RPG_Crossbow.glb',
 ];
 
 // ---------- 동작 ----------

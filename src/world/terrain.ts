@@ -39,6 +39,12 @@ export const PLACES = {
   rift2: new THREE.Vector2(-765, -130), // 둘째 문: 서쪽 늪가
   rift3: new THREE.Vector2(-650, -248), // 셋째 문: 요새 북쪽 바위 언덕
   hideout: new THREE.Vector2(-738, -206), // 가면 결사의 빈 야영지
+  // ── 7장: 대륙 한가운데의 큰 유적 ──
+  gate7: new THREE.Vector2(0, -520), // 닫히지 않는 문 (교역 도시 북쪽 고원)
+  seal1: new THREE.Vector2(-62, -500), // 서쪽 봉인 기둥
+  seal2: new THREE.Vector2(58, -492), // 동쪽 봉인 기둥
+  seal3: new THREE.Vector2(4, -592), // 북쪽 봉인 기둥
+  camp7: new THREE.Vector2(2, -440), // 유적 남쪽 야영지 (두 나라 연합)
   // ── 숨겨진 왕국 ──
   elf: new THREE.Vector2(205, -352), // 엘프 왕국 실바레아 (북동쪽 깊은 숲, 안개 너머)
   dwarf: new THREE.Vector2(-112, -388), // 드워프 왕국 카락 둠바르 (북쪽 산속 분지)
@@ -146,7 +152,7 @@ function realmBowl(h: number, x: number, z: number, c: THREE.Vector2, r: number,
   return h
 }
 
-const FLAT_TOWNS: [keyof typeof PLACES, number][] = [['orsol', 24], ['windmere', 22], ['gull', 16], ['frost', 20], ['egate', 14], ['cheongha', 62], ['bandit', 22], ['border', 30], ['portal', 14], ['bgate', 12], ['watch', 16], ['altar', 10], ['fort', 34], ['rift1', 10], ['rift2', 10], ['rift3', 10], ['hideout', 9]]
+const FLAT_TOWNS: [keyof typeof PLACES, number][] = [['orsol', 24], ['windmere', 22], ['gull', 16], ['frost', 20], ['egate', 14], ['cheongha', 62], ['bandit', 22], ['border', 30], ['portal', 14], ['bgate', 12], ['watch', 16], ['altar', 10], ['fort', 34], ['rift1', 10], ['rift2', 10], ['rift3', 10], ['hideout', 9], ['gate7', 40], ['seal1', 9], ['seal2', 9], ['seal3', 9], ['camp7', 16]]
 function inFlatTown(x: number, z: number) {
   for (const [k, r] of FLAT_TOWNS) { const p = PLACES[k]; if (Math.hypot(x - p.x, z - p.y) < r + 2) return true }
   return false
@@ -377,6 +383,6 @@ export function safeZoneAt(x: number, z: number) {
 // 관리자 순간이동 목록에 쓰는 이름
 export const PLACE_NAMES: Record<string, string> = {
   bgate: '서쪽 왕국 관문', watch: '기사단 초소', portal: '고대 유적', den: '철갑 짐승의 굴', border: '국경 마을 하젤', dragon: '용의 유적', grave: '옛 무덤',
-  orsol: '오르솔', windmere: '바람언덕', gull: '갈매기 포구', frost: '서리재', egate: '동쪽 제국 관문', cheongha: '청하성', cpav: '청운 정자', bandit: '흑풍채', fort: '회색바위 요새',
+  orsol: '오르솔', windmere: '바람언덕', gull: '갈매기 포구', frost: '서리재', egate: '동쪽 제국 관문', cheongha: '청하성', cpav: '청운 정자', bandit: '흑풍채', fort: '회색바위 요새', gate7: '태초의 문', camp7: '연합 야영지',
   elf: '엘프 왕국', dwarf: '드워프 왕국', beast: '수인 왕국', mer: '인어 왕국',
 }

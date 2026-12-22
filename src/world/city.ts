@@ -672,7 +672,7 @@ export function buildTradeCity(ctx: Ctx): CityOut {
         const cx = x + 4
         const cz = 52 - 0.8 - 6
         if (Math.abs(cx) < 18 && ci === 3 && n === 0) { x += 9; n++; continue } // 관리소 자리
-        if (house(cx, cz, 0, 8, 12, { brick: 0.8, two: 0.5 }, false)) hangSign(`창고 ${ci}${n + 1}`, cx, cz + 6.45, 0, 3.4)
+        if (house(cx, cz, 0, 8, 12, { brick: 0.8, two: 0.5 }, false)) hangSign(ci === 2 && n === 0 ? '상인 길드 회관' : `창고 ${ci}${n + 1}`, cx, cz + 6.45, 0, ci === 2 && n === 0 ? 4.0 : 3.4, ci === 2 && n === 0 ? '교역품과 장사의 모든 것' : undefined)
         x += 9.5
         n++
       }

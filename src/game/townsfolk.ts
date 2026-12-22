@@ -110,6 +110,8 @@ export class Townsfolk {
     S('대장장이 브론', 'smith', SPOTS.forge.x + 1.1, SPOTS.forge.z + 0.2, -Math.PI / 2, 'interact', { outfit: '#5a4030' })
     S('여관 주인 로사', 'inn', SPOTS.innDoor.x - 2.5, SPOTS.innDoor.z - 1.4, Math.PI, 'counter', { body: 'f', outfit: '#3a6a9a' })
     S('사제 이다', 'priest', SPOTS.templeDoor.x + 2.2, SPOTS.templeDoor.z + 0.8, 0, 'idle', { body: 'f', outfit: '#f2ede0' })
+    S('길드 접수원 미아', 'guildclerk', 22, -14.4, Math.PI, 'counter', { body: 'f', outfit: '#8a2a2a' })
+    S('상인 길드장 올리버', 'merchantguild', -29.7, 53.0, Math.PI, 'fold', { outfit: '#6a4a1a', hat: 7 })
     S('음유시인 테오', 'bard', -9, 11, 2.3, 'cheer', { outfit: '#8a3a8a', hat: 7 })
     // 서문 시장 상인들: 노점마다 주인이 서 있어요
     const VEND = ['과일 장수 니나', '옷감 상인 오렌', '그릇 장수 투베', '향신료 상인 자밀', '생선 장수 고르', '빵집 마르타', '꽃 파는 리엔', '장신구 상인 베니']

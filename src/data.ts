@@ -273,9 +273,20 @@ export const QUESTS: QuestDef[] = [
   { id: 'c6_siege', chapter: 6, title: '무너지는 요새', goal: '요새로 쏟아지는 괴물 14마리 처치', kind: 'kill', target: 'siege', count: 14, marker: [-680, -160] },
   { id: 'c6_boss', chapter: 6, title: '요새를 삼키는 자', goal: '요새 마당을 뚫고 나온 그롬 쓰러뜨리기', kind: 'kill', target: 'behemoth', marker: [-680, -164] },
   { id: 'c6_end', chapter: 6, title: '6장 끝', goal: '요새 마당의 연무진과 이야기하기', kind: 'talk', target: 'yeon', marker: [-674, -156] },
+  // ── 7장 「닫히지 않는 문」 (시즌 1 마지막 장) ──
+  { id: 'c7_call', chapter: 7, title: '보랏빛 하늘', goal: '교역 도시의 오르반에게 북쪽 하늘에 대해 묻기', kind: 'talk', target: 'orban', marker: [4, 6] },
+  { id: 'c7_camp', chapter: 7, title: '연합 야영지', goal: '교역 도시 북쪽 고원, 태초의 문 남쪽 야영지로 가기', kind: 'reach', marker: [2, -440] },
+  { id: 'c7_seal1', chapter: 7, title: '서쪽 봉인', goal: '서쪽 봉인 기둥을 둘러싼 괴물 7마리 처치', kind: 'kill', target: 'seal1', count: 7, marker: [-62, -500] },
+  { id: 'c7_seal2', chapter: 7, title: '동쪽 봉인', goal: '동쪽 봉인 기둥을 둘러싼 괴물 8마리 처치', kind: 'kill', target: 'seal2', count: 8, marker: [58, -492] },
+  { id: 'c7_mask', chapter: 7, title: '가면의 정체', goal: '야영지의 실비아에게 봉인석 조각 보여 주기', kind: 'talk', target: 'sylvia', marker: [-6, -444] },
+  { id: 'c7_seal3', chapter: 7, title: '북쪽 봉인', goal: '북쪽 봉인 기둥의 가면 결사 9명 처치', kind: 'kill', target: 'seal3', count: 9, marker: [4, -592] },
+  { id: 'c7_gate', chapter: 7, title: '태초의 문', goal: '유적 한가운데 문 앞으로 가기', kind: 'reach', marker: [0, -506] },
+  { id: 'c7_horde', chapter: 7, title: '쏟아지는 것들', goal: '문에서 쏟아지는 괴물 16마리 막아 내기', kind: 'kill', target: 'gate', count: 16, marker: [0, -500] },
+  { id: 'c7_boss', chapter: 7, title: '문을 지키는 탐식자', goal: '문 너머에서 기어 나온 탐식자 쓰러뜨리기', kind: 'kill', target: 'devourer', marker: [0, -510] },
+  { id: 'c7_end', chapter: 7, title: '시즌 1 끝', goal: '야영지의 레오나와 이야기하기', kind: 'talk', target: 'leona', marker: [-4, -440] },
 ]
 
-export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」', 4: '4장 「가면 쓴 손님」', 5: '5장 「청하성의 그림자」', 6: '6장 「국경의 불씨」' }
+export const CHAPTERS: Record<number, string> = { 1: '1장 「첫 번째 문」', 2: '2장 「기사의 맹세」', 3: '3장 「검은 돛」', 4: '4장 「가면 쓴 손님」', 5: '5장 「청하성의 그림자」', 6: '6장 「국경의 불씨」', 7: '7장 「닫히지 않는 문」' }
 
 export const DIALOG: Record<string, string[]> = {
   arrive: [
@@ -638,6 +649,65 @@ export const DIALOG: Record<string, string[]> = {
     '청운자: (바람에 실려 온 목소리) 불씨는 껐네. 하지만 아궁이는 아직 저 한가운데 남아 있지.',
     '— 6장 「국경의 불씨」 끝 —',
   ],
+  c7_call: [
+    '오르반: (북쪽 하늘을 올려다보며) 자네도 봤나. 어젯밤 고원 위가 보랏빛으로 물들었지.',
+    '오르반: 저 너머엔 「태초의 문」이 있네. 이 대륙의 모든 차원문이 거기서 갈라져 나왔다는 이야기가 있지. 20년 전에 닫힌 줄로만 알았는데.',
+    '오르반: ...사실 그때 그 문을 닫은 사람들 틈에 나도 있었네. 다들 쉬쉬하고 살았지만.',
+    '오르반: 레오나와 연무진이 벌써 두 나라 병사를 이끌고 고원 남쪽에 진을 쳤다더군. 이번엔 나도 가겠네. 늙은 다리라도 길은 기억하니까.',
+  ],
+  c7_camp: [
+    '레오나: 왔구나. 문 둘레 봉인 기둥 셋 중 둘이 벌써 꺼져 가. 누군가 일부러 깨뜨리고 있어.',
+    '연무진: 기둥마다 괴물이 들끓어. 서쪽부터 치우자. 기사단은 길을 막고, 천룡위는 옆을 받친다.',
+    '오르반: 기둥에 손을 대면 아직 남은 힘이 느껴질 걸세. 괴물만 걷어 내면 다시 빛이 들어올 게야.',
+  ],
+  c7_seal1_done: [
+    '(서쪽 기둥의 룬에 푸른빛이 다시 들어온다. 하늘로 가느다란 빛기둥이 솟는다.)',
+    '오르반: 좋아, 하나는 버텼네. 동쪽으로!',
+  ],
+  c7_seal2_done: [
+    '(동쪽 기둥이 되살아난다. 그런데 기둥 밑동에서 깨진 돌조각 하나가 떨어진다. 회색 가면의 문양이 새겨져 있다.)',
+    '연무진: 이건... 가면 결사의 표식이야. 실비아라면 뭔가 알 거야. 야영지에 있어.',
+  ],
+  c7_mask: [
+    '실비아: (돌조각을 뒤집어 보더니 표정이 굳는다) 이 문양, 백리환 관아에서도 봤어. 제국 쪽 공문서 봉인에.',
+    '실비아: 가면 결사는 한 나라 편이 아니야. 왕국 귀족에도, 제국 관리에도 손이 닿아 있어. 두 나라가 싸우든 말든, 이들이 원하는 건 하나 — 이 문을 완전히 여는 거야.',
+    '실비아: 북쪽 기둥에 결사원들이 모여 있대. 거기가 마지막이야. 조심해, 가면 쓴 손님이 직접 왔을지도 몰라.',
+  ],
+  c7_seal3_done: [
+    '(북쪽 기둥에도 빛이 돌아온다. 세 줄기 빛기둥이 문 위에서 하나로 모인다.)',
+    '오르반: 됐어... 이제 문 앞에서 마지막 봉인만 다시 걸면 되네. 같이 가세.',
+  ],
+  c7_gate: [
+    '(문 앞, 무너진 돌바닥 한가운데에 회색 가면을 쓴 이가 서 있다.)',
+    '가면 쓴 손님: 늦었네, 모험가. 기둥 셋은 다시 켰지만... 그 빛이 어디로 모이는지는 생각해 봤나?',
+    '가면 쓴 손님: 봉인의 힘은 곧 문의 힘이지. 고마워. 덕분에 마지막 열쇠가 채워졌어.',
+    '오르반: 이 녀석...! 20년 전에도 네가 있었지. 그때 그 목소리...!',
+    '가면 쓴 손님: 기억해 주다니 영광이군, 오르반. 이번엔 막을 사람이 모자라 보이는데.',
+    '(가면 쓴 손님이 손을 들자 세 빛기둥이 문 속으로 빨려 들고, 문이 천둥 같은 소리를 내며 열린다.)',
+  ],
+  c7_horde_done: [
+    '레오나: 앞줄은 버텼어! 그런데 문이... 더 커지고 있어!',
+    '연무진: 뭔가 온다. 땅이 울려!',
+    '(문 너머에서 거대한 그림자가 몸을 비틀며 기어 나온다. 수많은 눈이 한꺼번에 당신을 향한다.)',
+  ],
+  c7_boss_done: [
+    '(탐식자가 비명을 지르며 문 쪽으로 무너진다. 그런데 쓰러지면서 마지막 촉수 하나가 당신의 발목을 휘감는다.)',
+    '오르반: 안 돼!',
+    '(오르반이 몸을 날려 촉수를 베어 내고, 당신을 밖으로 밀쳐 낸다. 그 대신 오르반이 문 쪽으로 끌려간다.)',
+    '오르반: 자네는... 이쪽에 남게. 길은 내가 먼저 봐 두지.',
+    '(오르반의 모습이 보랏빛 너머로 사라진다. 그 순간 문 너머로 낯선 풍경이 비친다 — 하늘을 찌르는 탑들, 밤하늘을 가르는 분홍빛과 푸른빛의 선들.)',
+    '(그리고 문이 굉음과 함께 닫힌다. 빛기둥도, 가면 쓴 손님도 사라지고 없다.)',
+  ],
+  c7_end: [
+    '레오나: ...오르반은 끌려간 거야. 죽은 게 아니야. 문 너머에서 빛나던 그 도시, 너도 봤지?',
+    '연무진: 사부님이 사라졌던 날에도 하늘이 저런 색이었어. 어쩌면 그 너머에... 다들 있는 걸지도 몰라.',
+    '실비아: 가면 쓴 손님도 사라졌어. 하지만 결사는 남아 있어. 두 나라 안에서, 다음 기회를 기다리면서.',
+    '레오나: 그럼 우린 문을 여는 법을 찾아야겠지. 이번엔 우리 손으로, 우리가 정한 때에.',
+    '연무진: 동서남북 어딘가에 변이 결정이 잠들어 있다고 청운자가 그랬어. 넷을 모으면 문을 다룰 수 있다고.',
+    '레오나: 기사의 맹세로. ...같이 가 줄 거지?',
+    '— 7장 「닫히지 않는 문」 끝 · 시즌 1 「이계연」 끝 —',
+  ],
+  orban_gone: ['(오르반이 늘 앉아 있던 자리에는 낡은 지팡이와 식은 찻잔만 남아 있다.)'],
   yeon_idle: ['연무진: 칼은 매일 닦아야 녹이 안 슬어. 마음도 마찬가지고. ...사부님 말씀이야.'],
   baek_idle: ['백리환: 바쁘네. 용건이 있으면 짧게 하게.'],
   cheong_idle: ['청운자: 차가 식기 전에 마시게. 세상일은 찻잔 속 찻잎처럼 가라앉기 마련이지.'],
@@ -654,7 +724,8 @@ export const DIALOG: Record<string, string[]> = {
 export type EnemyKind = 'wolf' | 'mutant' | 'boss' | 'skeleton' | 'skknight' | 'yeti' | 'guardian' | 'smuggler' | 'corsair' | 'captain' | 'cultist' | 'wraith' | 'morg' | 'colossus' | 'duelist' | 'bandit' | 'banditchief' | 'assassin'
   | 'drake' | 'fiend' | 'skullghost' | 'skmage' | 'skrogue' | 'sporeking' | 'golem' | 'fox' | 'bison' | 'snowyeti'
   | 'orcbrute' | 'squid' | 'spikeblob' | 'toadman' | 'bat' | 'mushbrute' | 'phantom' | 'behemoth'
-export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus', 'banditchief', 'behemoth']
+  | 'darkknight' | 'greatknight' | 'berserker' | 'crossbowman' | 'raider' | 'warlock' | 'devourer' | 'tendril'
+export const BOSS_KINDS: EnemyKind[] = ['boss', 'guardian', 'captain', 'morg', 'colossus', 'banditchief', 'behemoth', 'devourer']
 export interface EnemyDef {
   kind: EnemyKind
   name: string
@@ -708,6 +779,16 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   bat: { kind: 'bat', name: '독침 날벌레', hp: 420, atk: 40, speed: 7, range: 2.2, xp: 110, scale: 0.9 },
   mushbrute: { kind: 'mushbrute', name: '포자 먹보', hp: 1100, atk: 64, speed: 4.2, range: 2.8, xp: 260, scale: 1.25 },
   phantom: { kind: 'phantom', name: '떠도는 원혼', hp: 760, atk: 62, speed: 5.8, range: 2.6, xp: 220, scale: 1.05 },
+  // ── RPG 사람형 적 ──
+  darkknight: { kind: 'darkknight', name: '타락한 기사', hp: 1500, atk: 74, speed: 4.6, range: 2.8, xp: 380, scale: 1.08 },
+  greatknight: { kind: 'greatknight', name: '흑철 대검사', hp: 2600, atk: 96, speed: 4.4, range: 3.4, xp: 620, scale: 1.2 },
+  berserker: { kind: 'berserker', name: '북방 광전사', hp: 1300, atk: 82, speed: 5.8, range: 3, xp: 360, scale: 1.12 },
+  crossbowman: { kind: 'crossbowman', name: '산적 석궁수', hp: 640, atk: 48, speed: 5, range: 15, xp: 170, scale: 1 },
+  raider: { kind: 'raider', name: '오크 약탈자', hp: 980, atk: 62, speed: 5.4, range: 2.6, xp: 240, scale: 1.18 },
+  warlock: { kind: 'warlock', name: '어둠 사교 술사', hp: 820, atk: 66, speed: 4.4, range: 14, xp: 260, scale: 1.02 },
+  // ── 7장 ──
+  devourer: { kind: 'devourer', name: '문을 지키는 탐식자', hp: 72000, atk: 170, speed: 3.4, range: 9, xp: 20000, scale: 3.4 },
+  tendril: { kind: 'tendril', name: '탐식자의 촉수', hp: 2400, atk: 90, speed: 0, range: 5.5, xp: 300, scale: 1.8 },
 }
 /** 변종·정예 이름에 쓰는 짧은 이름 */
 export const ENEMY_SHORT: Partial<Record<EnemyKind, string>> = {
@@ -715,6 +796,7 @@ export const ENEMY_SHORT: Partial<Record<EnemyKind, string>> = {
   yeti: '설인', snowyeti: '서리 아귀', skullghost: '해골령', sporeking: '버섯 군주', fiend: '악귀', golem: '골렘', drake: '비룡',
   smuggler: '밀수꾼', corsair: '해적', cultist: '가면 결사원', wraith: '망령', bandit: '산적', assassin: '자객', colossus: '거신',
   orcbrute: '먹깨비', squid: '박쥐마', spikeblob: '가시 독액', toadman: '두꺼비 전사', bat: '날벌레', mushbrute: '포자 먹보', phantom: '원혼',
+  darkknight: '타락 기사', greatknight: '대검사', berserker: '광전사', crossbowman: '석궁수', raider: '약탈자', warlock: '사교 술사',
 }
 /** 이름표에 보이는 기본 레벨 (필드 몬스터는 지역 레벨을 따라요) */
 export const ENEMY_LV: Record<EnemyKind, number> = {
@@ -722,6 +804,7 @@ export const ENEMY_LV: Record<EnemyKind, number> = {
   smuggler: 16, corsair: 17, captain: 19, skullghost: 17, snowyeti: 16, cultist: 20, wraith: 21, morg: 23, colossus: 24, behemoth: 30,
   sporeking: 20, fiend: 22, golem: 23, drake: 24, duelist: 25, bandit: 25, banditchief: 27, assassin: 26,
   orcbrute: 12, squid: 10, spikeblob: 6, toadman: 12, bat: 7, mushbrute: 14, phantom: 15,
+  darkknight: 18, greatknight: 24, berserker: 16, crossbowman: 9, raider: 11, warlock: 15, devourer: 36, tendril: 34,
 }
 
 // 레벨별 누적 경험치 (1장은 Lv 6~8, 2장은 Lv 12~14, 3장은 Lv 17~19, 4장은 Lv 21~23, 5장은 Lv 25~27 정도에서 끝나요)
