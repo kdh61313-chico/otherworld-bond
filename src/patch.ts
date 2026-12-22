@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.9.2', date: '2026-12', title: '빈 땅 채우기', code: 'FIELDS092',
+    notes: [
+      '들판 곳곳에 새 장소: 농가(헛간·밭·건초더미·우물), 돌아가는 풍차, 무너진 망루(산적 소굴), 묘지와 지하 납골당, 상단 야영지, 사냥꾼 오두막, 길가 사당',
+      '나무가 고르게 흩뿌려지지 않고 숲덩이로 모여 자라요. 덤불과 바위도 늘었어요',
+      '새파랗고 새빨갛던 나무를 자연스러운 초록으로 바꿨어요',
+      '산길과 강가에 수직 절벽처럼 깎이던 땅을 완만한 비탈로 고쳤어요',
+      '국경 근처 마을(진주섬, 거북섬, 죽림촌, 아이언게이트, 고개 쉼터 등)에서 엉뚱한 나라 이름이 뜨던 문제를 고쳤어요',
+    ],
+  },
+  {
     ver: '0.9.1', date: '2026-12', title: '성과 집', code: 'CASTLE091',
     notes: [
       '왕도마다 진짜 성: 둥근 모퉁이 탑과 성가퀴가 있는 성벽, 쇠창살 성문 누각, 망루 넷 달린 본성과 높은 탑, 안뜰 막사·마구간·우물',
@@ -84,6 +94,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  FIELDS092: { gold: 2000, items: [['potion', 10], ['iron_plate', 4]], text: '0.9.2 업데이트 선물: 금화 2000, 회복약 10개, 철갑 비늘 4개' },
   CASTLE091: { gold: 2500, items: [['potion', 10], ['iron_plate', 5]], text: '0.9.1 업데이트 선물: 금화 2500, 회복약 10개, 철갑 비늘 5개' },
   SEASONONE09: { gold: 4000, items: [['potion', 20], ['iron_plate', 8]], text: '0.9 업데이트 선물: 금화 4000, 회복약 20개, 철갑 비늘 8개' },
   WIDELAND08: { gold: 2500, items: [['potion', 15]], text: '0.8 업데이트 선물: 금화 2500, 회복약 15개' },

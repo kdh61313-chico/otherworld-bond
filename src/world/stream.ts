@@ -11,8 +11,8 @@ const HAND: [{ x: number; y: number }, number][] = [[PLACES.portal, 40], [PLACES
 import { RIVERS, BRIDGES, riverAt, jungleK, savannaK, mushroomK, volcanoK, birchK, plateauK, flowerK, VOLCANO } from './continent'
 import { CORE, WORLD, coreDist, CTOWNS, LAKES, LANDMARKS, lakeAt, lakeN, roadDist, townAt, desertK, snowK, swampK, wasteK, eastK, marchK, forestK, mountainAmt, levelAt, nationAt, type CTown, type Landmark } from './continent'
 import { rng, fbm, smooth, clamp01 } from './noise'
-import { Scatter, type Chunk, type Box } from './kit'
-import { watery, windy } from '../engine/atmos'
+import { Scatter, Batcher, buildHouse, buildTower, INTERIORS, WINDOW_PANES, type Chunk, type Box } from './kit'
+import { watery, windy, interiors, windowPanes, LAMP_MAT } from '../engine/atmos'
 import { makeTent, makeCampfire } from './props'
 import type { EnemyKind } from '../data'
 import { PERF } from '../engine/perf'
@@ -203,6 +203,9 @@ function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit', 'crossbowman'], ['cultist', 'wolf'], ['skrogue', 'skeleton'], ['raider', 'raider'], ['darkknight', 'wolf'])
 }
 
+/** 천천히 도는 풍차 날개 */
+const SPIN: { o: THREE.Object3D; root: THREE.Object3D; v: number; on?: boolean }[] = []
+function tickSpin(dt: number) { for (let i = SPIN.length - 1; i >= 0; i--) { const s = SPIN[i]; if (!s.root.parent) { if (s.on) SPIN.splice(i, 1); continue } s.on = true; s.o.rotation.z += s.v * dt } }
 const POI_BOX = new THREE.BoxGeometry(1, 1, 1), POI_CYL = new THREE.CylinderGeometry(0.5, 0.55, 1, 9)
 const POI_MAT = {
   stone: new THREE.MeshStandardMaterial({ color: 0x9a958a, roughness: 0.95 }),
@@ -210,6 +213,12 @@ const POI_MAT = {
   wood: new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.9 }),
   log: new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.95 }),
   hay: new THREE.MeshStandardMaterial({ color: 0xc8a858, roughness: 0.9 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x2a2420, roughness: 0.9 }),
+  plaster: new THREE.MeshStandardMaterial({ color: 0xe8dcc4, roughness: 0.95 }),
+  roof: new THREE.MeshStandardMaterial({ color: 0x8a4a32, roughness: 0.8, flatShading: true }),
+  sail: new THREE.MeshStandardMaterial({ color: 0xece4d0, roughness: 0.9, side: THREE.DoubleSide }),
+  grave: new THREE.MeshStandardMaterial({ color: 0x8a8a86, roughness: 1 }),
+  cloth: new THREE.MeshStandardMaterial({ color: 0xa83a2a, roughness: 0.9, side: THREE.DoubleSide }),
   glow: new THREE.MeshStandardMaterial({ color: 0x9fe0ff, emissive: 0x4ab8ff, emissiveIntensity: 1.4 }),
 }
 
@@ -335,6 +344,7 @@ export class Streamer {
 
   /** 매 프레임: 필요한 조각을 정하고, 정해진 시간만큼만 만들어요 */
   update(x: number, z: number, dt: number, budgetMs = 5) {
+    tickSpin(dt)
     if (x > 30000 || x < -30000) return
     this.planT -= dt
     if (Math.hypot(x - this.last.x, z - this.last.y) > 24 || this.planT <= 0) { this.planT = 0.8; this.last.set(x, z); this.plan(x, z) }
@@ -531,6 +541,108 @@ export class Streamer {
   }
 
   // ───── 나무, 풀, 바위 심기 ─────
+  /** 들판의 새 볼거리: 농가, 무너진 망루, 풍차, 묘지, 상단 야영지, 사냥꾼 오두막, 길가 사당. 지었으면 true */
+  private poi2(g: THREE.Group, cols: Collider[], boxes: Box[], getB: () => Batcher, x: number, z: number, h: number, r: () => number, foes: [number, number, EnemyKind[]][], k: { dk: number; sk: number; wk: number; sw: number; ek: number; west: boolean }) {
+    const UP = new THREE.Vector3(0, 1, 0)
+    const ry = r() * Math.PI * 2, cs = Math.cos(ry), sn = Math.sin(ry)
+    const L = (dx: number, dz: number) => [x + dx * cs + dz * sn, z - dx * sn + dz * cs] as const
+    const Y = (px: number, pz: number) => heightAt(px, pz)
+    const mesh = (geo: THREE.BufferGeometry, m: THREE.Material, px: number, py: number, pz: number, sx: number, sy: number, sz: number, rot = ry) => { const o = new THREE.Mesh(geo, m); o.scale.set(sx, sy, sz); o.position.set(px, py, pz); o.rotation.y = rot; o.castShadow = true; o.receiveShadow = true; g.add(o); return o }
+    const bx = (dx: number, dz: number, w: number, hh: number, d: number, m: THREE.Material, lift = 0, rot = ry) => { const [px, pz] = L(dx, dz); return mesh(POI_BOX, m, px, Y(px, pz) + hh / 2 + lift, pz, w, hh, d, rot) }
+    const flatOk = (rad: number) => { let lo = Infinity, hi = -Infinity; for (const [ox, oz] of [[rad, 0], [-rad, 0], [0, rad], [0, -rad], [0, 0]]) { const v = Y(x + ox, z + oz); lo = Math.min(lo, v); hi = Math.max(hi, v) } return hi - lo < 2.2 }
+    const house = (dx: number, dz: number, w: 4 | 6 | 8, l: number, floors: 1 | 2, pal: { plaster?: number[]; roof?: number[] }, chimney = true, rot = 0) => {
+      const [px, pz] = L(dx, dz), gy = Y(px, pz)
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(px, gy, pz), new THREE.Quaternion().setFromAxisAngle(UP, ry + rot), new THREE.Vector3(1, 1, 1))
+      const b = buildHouse(getB(), m, { w, l, floors, brick: r() < 0.4, seed: Math.floor(r() * 99999) + 1, chimney, palette: pal })
+      mesh(POI_BOX, POI_MAT.stone, px, gy - 0.25, pz, w + 0.5, 0.9, l + 0.5, ry + rot)
+      boxes.push({ x: px, z: pz, hw: b.hw, hd: b.hd, rot: ry + rot })
+    }
+    const hay = (dx: number, dz: number) => { const [px, pz] = L(dx, dz); mesh(POI_CYL, POI_MAT.hay, px, Y(px, pz) + 0.6, pz, 1.3, 1.2, 1.3, 0); const c = new THREE.Mesh(new THREE.ConeGeometry(0.75, 0.6, 10), POI_MAT.hay); c.position.set(px, Y(px, pz) + 1.5, pz); g.add(c); cols.push({ x: px, z: pz, r: 0.8 }) }
+    const lampAt = (dx: number, dz: number) => { const [px, pz] = L(dx, dz); bx(dx, dz, 0.12, 2.6, 0.12, POI_MAT.dark, -0.1); mesh(POI_BOX, LAMP_MAT, px, Y(px, pz) + 2.7, pz, 0.32, 0.4, 0.32) }
+    const pal = k.sk > 0.5 ? { plaster: [0xd8ccb8, 0xc8b8a0], roof: [0xf2f6fa] } : { plaster: [0xffffff, 0xfff1d6, 0xf4e0e0], roof: [0xc0503a, 0x8a5a3a, 0xb06a3a, 0x4e7a52] }
+    const q = r()
+    if (k.west && q < 0.3) {
+      if (!flatOk(14)) return false
+      // 농가: 살림집과 헛간, 울타리 친 밭, 건초 더미, 우물, 등불
+      house(-6, -5, 6, 8, r() < 0.5 ? 2 : 1, pal, true)
+      house(7, -6, 8, 10, 1, { plaster: [0xb89a78, 0xa08060], roof: [0x6a4a32, 0x5a4a3a] }, false, Math.PI / 2)
+      for (let i = -6; i <= 6; i++) for (let j = -3; j <= 3; j++) { const [px, pz] = L(i * 1.5, 12 + j * 1.4); if (Y(px, pz) > 0.8) mesh(POI_BOX, j % 2 ? POI_MAT.hay : POI_MAT.moss, px, Y(px, pz) + 0.2, pz, 1.2, 0.45, 0.9) }
+      for (let i = -10; i <= 10; i += 2) for (const sd of [-1, 1]) bx(i, 12 + sd * 6, 0.12, 1.1, 0.12, POI_MAT.wood, -0.1)
+      for (const sd of [-1, 1]) bx(0, 12 + sd * 6, 20, 0.08, 0.08, POI_MAT.wood, 0.75)
+      hay(4, 3); hay(5.6, 4.2); hay(-1, 4)
+      { const [px, pz] = L(-1, 1); mesh(new THREE.CylinderGeometry(1, 1.1, 0.8, 14, 1, true), POI_MAT.stone, px, Y(px, pz) + 0.4, pz, 1, 1, 1); for (const s2 of [-1, 1]) bx(-1 + s2 * 0.9, 1, 0.1, 2.2, 0.1, POI_MAT.wood); const rf = new THREE.Mesh(new THREE.ConeGeometry(1.5, 0.9, 4), POI_MAT.wood); rf.position.set(px, Y(px, pz) + 2.6, pz); rf.rotation.y = ry + Math.PI / 4; g.add(rf); cols.push({ x: px, z: pz, r: 1.3 }) }
+      lampAt(-2.5, -0.5)
+      return true
+    }
+    if (k.west && q < 0.45) {
+      if (!flatOk(6)) return false
+      // 풍차: 돌 몸통, 원뿔 지붕, 큰 날개 넷
+      const [px, pz] = [x, z], gy = Y(x, z)
+      mesh(new THREE.CylinderGeometry(2.2, 3.1, 9, 14), POI_MAT.plaster, px, gy + 4.3, pz, 1, 1, 1)
+      mesh(new THREE.ConeGeometry(3, 3.2, 14), POI_MAT.roof, px, gy + 10.4, pz, 1, 1, 1)
+      bx(0, 3.05, 1.3, 2.1, 0.12, POI_MAT.dark, 0)
+      const hub = new THREE.Group(); const [hx, hz] = L(0, 3.4); hub.position.set(hx, gy + 8.6, hz); hub.rotation.y = ry; g.add(hub)
+      const rot = new THREE.Group(); rot.rotation.z = r() * 2; hub.add(rot)
+      for (let i = 0; i < 4; i++) { const arm = new THREE.Group(); arm.rotation.z = (i * Math.PI) / 2; rot.add(arm); const a = new THREE.Mesh(POI_BOX, POI_MAT.wood); a.scale.set(0.18, 7, 0.18); a.position.y = 3.5; arm.add(a); const sl = new THREE.Mesh(POI_BOX, POI_MAT.sail); sl.scale.set(1.5, 5.6, 0.04); sl.position.set(0.85, 4, 0); arm.add(sl) }
+      SPIN.push({ o: rot, root: g, v: 0.35 + r() * 0.2 })
+      cols.push({ x: px, z: pz, r: 3.2 })
+      hay(5, 2); hay(-4, 4)
+      for (let i = 0; i < 3; i++) { const [cx, cz] = L(3.5 + i * 0.6, -2.5); mesh(POI_BOX, POI_MAT.wood, cx, Y(cx, cz) + 0.35, cz, 0.7, 0.7, 0.7) }
+      return true
+    }
+    if (q < 0.6) {
+      if (!flatOk(5)) return false
+      // 무너진 망루: 돌탑과 무너진 담, 모닥불 피운 산적 무리
+      const [px, pz] = [x, z]
+      buildTower(getB(), new THREE.Matrix4().compose(new THREE.Vector3(px, Y(px, pz), pz), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(1.1, 1.1, 1.1)), 3 + (r() < 0.5 ? 1 : 0), k.sk > 0.5 ? { MI_RoundTiles: 0xe8eef4 } : k.ek > 0.5 ? { MI_RoundTiles: 0x2c363a } : undefined)
+      boxes.push({ x: px, z: pz, hw: 2.4, hd: 2.4, rot: ry })
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.28 + r(); bx(Math.cos(a) * 9, Math.sin(a) * 9, 3 + r() * 3, 0.8 + r() * 1.4, 0.9, POI_MAT.stone, -0.2, ry + a) }
+      const [fx, fz] = L(5, 4); const fire = makeCampfire(1); fire.position.set(fx, Y(fx, fz), fz); g.add(fire); cols.push({ x: fx, z: fz, r: 0.8 })
+      foes.push([x + 6, z + 6, k.dk > 0.5 ? ['assassin', 'crossbowman'] : k.sk > 0.5 ? ['berserker', 'berserker'] : k.wk > 0.5 ? ['darkknight', 'warlock'] : ['bandit', 'crossbowman', 'raider']])
+      return true
+    }
+    if (q < 0.72 && k.dk < 0.5) {
+      if (!flatOk(9)) return false
+      // 옛 묘지: 낮은 돌담, 비석, 무덤 덮개, 작은 납골당, 밤에는 망령이
+      for (let i = -8; i <= 8; i += 2) for (const sd of [-1, 1]) { if (sd === 1 && Math.abs(i) < 2) continue; bx(i, sd * 8, 2.05, 0.8, 0.5, POI_MAT.stone, -0.2) }
+      for (let i = -6; i <= 6; i += 2) for (const sd of [-1, 1]) bx(sd * 8, i, 0.5, 0.8, 2.05, POI_MAT.stone, -0.2)
+      for (let i = -2; i <= 2; i++) for (let j = -1; j <= 2; j++) { if (r() < 0.2) continue; const dx = i * 2.6 + (r() - 0.5) * 0.4, dz = j * 2.8; bx(dx, dz, 0.75, 1 + r() * 0.5, 0.18, POI_MAT.grave, -0.15, ry + (r() - 0.5) * 0.25); bx(dx, dz + 1, 0.9, 0.22, 1.7, POI_MAT.moss, -0.1) }
+      bx(0, -5.8, 4, 3.2, 3, POI_MAT.stone, -0.2); bx(0, -4.25, 1.2, 2, 0.1, POI_MAT.dark, 0)
+      { const [px, pz] = L(0, -5.8); const rf = new THREE.Mesh(new THREE.ConeGeometry(3, 1.6, 4), POI_MAT.stone); rf.position.set(px, Y(px, pz) + 3.7, pz); rf.rotation.y = ry + Math.PI / 4; g.add(rf); boxes.push({ x: px, z: pz, hw: 2, hd: 1.5, rot: ry }) }
+      { const [px, pz] = L(6, 5); cols.push({ x: px, z: pz, r: 0.5 }) }
+      foes.push([x, z + 3, k.sw > 0.5 || k.wk > 0.5 ? ['wraith', 'wraith'] : ['skeleton', 'skeleton', 'wraith']])
+      return true
+    }
+    if (q < 0.84 && k.wk < 0.5) {
+      if (!flatOk(8)) return false
+      // 상단 야영지: 수레 둘, 짐 상자, 천막과 모닥불, 말뚝에 맨 깃발
+      const b = getB()
+      for (const [dx, dz, a] of [[-4, 0, 0.3], [4, 1, -0.4]] as const) { const [px, pz] = L(dx, dz); b.add('village.glb', 'Prop_Wagon', new THREE.Matrix4().compose(new THREE.Vector3(px, Y(px, pz), pz), new THREE.Quaternion().setFromAxisAngle(UP, ry + a), new THREE.Vector3(1, 1, 1))); cols.push({ x: px, z: pz, r: 1.8 }) }
+      for (let i = 0; i < 5; i++) { const [px, pz] = L(-1 + (i % 3) * 1.05, 3 + ((i / 3) | 0) * 1.05); b.add('village.glb', 'Prop_Crate', new THREE.Matrix4().compose(new THREE.Vector3(px, Y(px, pz), pz), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(1, 1, 1))) }
+      { const [px, pz] = L(0, 3.5); cols.push({ x: px, z: pz, r: 1.6 }) }
+      { const [px, pz] = L(0, -6); const tn = makeTent({ color: k.dk > 0.5 ? 0xd8b888 : 0x8a6a4a, w: 3.4, l: 4.4 }); tn.position.set(px, Y(px, pz), pz); tn.rotation.y = ry; g.add(tn); cols.push({ x: px, z: pz, r: 2.4 }) }
+      { const [px, pz] = L(0, -1); const f = makeCampfire(1.1); f.position.set(px, Y(px, pz), pz); g.add(f); cols.push({ x: px, z: pz, r: 0.8 }) }
+      { bx(6.5, -3, 0.1, 3.6, 0.1, POI_MAT.dark, -0.1); const [px, pz] = L(6.5, -3); mesh(POI_BOX, POI_MAT.cloth, px + cs * 0.6, Y(px, pz) + 3, pz - sn * 0.6, 1.2, 0.8, 0.03) }
+      return true
+    }
+    if (q < 0.93 && (k.sk > 0.3 || k.west || k.sw > 0.5)) {
+      if (!flatOk(6)) return false
+      // 사냥꾼 오두막: 작은 집과 가죽 말리는 틀, 장작더미
+      house(0, 0, 4, 6, 1, k.sw > 0.5 ? { plaster: [0x8a9a6a], roof: [0x4a5a3a] } : pal, true)
+      for (const sd of [-1, 1]) bx(4 + sd * 0.9, 1, 0.1, 2, 0.1, POI_MAT.wood, -0.1)
+      bx(4, 1, 1.9, 0.08, 0.08, POI_MAT.wood, 1.8); bx(4, 1, 1.3, 1.1, 0.04, POI_MAT.hay, 0.6)
+      for (let i = 0; i < 6; i++) { const [px, pz] = L(-3.5, -1 + (i % 3) * 0.35); const o = mesh(POI_CYL, POI_MAT.log, px, Y(px, pz) + 0.2 + ((i / 3) | 0) * 0.38, pz, 0.38, 1.6, 0.38); o.rotation.set(0, ry, Math.PI / 2) }
+      { const [px, pz] = L(-3.5, -0.6); cols.push({ x: px, z: pz, r: 1 }) }
+      return true
+    }
+    if (!flatOk(3)) return false
+    // 길가 사당: 지붕 얹은 작은 돌 제단과 촛불, 꽃
+    bx(0, 0, 1.6, 1, 1.2, POI_MAT.stone, -0.1)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) bx(sx * 0.9, sz * 0.7, 0.14, 2.4, 0.14, POI_MAT.wood, -0.1)
+    { const [px, pz] = L(0, 0); const rf = new THREE.Mesh(new THREE.ConeGeometry(1.6, 0.9, 4), k.ek > 0.5 ? POI_MAT.dark : POI_MAT.roof); rf.position.set(px, Y(px, pz) + 2.7, pz); rf.rotation.y = ry + Math.PI / 4; g.add(rf); mesh(POI_BOX, LAMP_MAT, px, Y(px, pz) + 1.05, pz, 0.12, 0.2, 0.12); cols.push({ x: px, z: pz, r: 1.1 }) }
+    return true
+  }
+
   private *scatter(c: TChunk): Generator<void, void> {
     yield
     const x0 = c.cx * CH, z0 = c.cz * CH
@@ -565,7 +677,8 @@ export class Streamer {
       const isle = z > coastZ(x) + 100
       const grove = smooth(clamp01((fbm(x * 0.006 - 7, z * 0.006 + 3) - 0.5) * 5)) // 들판 곳곳의 작은 숲
       const jk = jungleK(x, z), svk = savannaK(x, z), muk = mushroomK(x, z), vok = volcanoK(x, z), bik = birchK(x, z), plk = plateauK(x, z)
-      const dens = jk > 0.5 ? 0.95 : muk > 0.5 ? 0.75 : vok > 0.5 ? 0.12 : svk > 0.5 ? 0.07 + grove * 0.12 : plk > 0.5 ? 0.06 : bik > 0.5 ? 0.55 + fk * 0.3 : dk > 0.5 ? 0.08 + grove * 0.15 : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.16 + fk * 0.85 + grove * 0.7
+      const clump = fbm(x * 0.035 + 3.1, z * 0.035 - 8.7) // 들판의 작은 숲덤불 (고르게 흩뿌린 느낌 대신 무리 지어)
+      const dens = jk > 0.5 ? 0.95 : muk > 0.5 ? 0.75 : vok > 0.5 ? 0.12 : svk > 0.5 ? 0.07 + grove * 0.12 : plk > 0.5 ? 0.06 : bik > 0.5 ? 0.55 + fk * 0.3 : dk > 0.5 ? 0.08 + grove * 0.15 : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.1 + fk * 0.85 + grove * 0.7 + (clump > 0.6 ? 0.6 : 0)
       if (r() > dens) continue
       if (h < 1.0 && sw < 0.5) continue
       if (h < 0.4) continue
@@ -593,7 +706,7 @@ export class Streamer {
       if (k % 60 === 59) yield
     }
     // 덤불과 바위
-    for (let k = 0; k < (this.hi ? 220 : 110); k++) {
+    for (let k = 0; k < (this.hi ? 380 : 190); k++) {
       const x = x0 + r() * CH, z = z0 + r() * CH
       const h = heightAt(x, z)
       if (h < 0.8 || blocked(x, z, 4)) continue
@@ -638,7 +751,11 @@ export class Streamer {
     const g = new THREE.Group()
     // 볼거리: 조각마다 한두 곳 (야영지, 폐허, 돌무더기, 밭, 나무꾼 쉼터, 사냥터, 돌탑)
     const extraFoes: [number, number, EnemyKind[]][] = []
-    for (let n = 0, k = 0; n < (r() < 0.55 ? 2 : 1) && k < 12; k++) {
+    const poiN = PERF.potato ? 1 : this.hi ? 2 + (r() < 0.6 ? 1 : 0) : 2
+    let bat: Batcher | null = null
+    const i0 = INTERIORS.length, w0 = WINDOW_PANES.length
+    const pboxes: Box[] = []
+    for (let n = 0, k = 0; n < poiN && k < 30; k++) {
       const x = x0 + 30 + r() * (CH - 60), z = z0 + 30 + r() * (CH - 60)
       const h = heightAt(x, z)
       if (h < 1.2 || blocked(x, z, 12) || townAt(x, z, 60) || coreDist(x, z) < 30) continue
@@ -650,6 +767,9 @@ export class Streamer {
       const stoneM = POI_MAT.stone
       const put = (o: THREE.Object3D, px: number, pz: number, ry = r() * 6.28) => { o.position.set(px, heightAt(px, pz), pz); o.rotation.y = ry; g.add(o) }
       const box = (px: number, pz: number, w: number, hh: number, d: number, m: THREE.Material, ry = r() * 6.28, sink = 0.3) => { const o = new THREE.Mesh(POI_BOX, m); o.scale.set(w, hh, d); o.position.set(px, heightAt(px, pz) + hh / 2 - sink, pz); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; g.add(o) }
+      const ek = eastK(x, z), west = dk < 0.5 && sk < 0.5 && wk < 0.5 && sw < 0.5 && ek < 0.5
+      const pick = r()
+      if (pick < 0.5 && this.poi2(g, cols, pboxes, () => (bat ??= new Batcher()), x, z, h, r, extraFoes, { dk, sk, wk, sw, ek, west })) continue
       if (p < 0.22) {
         // 버려진 야영지 (산적·사냥꾼 무리)
         for (let i = 0; i < 3; i++) { const a = i * 2.1 + r(), tx = x + Math.cos(a) * 6, tz = z + Math.sin(a) * 6; put(makeTent({ color: sk > 0.5 ? 0x8a7a6a : dk > 0.5 ? 0xc8a070 : 0x6a5a3a, w: 2.8, l: 3.6 }), tx, tz, -a + Math.PI / 2); cols.push({ x: tx, z: tz, r: 2 }) }
@@ -690,6 +810,12 @@ export class Streamer {
         cols.push({ x, z, r: 1 }, { x: x + 4, z, r: 1 })
       }
     }
+    if (bat) {
+      g.add((bat as Batcher).build())
+      const ins = INTERIORS.splice(i0), wps = WINDOW_PANES.splice(w0)
+      if (wps.length) g.add(windowPanes(wps))
+      if (ins.length) g.add(interiors(ins))
+    }
     const scs: Chunk[] = []
     g.add(trees.build(scs, (n) => !/Grass|Clover|Pebble|Flower|Plant|Fern|Mushroom/.test(n)))
     g.add(grass.build(scs, () => false))
@@ -708,7 +834,7 @@ export class Streamer {
     c.scatChunks = scs
     c.scat = g
     this.host.group.add(g)
-    this.host.addDynamic('ch:' + key(c.cx, c.cz), cols, [])
+    this.host.addDynamic('ch:' + key(c.cx, c.cz), cols, pboxes)
     c.hasCols = true
     // 몬스터 무리
     if (this.spawns) {

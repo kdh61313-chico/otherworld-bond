@@ -40,6 +40,8 @@ export function westBorderX(z: number) {
 /** 그 자리가 어느 나라인지 (국경은 노이즈로 구불구불해요) */
 export function nationAt(x: number, z: number): Nation {
   if (coreDist(x, z) < 140) return NAT.trade
+  // 도시와 마을 안과 그 둘레는 그 마을이 속한 나라예요 (국경 근처 마을 이름이 다른 나라로 뜨지 않게)
+  for (const t of CTOWNS) { const R = t.r + 80; if (Math.abs(x - t.x) < R && Math.abs(z - t.z) < R && Math.hypot(x - t.x, z - t.z) < R) return NAT[t.nation] ?? NAT.trade }
   // 교역 도시의 땅: 서쪽 왕국 관문(x -1250)부터 동쪽 제국 관문(x 300)까지, 북쪽 고개 아래까지
   if (x < 300 && z > -560 + (fbm(x * 0.002, 3.3) - 0.5) * 240 && x > westBorderX(z) && z < 900) return NAT.trade
   const wx = x + (fbm(x * 0.00035 + 3.1, z * 0.00035) - 0.5) * 2200
@@ -265,12 +267,12 @@ const SEGS: number[] = [] // ax az bx bz
   for (const r of ROADS) for (let i = 0; i < r.length - 1; i++) {
     const s = SEGS.length / 4
     SEGS.push(r[i][0], r[i][1], r[i + 1][0], r[i + 1][1])
-    const x0 = Math.floor((Math.min(r[i][0], r[i + 1][0]) - 40) / RG), x1 = Math.floor((Math.max(r[i][0], r[i + 1][0]) + 40) / RG)
-    const z0 = Math.floor((Math.min(r[i][1], r[i + 1][1]) - 40) / RG), z1 = Math.floor((Math.max(r[i][1], r[i + 1][1]) + 40) / RG)
+    const x0 = Math.floor((Math.min(r[i][0], r[i + 1][0]) - 160) / RG), x1 = Math.floor((Math.max(r[i][0], r[i + 1][0]) + 160) / RG)
+    const z0 = Math.floor((Math.min(r[i][1], r[i + 1][1]) - 160) / RG), z1 = Math.floor((Math.max(r[i][1], r[i + 1][1]) + 160) / RG)
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) {
       // 선분과 먼 칸은 넣지 않아요
       const mx = (cx + 0.5) * RG, mz = (cz + 0.5) * RG
-      if (segD(mx, mz, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]) > RG * 0.75 + 40) continue
+      if (segD(mx, mz, r[i][0], r[i][1], r[i + 1][0], r[i + 1][1]) > RG * 0.75 + 160) continue
       const k = cx * 100003 + cz
       let l = roadGrid.get(k)
       if (!l) roadGrid.set(k, (l = []))
@@ -396,9 +398,9 @@ export function riverAt(x: number, z: number, pad = 60): { d: number; y: number;
   return best
 }
 function riverCarve(h: number, x: number, z: number) {
-  const rv = riverAt(x, z, 80)
+  const rv = riverAt(x, z, 120)
   if (!rv) return h
-  const half = rv.w / 2, bank = 30
+  const half = rv.w / 2, bank = Math.min(115 - half, 30 + Math.max(0, h - rv.y) * 1.3)
   if (rv.d > half + bank) return h
   // 다리 위는 길 높이 그대로
   for (const b of BRIDGES) {
@@ -493,8 +495,12 @@ function flattenTo(h: number, x: number, z: number, cx: number, cz: number, r: n
 export function macroHeight(x: number, z: number, coastZ: number): number {
   let h = rawMacro(x, z)
   // 큰길: 산을 깎아 고갯길을 내요
+  // 깎는 폭은 높이 차이에 맞춰 넓혀요 (산 옆에 깎아지른 절벽이 생기지 않게, 기울기 약 35도)
   const rd = roadDist(x, z)
-  if (rd < 22) h = lerp(roadLevel(x, z), h, smooth(clamp01((rd - 3.5) / 18)))
+  if (rd < 160) {
+    const rl = roadLevel(x, z), band = Math.min(150, 18 + Math.abs(h - rl) * 1.4)
+    if (rd < 3.5 + band) h = lerp(rl, h, smooth(clamp01((rd - 3.5) / band)))
+  }
   // 도시와 마을
   for (const t of CTOWNS) {
     if (t.isle || Math.abs(x - t.x) > t.r + 70 || Math.abs(z - t.z) > t.r + 70) continue

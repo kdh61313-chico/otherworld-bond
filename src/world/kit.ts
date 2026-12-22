@@ -54,6 +54,17 @@ function fixMat(m: THREE.Material) {
     sm.side = THREE.DoubleSide
     windy(sm, /Leaves|Leaf/i.test(sm.name) ? 0.18 : 1)
   }
+  // 원래 새파란 잎(TallThick)과 새빨간 잎(TwistedTree)은 자연스러운 초록으로 바꿔요
+  const recolor = /Leaves_TallThick/.test(sm.name) ? 'hue-rotate(-118deg) saturate(0.75) brightness(1.05)' : /Leaves_TwistedTree/.test(sm.name) ? 'hue-rotate(118deg) saturate(0.6) brightness(1.25)' : ''
+  if (recolor && sm.map?.image) {
+    const img = sm.map.image as CanvasImageSource & { width: number; height: number }
+    const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height
+    const ctx = cv.getContext('2d')!
+    ctx.filter = recolor; ctx.drawImage(img, 0, 0)
+    const t = new THREE.CanvasTexture(cv)
+    t.colorSpace = sm.map.colorSpace; t.flipY = sm.map.flipY; t.wrapS = sm.map.wrapS; t.wrapT = sm.map.wrapT; t.anisotropy = sm.map.anisotropy
+    sm.map = t; sm.needsUpdate = true
+  }
   if (/WindowGlass/i.test(sm.name)) glowGlass(sm)
   if (sm.roughness !== undefined) sm.roughness = Math.max(0.55, sm.roughness)
   if (sm.metalness !== undefined) sm.metalness = Math.min(0.2, sm.metalness)
