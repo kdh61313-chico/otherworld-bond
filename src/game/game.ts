@@ -16,6 +16,7 @@ import { Net } from '../net/net'
 import { ADV1, ADV2, ADV1_LEVEL, ADV2_LEVEL, ADV_CORE_DESC, adv1Of, adv1Options, adv2Options, type Adv1, type Adv2 } from '../classes'
 import { Fog } from './fog'
 import { patchHtml, GIFT_CODES, isAdminCode } from '../patch'
+import { itemIcon } from '../ui/icons'
 import { ITEMS, addItem, weaponsFor } from '../items'
 import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
@@ -633,7 +634,15 @@ export class Game implements EnemyHost, PlayerHost {
     const it = ITEMS[id]
     if (!it) return
     addItem(this.save, id, n)
-    this.hud.loot(`${from ? from + ' ' : ''}${it.name}${n > 1 ? ' ×' + n : ''}`, RARITY_COLOR[it.rarity])
+    this.hud.loot(`${from ? from + ' ' : ''}${it.name}${n > 1 ? ' ×' + n : ''}`, RARITY_COLOR[it.rarity], itemIcon(id, 'sm'))
+    // 희귀 이상 장비는 쓰러진 자리에 등급 색 빛기둥이 솟아요
+    if ((it.type === 'weapon' || it.type === 'armor') && ['희귀', '영웅', '전설'].includes(it.rarity) && this.lootAt) {
+      const c = new THREE.Color(RARITY_COLOR[it.rarity]).getHex(), big = it.rarity === '전설'
+      this.fx.pillar(this.lootAt.clone(), c, big ? 14 : 9, big ? 2.4 : 1.6, 0.85)
+      this.fx.ring(this.lootAt.clone(), c, big ? 5 : 3, 0.9)
+      this.fx.embers(this.lootAt.clone().setY(this.lootAt.y + 0.5), c, big ? 26 : 14, 0.8, big ? 6 : 4, 1.6)
+      if (big) { this.shake(0.25); this.toast(`전설 장비 「${it.name}」!`) }
+    }
   }
   giveGold(n: number) {
     this.save.gold += n
@@ -649,7 +658,12 @@ export class Game implements EnemyHost, PlayerHost {
     this.hint('inv', '새 무기를 얻었어요! 메뉴(Tab)의 인벤토리에서 바꿔 낄 수 있어요')
   }
 
+  private lootAt: THREE.Vector3 | null = null
   private drop(e: Enemy) {
+    this.lootAt = e.pos.clone()
+    try { this.dropInner(e) } finally { this.lootAt = null }
+  }
+  private dropInner(e: Enemy) {
     const r = Math.random
     const k = e.def.kind
     // 정예·희귀는 금화와 장비를 확실히 더 줘요

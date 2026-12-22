@@ -40,15 +40,19 @@ export const ITEMS: Record<string, ItemDef> = {
 
 for (const job of JOB_ORDER) {
   JOBS[job].weapons.forEach((w, slot) => {
-    WEAPON_LOOKS[w.kind].forEach((l, i) => {
+    // 모양이 적은 무기 종류도 전설까지 있게: 모자란 등급은 앞의 모양을 다듬은 상위 무기로 채워요
+    const looks = WEAPON_LOOKS[w.kind], n = Math.max(looks.length, TIERS.length)
+    for (let i = 0; i < n; i++) {
+      const li = i % looks.length, l = looks[li]
       const t = TIERS[Math.min(i, TIERS.length - 1)]
       const id = `${job}.${slot}.${i}`
+      const pre = i < looks.length ? '' : t.rarity === '전설' ? '전설의 ' : t.rarity === '영웅' ? '명장의 ' : '정련된 '
       ITEMS[id] = {
-        id, name: l.name, type: 'weapon', rarity: t.rarity, job, slot: slot as 0 | 1, look: i,
+        id, name: pre + l.name, type: 'weapon', rarity: t.rarity, job, slot: slot as 0 | 1, look: li,
         atk: t.atk, spd: t.spd, crit: t.crit, hp: t.hp, price: t.price,
-        desc: `${JOBS[job].name}의 ${w.name}`,
+        desc: `${JOBS[job].name}의 ${w.name}${pre ? ' (명장이 다시 벼린 상위 무기)' : ''}`,
       }
-    })
+    }
   })
 }
 

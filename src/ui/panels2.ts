@@ -1,5 +1,6 @@
 // 메뉴 판 (2): 장비, 업적·칭호, 도감, 일지, 친구·길드·우편, 생활, 탈것
 import { RARITY_COLOR, QUESTS, DIALOG, CHAPTERS } from '../data'
+import { itemIcon } from './icons'
 import { ITEMS, addItem, removeItem, itemCount } from '../items'
 import { GEAR_SLOT_NAME, ACHIEVEMENTS, CODEX_ENEMIES, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
 import { esc } from './screens'
@@ -23,7 +24,7 @@ export function gearHtml(c: ExtraCtx) {
   const s = c.save
   const slot = (label: string, id: string | undefined, act: string) => {
     const it = id ? ITEMS[id] : undefined
-    return `<div class="gslot" ${it ? `style="--rc:${RARITY_COLOR[it.rarity]}"` : ''}><small>${label}</small><b>${it ? esc(it.name) : '비어 있음'}</b><div>${it ? statsOf(it.id) : ''}</div>${it && act ? `<button class="btn sm" data-act="unequip" data-v="${act}">벗기</button>` : ''}</div>`
+    return `<div class="gslot" ${it ? `style="--rc:${RARITY_COLOR[it.rarity]}"` : ''}>${it ? itemIcon(it.id, 'sm') : ''}<small>${label}</small><b>${it ? esc(it.name) : '비어 있음'}</b><div>${it ? statsOf(it.id) : ''}</div>${it && act ? `<button class="btn sm" data-act="unequip" data-v="${act}">벗기</button>` : ''}</div>`
   }
   const own = Object.keys(s.inv).filter((id) => ITEMS[id]?.type === 'armor')
   return `<div class="gearpage">
@@ -32,7 +33,7 @@ export function gearHtml(c: ExtraCtx) {
       ${(['head', 'body', 'trinket'] as GearSlot[]).map((g) => slot(GEAR_SLOT_NAME[g], s.gear?.[g], g)).join('')}
     </div>
     <h4>가진 방어구와 장신구</h4>
-    ${own.map((id) => { const it = ITEMS[id]; const on = Object.values(s.gear ?? {}).includes(id); return `<div class="srow"><span style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)} <small class="note">${GEAR_SLOT_NAME[it.gear!]}</small></span><span>${statsOf(id)}</span>${on ? '<small class="note">착용 중</small>' : `<button class="btn sm" data-act="wear" data-v="${id}">착용</button>`}</div>` }).join('') || '<p class="note">아직 없어요. 몬스터가 떨어뜨리거나, 생활 → 제작으로 만들 수 있어요.</p>'}
+    ${own.map((id) => { const it = ITEMS[id]; const on = Object.values(s.gear ?? {}).includes(id); return `<div class="srow"><span class="inm" style="color:${RARITY_COLOR[it.rarity]}">${itemIcon(id, 'sm')}${esc(it.name)} <small class="note">${GEAR_SLOT_NAME[it.gear!]}</small></span><span>${statsOf(id)}</span>${on ? '<small class="note">착용 중</small>' : `<button class="btn sm" data-act="wear" data-v="${id}">착용</button>`}</div>` }).join('') || '<p class="note">아직 없어요. 몬스터가 떨어뜨리거나, 생활 → 제작으로 만들 수 있어요.</p>'}
     <p class="note">무기는 가방에서 칸 1·2에 넣어요.</p></div>`
 }
 
@@ -111,7 +112,7 @@ export function lifeHtml(c: ExtraCtx) {
   const rec = (kind: 'craft' | 'cook') => RECIPES.filter((r) => r.kind === kind).map((r) => {
     const out = ITEMS[r.out]
     const ok = lv(kind) >= r.lv && r.need.every(([id, n]) => itemCount(s, id) >= n)
-    return `<div class="srow"><span style="color:${RARITY_COLOR[out.rarity]}">${esc(out.name)}${r.n ? ` ×${r.n}` : ''} <small class="note">${esc(out.desc)}</small></span>
+    return `<div class="srow"><span class="inm" style="color:${RARITY_COLOR[out.rarity]}">${itemIcon(out.id, 'sm')}${esc(out.name)}${r.n ? ` ×${r.n}` : ''} <small class="note">${esc(out.desc)}</small></span>
       <span>${r.need.map(([id, n]) => `<small class="${itemCount(s, id) >= n ? '' : 'lack'}">${ITEMS[id].name} ${itemCount(s, id)}/${n}</small>`).join(' · ')}${lv(kind) < r.lv ? ` <small class="lack">숙련 ${r.lv} 필요</small>` : ''}</span>
       <button class="btn sm" data-act="${kind}" data-v="${r.id}" ${ok ? '' : 'disabled'}>${kind === 'cook' ? '요리' : '만들기'}</button></div>`
   }).join('')
@@ -120,7 +121,7 @@ export function lifeHtml(c: ExtraCtx) {
   return `<div class="lifepage">
     <div class="lv3">${(Object.keys(LIFE_NAMES) as LifeKey[]).map((k) => `<div><b>${LIFE_NAMES[k]}</b> 숙련 ${lv(k)}<div class="pbar"><i style="width:${((L[k] - 20 * (lv(k) - 1) ** 2) / (20 * lv(k) ** 2 - 20 * (lv(k) - 1) ** 2)) * 100}%"></i></div></div>`).join('')}</div>
     <p class="note">들판의 반짝이는 약초·광석에 다가가 F(상호작용)로 캐요. 물가에서는 낚시를 할 수 있어요.</p>
-    ${food}${foods.length ? `<h4>음식 먹기</h4>${foods.map((id) => `<div class="srow"><span>${ITEMS[id].name} ×${s.inv[id]}</span><small class="note">${ITEMS[id].desc}</small><button class="btn sm" data-act="eat" data-v="${id}">먹기</button></div>`).join('')}` : ''}
+    ${food}${foods.length ? `<h4>음식 먹기</h4>${foods.map((id) => `<div class="srow"><span class="inm">${itemIcon(id, 'sm')}${ITEMS[id].name} ×${s.inv[id]}</span><small class="note">${ITEMS[id].desc}</small><button class="btn sm" data-act="eat" data-v="${id}">먹기</button></div>`).join('')}` : ''}
     <h4>제작</h4>${rec('craft')}<h4>요리</h4>${rec('cook')}</div>`
 }
 

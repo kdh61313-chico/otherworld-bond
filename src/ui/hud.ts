@@ -1,4 +1,5 @@
 import { className, ultName } from '../classes'
+import { itemIcon } from './icons'
 import { QUESTS, CHAPTERS } from '../data'
 import { CORE as BOUNDS, WORLD, CTOWNS, LANDMARKS } from '../world/continent'
 import { paintMap, MAP_W, MAP_H } from './mapart'
@@ -190,11 +191,12 @@ export class Hud {
   }
 
   // 오른쪽에 쌓이는 획득 알림
-  loot(text: string, color: string) {
+  loot(text: string, color: string, icon = '') {
     const d = document.createElement('div')
     d.className = 'li'
     d.style.setProperty('--c', color)
     d.textContent = '+ ' + text
+    if (icon) d.insertAdjacentHTML('afterbegin', icon)
     this.el.loot.appendChild(d)
     while (this.el.loot.children.length > 6) this.el.loot.firstElementChild!.remove()
     setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 500) }, 3200)

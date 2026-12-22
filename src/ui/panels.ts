@@ -6,6 +6,7 @@ import { STAT_INFO, JOB_TREES, COMMON_TREE, RACE_TREE, nodeById, type StatKey, t
 import type { SaveData } from '../save'
 import type { Player } from '../game/player'
 import { esc } from './screens'
+import { itemIcon } from './icons'
 
 export interface PanelCtx {
   save: SaveData
@@ -31,7 +32,7 @@ export function bagHtml(c: PanelCtx) {
     const eq = s.equip.includes(id)
     const mine = it.type !== 'weapon' || it.job === s.job
     return `<button class="slot ${id === selItem ? 'sel' : ''} ${mine ? '' : 'dim'}" data-act="pick" data-v="${id}" style="--rc:${RARITY_COLOR[it.rarity]}">
-      <span class="ic">${it.type === 'weapon' ? (it.slot === 0 ? '⚔' : '✦') : it.type === 'material' ? '◆' : '✚'}</span>
+      ${itemIcon(id)}
       <span class="nm">${esc(it.name)}</span>${(s.inv[id] ?? 0) > 1 ? `<b class="ct">${s.inv[id]}</b>` : ''}${eq ? '<i class="eq">착용</i>' : ''}</button>`
   }
   const it = ITEMS[selItem]
@@ -44,7 +45,7 @@ export function bagHtml(c: PanelCtx) {
       return `<tr><td>${label}</td><td>${pct(a)}</td><td class="${d > 0 ? 'up' : d < 0 ? 'down' : ''}">${cur && cur !== it && d ? (d > 0 ? '▲' : '▼') + Math.abs(d) : ''}</td></tr>`
     }
     const job = it.job ? JOBS[it.job] : undefined
-    detail = `<h3 style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</h3>
+    detail = `<div class="dhead">${itemIcon(it.id, 'big')}<h3 style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</h3></div>
       <p class="note">${it.rarity} · ${it.type === 'weapon' ? `${job?.name} ${job?.weapons[it.slot!].name}` : it.type === 'material' ? '재료' : '소모품'}</p>
       <p>${esc(it.desc)}</p>
       ${it.type === 'weapon' ? `<table class="cmp">${cmp('atk', '공격력')}${cmp('spd', '공격 속도')}${cmp('crit', '치명타')}${cmp('hp', '체력')}</table>
@@ -56,7 +57,7 @@ export function bagHtml(c: PanelCtx) {
   return `<div class="bag">
     <div class="bag-l">
       <div class="gold">금화 <b>${s.gold}</b> · 회복약 <b>${s.potions}</b>개</div>
-      <h4>무기 칸</h4><div class="wslots">${[0, 1].map((k) => { const e = ITEMS[s.equip[k]]; return `<div class="wslot ${k === s.weapon ? 'on' : ''}" ${e ? `style="--rc:${RARITY_COLOR[e.rarity]}"` : ''}><small>칸 ${k + 1}${k === s.weapon ? ' · 손에 듦' : ''}</small><b>${e ? esc(e.name) : '비어 있음'}</b>${e ? `<small class="note">${JOBS[e.job!].weapons[e.slot!].name} · 공격력 ${pct(e.atk)} · 공속 ${pct(e.spd)}</small>` : ''}</div>` }).join('')}</div>
+      <h4>무기 칸</h4><div class="wslots">${[0, 1].map((k) => { const e = ITEMS[s.equip[k]]; return `<div class="wslot ${k === s.weapon ? 'on' : ''}" ${e ? `style="--rc:${RARITY_COLOR[e.rarity]}"` : ''}>${e ? itemIcon(e.id, 'sm') : ''}<small>칸 ${k + 1}${k === s.weapon ? ' · 손에 듦' : ''}</small><b>${e ? esc(e.name) : '비어 있음'}</b>${e ? `<small class="note">${JOBS[e.job!].weapons[e.slot!].name} · 공격력 ${pct(e.atk)} · 공속 ${pct(e.spd)}</small>` : ''}</div>` }).join('')}</div>
       <h4>무기</h4><div class="grid">${weapons.map(cell).join('') || '<p class="note">없음</p>'}</div>
       <h4>재료</h4><div class="grid">${mats.map(cell).join('') || '<p class="note">아직 모은 재료가 없어요.</p>'}</div>
     </div>
@@ -258,7 +259,7 @@ export function shopHtml(c: PanelCtx) {
   const sell = Object.keys(s.inv).filter((id) => ITEMS[id] && !s.equip.includes(id) && (ITEMS[id].type === 'material' || ITEMS[id].job !== s.job))
   const stock = (c.stock ?? ['potion', `${s.job}.1.0`, `${s.job}.0.1`, `${s.job}.1.1`]).filter((id) => ITEMS[id])
   return `<div class="shop"><div class="gold">금화 <b>${s.gold}</b> · 회복약 <b>${s.potions}</b>/20</div>
-    <h4>사기</h4>${stock.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</span><small class="note">${esc(it.desc)}${it.atk ? ` · 공격력 +${it.atk}%` : ''}${it.def ? ` · 방어 +${it.def}%` : ''}${it.hp ? ` · 체력 +${it.hp}%` : ''}</small><button class="btn" data-act="buy" data-v="${id}">${it.price} 금화</button></div>` }).join('')}
-    <h4>팔기</h4>${sell.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span style="color:${RARITY_COLOR[it.rarity]}">${esc(it.name)}</span><small class="note">${s.inv[id]}개</small><button class="btn" data-act="sell" data-v="${id}">${Math.round((it.price ?? 0) / 2)} 금화</button></div>` }).join('') || '<p class="note">팔 만한 물건이 없어요. (지금 들고 있는 무기와 자기 직업 무기는 여기 안 나와요)</p>'}
+    <h4>사기</h4>${stock.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span class="inm" style="color:${RARITY_COLOR[it.rarity]}">${itemIcon(id, 'sm')}${esc(it.name)}</span><small class="note">${esc(it.desc)}${it.atk ? ` · 공격력 +${it.atk}%` : ''}${it.def ? ` · 방어 +${it.def}%` : ''}${it.hp ? ` · 체력 +${it.hp}%` : ''}</small><button class="btn" data-act="buy" data-v="${id}">${it.price} 금화</button></div>` }).join('')}
+    <h4>팔기</h4>${sell.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span class="inm" style="color:${RARITY_COLOR[it.rarity]}">${itemIcon(id, 'sm')}${esc(it.name)}</span><small class="note">${s.inv[id]}개</small><button class="btn" data-act="sell" data-v="${id}">${Math.round((it.price ?? 0) / 2)} 금화</button></div>` }).join('') || '<p class="note">팔 만한 물건이 없어요. (지금 들고 있는 무기와 자기 직업 무기는 여기 안 나와요)</p>'}
   </div>`
 }

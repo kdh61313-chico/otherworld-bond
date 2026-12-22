@@ -36,6 +36,7 @@ const MAT = {
   water: new THREE.MeshStandardMaterial({ color: 0x6ab0d8, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.85 }),
   rune: new THREE.MeshStandardMaterial({ color: 0x9fe0ff, emissive: 0x4ab8ff, emissiveIntensity: 1.6, roughness: 0.3 }),
   bone: std(0xe8e0c8, { roughness: 0.8 }), crystal: std(0x9a5ad8, { emissive: 0x6a2ab0, emissiveIntensity: 1.1, roughness: 0.3, flatShading: true }),
+  frond: std(0x4f8a3a, { roughness: 0.8, side: THREE.DoubleSide }), palmTrunk: std(0x8a6a48, { roughness: 1 }),
   moss: std(0x6a7a5a, { roughness: 1 }), egg: std(0xd8d0b0, { roughness: 0.5 }), hay: std(0xc8a858), soil: std(0x5a3e28, { roughness: 1 }),
 }
 
@@ -255,9 +256,138 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
     }
     boxes.push({ x: cx, z: cz, hw: (w + 1.2) / 2, hd: (d + 1.2) / 2, rot: ry })
   }
-  const eastHouse = (x: number, z: number, ry: number, big: boolean) => { const w = big ? 9 : 6 + r() * 2, d = big ? 6.5 : 4.5 + r() * 1.5; pav(x, z, ry, w, d, big && r() < 0.6 ? 2 : 1); return w + 1.2 }
-  // 사막 흙벽돌 집
+  // 동쪽 집 모양 여러 가지: 기와집 / 안마당 집(ㄷ자+담장) / 찻집·주루(깃발·등롱) / 초가집 / 좁은 누각
+  const ewall = (cx: number, cz: number, ry: number, dx0: number, dz0: number, dx1: number, dz1: number) => {
+    const len = Math.hypot(dx1 - dx0, dz1 - dz0), a = Math.atan2(dx1 - dx0, dz1 - dz0)
+    const [mx, mz] = rot(cx, cz, ry, (dx0 + dx1) / 2, (dz0 + dz1) / 2), gy = Y(mx, mz)
+    box(mx, gy - 0.4, mz, 0.5, 2.2, len, MAT.cream, ry + a)
+    box(mx, gy + 1.8, mz, 0.9, 0.25, len + 0.3, MAT.roofE, ry + a)
+    boxes.push({ x: mx, z: mz, hw: 0.3, hd: len / 2, rot: ry + a })
+  }
+  const banner = (x: number, y: number, z: number, ry: number, m: THREE.Material) => { cyl(x, y, z, 0.05, 3.2, MAT.darkwood); const [bx2, bz2] = rot(x, z, ry, 0.42, 0); box(bx2, y + 0.9, bz2, 0.7, 2.1, 0.04, m, ry) }
+  const thatch = (cx: number, cz: number, ry: number, w: number, d: number) => {
+    const gy = Y(cx, cz)
+    box(cx, gy - 0.4, cz, w + 0.6, 0.7, d + 0.6, stone, ry)
+    box(cx, gy + 0.3, cz, w, 2.4, d, MAT.cream, ry)
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const [px, pz] = rot(cx, cz, ry, sx * w / 2, sz * d / 2); cyl(px, gy + 0.3, pz, 0.14, 2.4, MAT.wood) }
+    { const [px, pz] = rot(cx, cz, ry, 0, d / 2 + 0.03); box(px, gy + 0.3, pz, 1.1, 1.9, 0.08, MAT.darkwood, ry) }
+    for (const sx of [-1, 1]) { const [px, pz] = rot(cx, cz, ry, sx * w * 0.3, d / 2 + 0.03); box(px, gy + 1.2, pz, 0.8, 0.7, 0.06, MAT.dark, ry) }
+    // 둥근 볏짚 지붕과 새끼줄
+    mg.add(new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), MAT.hay, MM(cx, gy + 2.55, cz, ry, w / 2 + 0.9, 1.7, d / 2 + 0.9))
+    for (let i = -1; i <= 1; i++) { const [px, pz] = rot(cx, cz, ry, i * w * 0.28, 0); box(px, gy + 3.6 - Math.abs(i) * 0.35, pz, 0.06, 0.06, d + 1.4, MAT.darkwood, ry) }
+    // 장독대와 낮은 돌담
+    const [jx, jz] = rot(cx, cz, ry, w / 2 + 1.2, d / 2 - 0.4)
+    for (let i = 0; i < 3; i++) mg.add(new THREE.SphereGeometry(0.35 + i * 0.06, 10, 8), MAT.dark, MM(jx + (i - 1) * 0.75, Y(jx, jz) + 0.3, jz, 0, 1, 1.2, 1))
+    boxes.push({ x: cx, z: cz, hw: w / 2 + 0.5, hd: d / 2 + 0.5, rot: ry })
+  }
+  const eastHouse = (x: number, z: number, ry: number, big: boolean) => {
+    const v = r()
+    const [ccx, ccz] = rot(x, z, ry, 0, -2)
+    if (big && v < 0.45 && free(ccx, ccz, 8) && !onStreet(ccx, ccz, 9)) {
+      // 안마당 집: 안채 + 양쪽 곁채 + 담장과 솟을대문 (대문이 길 쪽)
+      { const [px, pz] = rot(x, z, ry, 0, -5.5); pav(px, pz, ry, 9, 5.5, 1) }
+      for (const s2 of [-1, 1]) { const [px, pz] = rot(x, z, ry, s2 * 6.4, 0.5); pav(px, pz, ry + s2 * Math.PI / 2, 4.6, 3.4, 1) }
+      ewall(x, z, ry, -9, -10, 9, -10); ewall(x, z, ry, -9, -10, -9, 5); ewall(x, z, ry, 9, -10, 9, 5)
+      ewall(x, z, ry, -9, 5, -1.8, 5); ewall(x, z, ry, 1.8, 5, 9, 5)
+      const [gx, gz] = rot(x, z, ry, 0, 5), gy = Y(gx, gz)
+      for (const s2 of [-1, 1]) { const [px, pz] = rot(x, z, ry, s2 * 1.6, 5); cyl(px, gy - 0.2, pz, 0.22, 3.4, MAT.red) }
+      eroof(gx, gy + 3.2, gz, ry, 4.6, 1.8, 1.0)
+      const [tx, tz] = rot(x, z, ry, 4, 1.5); trees.add(`Birch_${1 + ((r() * 3) | 0)}`, MM(tx, Y(tx, tz) - 0.2, tz, r() * 6, 0.8, 0.8, 0.8)); cols.push({ x: tx, z: tz, r: 0.5 })
+      placed.push({ x: ccx, z: ccz, r: 11 })
+      return 12
+    }
+    if (v < 0.25) {
+      // 찻집·주루: 앞이 트인 2층, 세로 깃발과 등롱, 탁자
+      pav(x, z, ry, 8, 6, 2)
+      const cm = MAT.cloth[(r() * 5) | 0]
+      for (const s2 of [-1, 1]) { const [px, pz] = rot(x, z, ry, s2 * 5, 4.2); banner(px, Y(px, pz), pz, ry, cm) }
+      for (let i = 0; i < 2; i++) { const [px, pz] = rot(x, z, ry, -1.6 + i * 3.2, 5.4), gy = Y(px, pz); cyl(px, gy, pz, 0.6, 0.75, MAT.wood); for (const k of [-1, 1]) { const [qx, qz] = rot(px, pz, ry, k * 0.95, 0); cyl(qx, gy, qz, 0.25, 0.45, MAT.darkwood) } }
+      return 10
+    }
+    if (v < 0.5 && !big) { const w = 5 + r() * 1.5, d = 4 + r(); thatch(x, z, ry, w, d); return w + 2.4 }
+    if (v < 0.62) {
+      // 좁고 높은 누각
+      pav(x, z, ry, 5, 5, 3)
+      return 7
+    }
+    const w = big ? 9 : 6 + r() * 2, d = big ? 6.5 : 4.5 + r() * 1.5; pav(x, z, ry, w, d, big && r() < 0.6 ? 2 : 1); return w + 1.2
+  }
+  // 야자수 (줄기가 살짝 휘고 잎이 늘어져요)
+  const palm = (x: number, z: number, hh = 6) => {
+    const gy = Y(x, z), lean = (r() - 0.5) * 0.5, la = r() * 6.28
+    let px = x, pz = z, py = gy
+    for (let i = 0; i < 5; i++) { const seg = hh / 5, t2 = i / 5; mg.add(CYL, MAT.palmTrunk, new THREE.Matrix4().compose(new THREE.Vector3(px, py + seg / 2, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.cos(la) * lean * t2, 0, Math.sin(la) * lean * t2)), new THREE.Vector3(0.34 - t2 * 0.1, seg * 1.05, 0.34 - t2 * 0.1))); px += Math.sin(la) * lean * seg * t2 * -1; pz += Math.cos(la) * lean * seg * t2; py += seg }
+    for (let k = 0; k < 8; k++) { const a2 = (k / 8) * Math.PI * 2 + r() * 0.3; mg.add(BOX, MAT.frond, new THREE.Matrix4().compose(new THREE.Vector3(px + Math.sin(a2) * 1.3, py - 0.35, pz + Math.cos(a2) * 1.3), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.45, a2, 0, 'YXZ')), new THREE.Vector3(0.7, 0.05, 2.8))) }
+    cols.push({ x, z, r: 0.4 })
+  }
+  // 사막 집 모양 여러 가지: 흙벽돌 집 / 2단 계단 집 / 바람탑 집 / 안뜰 집 / 유목민 천막 / 아치 회랑 집
   const desertHouse = (x: number, z: number, ry: number, big: boolean) => {
+    const v = r()
+    if (v < 0.17) {
+      // 2단 계단 집: 아래층 위에 작은 위층, 옆으로 바깥 계단
+      const w = 7 + r() * 2, d = 6 + r() * 1.5, gy = Y(x, z), m = [MAT.adobe, MAT.adobe2, MAT.adobe3][(r() * 3) | 0]
+      box(x, gy - 0.3, z, w, 3.8, d, m, ry)
+      const [ux, uz] = rot(x, z, ry, -w * 0.18, -d * 0.15); box(ux, gy + 3.5, uz, w * 0.55, 3, d * 0.6, m, ry)
+      for (const [ox, oz, sx, sz] of [[0, d / 2 - 0.15, w, 0.3], [w / 2 - 0.15, 0, 0.3, d]] as const) { const [px, pz] = rot(x, z, ry, ox, oz); box(px, gy + 3.5, pz, sx, 0.5, sz, m, ry) }
+      for (let i = 0; i < 7; i++) { const [px, pz] = rot(x, z, ry, w / 2 + 0.6, d / 2 - 0.6 - i * 0.62); box(px, gy - 0.3, pz, 1.1, 0.55 * (i + 1), 0.62, m, ry) }
+      { const [px, pz] = rot(x, z, ry, -w * 0.15, d / 2 + 0.02); box(px, gy, pz, 1.2, 2.2, 0.1, MAT.dark, ry) }
+      for (const sx of [-1, 1]) { const [px, pz] = rot(ux, uz, ry, sx * w * 0.14, d * 0.3 + 0.02); box(px, gy + 4.4, pz, 0.6, 1, 0.1, MAT.dark, ry) }
+      { const [px, pz] = rot(x, z, ry, w * 0.25, d * 0.2); box(px, gy + 3.55, pz, 2.2, 0.05, 1.6, MAT.cloth[(r() * 5) | 0], ry); for (const k of [-1, 1]) { const [qx, qz] = rot(px, pz, ry, k * 1.05, 0.75); cyl(qx, gy + 3.5, qz, 0.05, 2, MAT.darkwood) } }
+      boxes.push({ x, z, hw: w / 2 + 1.3, hd: d / 2 + 0.2, rot: ry })
+      return Math.max(w, d) + 1
+    }
+    if (v < 0.32) {
+      // 바람탑 집: 네모난 바람잡이 탑이 솟아요
+      const w = 7 + r() * 2, d = 6.5 + r(), gy = Y(x, z), m = [MAT.adobe, MAT.adobe2, MAT.adobe3][(r() * 3) | 0]
+      box(x, gy - 0.3, z, w, 4.6, d, m, ry)
+      const [tx, tz] = rot(x, z, ry, w / 2 - 1.3, -d / 2 + 1.3)
+      box(tx, gy + 4.2, tz, 2.2, 5, 2.2, m, ry)
+      for (const [ox, oz] of [[0, 1.12], [0, -1.12], [1.12, 0], [-1.12, 0]] as const) { const [px, pz] = rot(tx, tz, ry, ox, oz); box(px, gy + 7.4, pz, ox ? 0.1 : 0.4, 1.3, oz ? 0.1 : 0.4, MAT.dark, ry) }
+      box(tx, gy + 9.2, tz, 2.6, 0.3, 2.6, m, ry)
+      { const [px, pz] = rot(x, z, ry, -0.8, d / 2 + 0.02); box(px, gy, pz, 1.3, 2.4, 0.1, MAT.dark, ry) }
+      for (const sx of [-1, 1]) { const [px, pz] = rot(x, z, ry, sx * w * 0.32, d / 2 + 0.02); box(px, gy + 2.2, pz, 0.7, 1, 0.1, MAT.dark, ry); box(px, gy + 1.9, pz + 0.01, 0.9, 0.1, 0.25, MAT.darkwood, ry) }
+      boxes.push({ x, z, hw: w / 2 + 0.2, hd: d / 2 + 0.2, rot: ry })
+      return Math.max(w, d)
+    }
+    if (v < 0.45) {
+      // 유목민 천막: 장대 위로 늘어진 큰 천, 양탄자와 방석
+      const gy = Y(x, z), cm = MAT.cloth[(r() * 5) | 0], w = 6 + r() * 2, d = 4.5
+      for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) { const [px, pz] = rot(x, z, ry, sx * w / 2, sz * d / 2); cyl(px, gy - 0.2, pz, 0.07, sx === 0 ? 3 : 2.3, MAT.darkwood) }
+      for (const sz of [-1, 1]) { const [px, pz] = rot(x, z, ry, 0, sz * d / 4); mg.add(BOX, cm, new THREE.Matrix4().compose(new THREE.Vector3(px, gy + 2.55, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(sz * 0.28, ry, 0, 'YXZ')), new THREE.Vector3(w + 0.6, 0.05, d / 2 + 0.3))) }
+      { const [px, pz] = rot(x, z, ry, 0, -d / 2); box(px, gy - 0.1, pz, w, 2.3, 0.05, cm, ry) }
+      box(x, gy - 0.05, z, w * 0.8, 0.06, d * 0.8, MAT.cloth[(r() * 5) | 0], ry)
+      for (let i = 0; i < 3; i++) { const [px, pz] = rot(x, z, ry, -w * 0.3 + i * w * 0.3, -d * 0.25); box(px, gy, pz, 0.8, 0.25, 0.8, MAT.cloth[(r() * 5) | 0], ry) }
+      const [fx, fz] = rot(x, z, ry, w / 2 + 1.5, d / 2 + 0.5); box(fx, Y(fx, fz), fz, 0.6, 0.15, 0.6, MAT.dark)
+      boxes.push({ x, z, hw: w / 2 + 0.2, hd: d / 2 + 0.2, rot: ry })
+      return w + 1
+    }
+    if ((v < 0.58 || (big && v < 0.75)) && free(x, z, big ? 8 : 6) && !onStreet(x, z, big ? 8 : 6)) {
+      // 안뜰 집: 흙벽 담 안에 야자수와 작은 연못
+      const W = big ? 15 : 11, D = big ? 13 : 10, gy = Y(x, z), m = [MAT.adobe, MAT.adobe2, MAT.adobe3][(r() * 3) | 0]
+      for (const [ox, oz, sx, sz] of [[0, -D / 2, W, 0.6], [-W / 2, 0, 0.6, D], [W / 2, 0, 0.6, D], [-W / 4 - 1, D / 2, W / 2 - 2, 0.6], [W / 4 + 1, D / 2, W / 2 - 2, 0.6]] as const) {
+        const [px, pz] = rot(x, z, ry, ox, oz); box(px, gy - 0.3, pz, sx, 2.9, sz, m, ry); boxes.push({ x: px, z: pz, hw: sx / 2 + 0.1, hd: sz / 2 + 0.1, rot: ry })
+      }
+      const [hx, hz] = rot(x, z, ry, 0, -D / 2 + 2.6); box(hx, gy - 0.3, hz, W - 1.2, 4.6, 4.2, m, ry)
+      { const [px, pz] = rot(hx, hz, ry, 0, 2.12); box(px, gy, pz, 1.2, 2.2, 0.1, MAT.dark, ry) }
+      if (big) mg.add(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), MAT.domeB, MM(hx, gy + 4.3, hz, 0, 1.8, 2.1, 1.8))
+      const [px2, pz2] = rot(x, z, ry, -W / 4, D / 6); palm(px2, pz2, 5 + r() * 2)
+      const [wx2, wz2] = rot(x, z, ry, W / 5, D / 6); box(wx2, gy - 0.2, wz2, 2.4, 0.45, 2.4, MAT.adobe3, ry); box(wx2, gy + 0.05, wz2, 2, 0.22, 2, MAT.water, ry)
+      return Math.max(W, D) * 0.8
+    }
+    if (v < 0.7) {
+      // 아치 회랑 집: 앞에 기둥이 늘어선 그늘 회랑
+      const w = 8 + r() * 2, d = 6, gy = Y(x, z), m = [MAT.adobe, MAT.adobe2, MAT.adobe3][(r() * 3) | 0]
+      box(x, gy - 0.3, z, w, 5.2, d, m, ry)
+      const n = 4
+      for (let i = 0; i <= n; i++) { const [px, pz] = rot(x, z, ry, -w / 2 + 0.3 + i * (w - 0.6) / n, d / 2 + 1.8); cyl(px, gy - 0.2, pz, 0.24, 3, m); mg.add(new THREE.SphereGeometry(0.34, 8, 6), m, MM(px, gy + 2.85, pz)) }
+      { const [px, pz] = rot(x, z, ry, 0, d / 2 + 1.8); box(px, gy + 2.8, pz, w, 0.55, 0.55, m, ry) }
+      { const [px, pz] = rot(x, z, ry, 0, d / 2 + 0.9); box(px, gy + 3.25, pz, w, 0.2, 2.1, m, ry) }
+      for (let i = 0; i < n; i++) { const [px, pz] = rot(x, z, ry, -w / 2 + 0.3 + (i + 0.5) * (w - 0.6) / n, d / 2 + 0.02); box(px, gy, pz, 0.9, i % 2 ? 1.4 : 2.2, 0.1, MAT.dark, ry) }
+      for (const sx of [-1, 1]) { const [px, pz] = rot(x, z, ry, sx * w * 0.3, d / 2 + 0.02); box(px, gy + 3.6, pz, 0.6, 0.8, 0.1, MAT.dark, ry) }
+      { const [px, pz] = rot(x, z, ry, w / 2 + 1.4, d / 2 + 1); palm(px, pz, 4.5 + r() * 2) }
+      boxes.push({ x, z, hw: w / 2 + 0.2, hd: d / 2 + 2, rot: ry })
+      return Math.max(w, d) + 1.5
+    }
     const w = big ? 9 + r() * 3 : 5 + r() * 3, d = big ? 8 + r() * 2 : 5 + r() * 2.5, h = big ? 6.5 : r() < 0.4 ? 6 : 3.6
     const gy = Y(x, z), m = [MAT.adobe, MAT.adobe2, MAT.adobe3][(r() * 3) | 0]
     box(x, gy - 0.3, z, w, h + 0.3, d, m, ry)

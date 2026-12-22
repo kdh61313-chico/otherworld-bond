@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.9.3', date: '2026-12', title: '동쪽과 사막의 집, 아이템', code: 'ITEMS093',
+    notes: [
+      '동쪽 집 모양 여러 가지: 담장과 솟을대문이 있는 안마당 집, 깃발과 등롱이 달린 찻집·주루, 볏짚 지붕 초가집(장독대), 좁고 높은 3층 누각',
+      '사막 집 모양 여러 가지: 바깥 계단이 붙은 2단 집, 바람잡이 탑 집, 야자수와 연못이 있는 안뜰 집, 유목민 천막, 기둥 늘어선 아치 회랑 집',
+      '아이템마다 제 그림이 생겼어요: 무기는 실제 3D 모델을 찍은 그림, 재료·음식·방어구·퀘스트 물건은 손으로 그린 그림, 등급 색 테두리',
+      '가방·상점·장비·생활 화면과 얻은 물건 알림에 그림이 보여요',
+      '희귀 이상 장비를 얻으면 몬스터가 쓰러진 자리에 등급 색 빛기둥이 솟아요 (전설은 더 크게)',
+      '버그 수정: 무기 모양이 적은 직업(마법사 마도서, 궁수 석궁, 도사, 권사 등)은 「전설 무기」 보상이 아무것도 안 나오던 문제 — 이제 모든 무기 종류에 영웅·전설 상위 무기가 있어요',
+    ],
+  },
+  {
     ver: '0.9.2', date: '2026-12', title: '빈 땅 채우기', code: 'FIELDS092',
     notes: [
       '들판 곳곳에 새 장소: 농가(헛간·밭·건초더미·우물), 돌아가는 풍차, 무너진 망루(산적 소굴), 묘지와 지하 납골당, 상단 야영지, 사냥꾼 오두막, 길가 사당',
@@ -94,6 +105,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  ITEMS093: { gold: 2500, items: [['potion', 10], ['mutant_shard', 5]], text: '0.9.3 업데이트 선물: 금화 2500, 회복약 10개, 변이 조각 5개' },
   FIELDS092: { gold: 2000, items: [['potion', 10], ['iron_plate', 4]], text: '0.9.2 업데이트 선물: 금화 2000, 회복약 10개, 철갑 비늘 4개' },
   CASTLE091: { gold: 2500, items: [['potion', 10], ['iron_plate', 5]], text: '0.9.1 업데이트 선물: 금화 2500, 회복약 10개, 철갑 비늘 5개' },
   SEASONONE09: { gold: 4000, items: [['potion', 20], ['iron_plate', 8]], text: '0.9 업데이트 선물: 금화 4000, 회복약 20개, 철갑 비늘 8개' },
