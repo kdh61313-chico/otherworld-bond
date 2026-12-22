@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.9.1', date: '2026-12', title: '성과 집', code: 'CASTLE091',
+    notes: [
+      '왕도마다 진짜 성: 둥근 모퉁이 탑과 성가퀴가 있는 성벽, 쇠창살 성문 누각, 망루 넷 달린 본성과 높은 탑, 안뜰 막사·마구간·우물',
+      '루미나·물빛성 미레아·로렌 성·그라니트·산호항은 나라마다 지붕과 깃발 색이 달라요',
+      '은빛여울·그레이폰트·바람골 같은 큰 마을에도 작은 성채가 생겼어요',
+      '집 모양이 여러 가지로: ㄱ자 곁채 집, 모퉁이 탑 집, 현관 차양 집, 줄무늬 천막 가게(매대·간판), 좁고 높은 도심 집, 창가 화단',
+      '성 자리를 미리 비워 둬서 집이 성 안에 박히지 않아요',
+    ],
+  },
+  {
     ver: '0.9', date: '2026-12', title: '닫히지 않는 문', code: 'SEASONONE09',
     notes: [
       '6장 「국경의 불씨」와 7장 「닫히지 않는 문」 추가 — 시즌 1 이야기가 끝까지 이어져요',
@@ -74,6 +84,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  CASTLE091: { gold: 2500, items: [['potion', 10], ['iron_plate', 5]], text: '0.9.1 업데이트 선물: 금화 2500, 회복약 10개, 철갑 비늘 5개' },
   SEASONONE09: { gold: 4000, items: [['potion', 20], ['iron_plate', 8]], text: '0.9 업데이트 선물: 금화 4000, 회복약 20개, 철갑 비늘 8개' },
   WIDELAND08: { gold: 2500, items: [['potion', 15]], text: '0.8 업데이트 선물: 금화 2500, 회복약 15개' },
   NEWDAWN07: { gold: 1500, items: [['potion', 10], ['iron_plate', 5]], text: '0.7 업데이트 선물: 금화 1500, 회복약 10개, 철갑 비늘 5개' },

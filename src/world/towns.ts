@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { heightAt, coastZ } from './terrain'
 import { CTOWNS, ROADS, lakeAt, type CTown, type Landmark, levelAt } from './continent'
-import { Batcher, Scatter, buildHouse, buildTower, INTERIORS, WINDOW_PANES, type Box } from './kit'
+import { Batcher, Scatter, buildHouse, buildTower, houseSizes, INTERIORS, WINDOW_PANES, type Box } from './kit'
 import { Merger, roofGeo, M as MM, BOX, CYL } from './east'
 import { signBoard } from './city'
 import { makeTent, makeCampfire } from './props'
@@ -51,6 +51,12 @@ const PALETTE: Record<string, { plaster?: number[]; roof?: number[]; trim?: numb
   swamp: { plaster: [0x8a9a6a, 0x9a8a6a, 0x7a8a62], roof: [0x4a5a3a, 0x5a4a3a, 0x3e4a30], trim: [0x4a3a2a] },
   waste: { plaster: [0x9a9290, 0x8a8280], roof: [0x3a3438, 0x4a3a48], trim: [0x3a3030] },
 }
+// 지붕 색 재질 (원뿔 탑 지붕 등): 색마다 하나씩 같이 써요
+const roofMats = new Map<number, THREE.MeshStandardMaterial>()
+const roofMat = (c: number) => { let m = roofMats.get(c); if (!m) roofMats.set(c, (m = std(c, { roughness: 0.7, flatShading: true }))); return m }
+const CYL20 = new THREE.CylinderGeometry(0.5, 0.5, 1, 20)
+const CONE20 = new THREE.ConeGeometry(0.5, 1, 20)
+const PYR4 = new THREE.ConeGeometry(0.5 * Math.SQRT2, 1, 4).rotateY(Math.PI / 4)
 const STONE_TINT: Record<string, number> = { west: 0xc8c0b0, lake: 0xe8ecf0, march: 0x8a867c, frontier: 0x9a8a78, mountain: 0x8a8680, snow: 0xb8c0c8, desert: 0xd8b888, east: 0x8a8480, isle: 0xe8e4d8, swamp: 0x6a705a, waste: 0x6a6268 }
 const VENDOR_ROLE: Record<string, string[]> = {
   west: ['shop_bread', 'shop_herb', 'shop_bread'], lake: ['shop_fish', 'shop_bread', 'shop_herb'], march: ['shop_beast', 'shop_herb'], frontier: ['shop_bread', 'shop_beast'],
@@ -107,20 +113,108 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
   })
   const dry = (x: number, z: number) => Y(x, z) > (st === 'swamp' ? 0.4 : 0.7) && !lakeAt(x, z, 1.08)
   placed.push({ x: t.x, z: t.z, r: plazaR })
+  // 성 자리: 길과 가장 먼 쪽에 미리 비워 둬요 (집이 성 안에 박히지 않게)
+  const castleS = t.kind === 'capital' && !['east', 'desert', 'snow', 'swamp'].includes(st) ? Math.min(1, (t.r - plazaR - 18) / 64)
+    : t.kind === 'town' && ['west', 'lake', 'march', 'mountain', 'frontier'].includes(st) ? 0.42 : 0
+  let kx = t.x, kz = t.z - (plazaR + 26), castleA = -Math.PI / 2
+  if (castleS > 0) {
+    let best = -1
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2
+      const gap = Math.min(...dirs.map((ga) => Math.abs(Math.atan2(Math.sin(a - ga), Math.cos(a - ga)))))
+      const d = plazaR + 26 * castleS + 12
+      const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d
+      const wet = [[0, 0], [20, 0], [-20, 0], [0, 20], [0, -20]].some(([ox, oz]) => !dry(x + ox * castleS, z + oz * castleS))
+      const score = gap - (wet ? 9 : 0) + (a > Math.PI ? 0.25 : 0)
+      if (score > best) { best = score; castleA = a; kx = x; kz = z }
+    }
+    placed.push({ x: kx, z: kz, r: 36 * castleS + 4 })
+  }
 
   // ───── 집 한 채 ─────
   const house = (x: number, z: number, ry: number, big: boolean) => {
     const seed = Math.floor(r() * 99999) + 1
     if (st === 'east') return eastHouse(x, z, ry, big)
     if (st === 'desert') return desertHouse(x, z, ry, big)
-    const w = (big ? 8 : r() < 0.5 ? 6 : 4) as 4 | 6 | 8
+    // 집 모양 여러 가지: 기본 / ㄱ자 (곁채) / 모퉁이 탑 / 현관 차양 / 가게 / 좁고 높은 도심 집
+    const pal = PALETTE[st] ?? PALETTE.west
+    const roofC = (pal.roof ?? [0xc0503a])[(r() * (pal.roof?.length ?? 1)) | 0]
+    const v = r()
+    const towerLike = st === 'march' || st === 'mountain' || st === 'lake' || st === 'west'
+    const kindH = st === 'swamp' ? 'plain'
+      : t.kind === 'capital' && !big && v < 0.16 ? 'tall'
+      : v < 0.24 ? 'wing'
+      : v < (towerLike ? 0.4 : 0.3) ? 'tower'
+      : v < 0.55 ? 'porch'
+      : v < (t.kind === 'village' ? 0.6 : 0.7) ? 'shop' : 'plain'
+    const w = (kindH === 'tall' ? 4 : big ? 8 : r() < 0.5 ? 6 : 4) as 4 | 6 | 8
     const ls = w === 4 ? [4, 6, 8] : w === 6 ? [6, 8, 10] : [8, 10, 12]
-    const l = ls[(r() * ls.length) | 0]
-    const floors = (big ? 2 + (r() < 0.4 ? 1 : 0) : r() < 0.35 ? 2 : 1) as 1 | 2 | 3
+    const l = kindH === 'tall' ? 6 : ls[(r() * ls.length) | 0]
+    const floors = (kindH === 'tall' ? 3 : big ? 2 + (r() < 0.4 ? 1 : 0) : r() < 0.35 ? 2 : 1) as 1 | 2 | 3
     const stilt = st === 'swamp' ? 1.7 : 0
     const gy = Y(x, z)
-    const base = new THREE.Matrix4().compose(new THREE.Vector3(x, gy + stilt, z), new THREE.Quaternion().setFromAxisAngle(UP, ry), new THREE.Vector3(1, 1, 1))
-    const bx = buildHouse(b, base, { w, l, floors, brick: st === 'mountain' || st === 'march' || r() < 0.3, seed, chimney: st === 'snow' || r() < 0.4, palette: PALETTE[st] })
+    const q = new THREE.Quaternion().setFromAxisAngle(UP, ry)
+    const base = new THREE.Matrix4().compose(new THREE.Vector3(x, gy + stilt, z), q, new THREE.Vector3(1, 1, 1))
+    const at = (dx: number, dy: number, dz: number, dry = 0, sc = 1) => new THREE.Matrix4().multiplyMatrices(base, new THREE.Matrix4().compose(new THREE.Vector3(dx, dy, dz), new THREE.Quaternion().setFromAxisAngle(UP, dry), new THREE.Vector3(sc, sc, sc)))
+    const brick = st === 'mountain' || st === 'march' || r() < 0.3
+    const bx = buildHouse(b, base, { w, l, floors, brick, seed, chimney: st === 'snow' || r() < 0.4, palette: { ...pal, roof: [roofC] } })
+    let ext = Math.max(w, l)
+    const side = r() < 0.5 ? -1 : 1
+    if (kindH === 'wing') {
+      // 곁채: 옆으로 붙은 작은 집 (ㄱ자 모양)
+      const w2 = (w === 4 ? 4 : r() < 0.5 ? 4 : 6) as 4 | 6
+      const l2 = houseSizes(w2).filter((n) => n >= 6 && n <= 8)[0] ?? 6
+      const fl2 = Math.max(1, floors - (r() < 0.6 ? 1 : 0)) as 1 | 2 | 3
+      const ox = side * (w / 2 + l2 / 2 - 0.25), oz = -l / 2 + w2 / 2
+      const wb = buildHouse(b, at(ox, 0, oz, side * Math.PI / 2), { w: w2, l: l2, floors: fl2, brick, seed: seed + 17, chimney: r() < 0.3, palette: { ...pal, roof: [roofC] } })
+      const [px, pz] = rot(x, z, ry, ox, oz)
+      if (!stilt) box(px, gy - 0.6, pz, l2 + 0.5, 0.75, w2 + 0.5, stone, ry)
+      boxes.push({ x: px, z: pz, hw: wb.hd, hd: wb.hw, rot: ry })
+      ext = Math.max(ext, w + l2 * 1.4)
+    } else if (kindH === 'tower') {
+      // 모퉁이 탑: 집 귀퉁이에 둥근 지붕 탑이 하나 더 솟아요
+      const fl = floors + 1 + (r() < 0.4 ? 1 : 0)
+      const cx2 = side * (w / 2 - 0.3), cz2 = -l / 2 + 0.3
+      buildTower(b, at(cx2, 0, cz2, 0, 0.78), fl, { MI_RoundTiles: roofC })
+      const [px, pz] = rot(x, z, ry, cx2, cz2)
+      boxes.push({ x: px, z: pz, hw: 1.7, hd: 1.7, rot: ry })
+      ext += 1.5
+    } else if (kindH === 'porch' || kindH === 'shop') {
+      // 현관 차양 (가게는 줄무늬 천막과 매대, 간판)
+      const pd = 2.2, ph = 2.75, fz = l / 2
+      const roofM = kindH === 'shop' ? MAT.cloth[(r() * MAT.cloth.length) | 0] : roofMat(roofC)
+      const pw = Math.min(w - 0.6, kindH === 'shop' ? w - 0.6 : 4.2)
+      for (const sx of [-1, 1]) {
+        const [px, pz] = rot(x, z, ry, sx * (pw / 2 - 0.15), fz + pd)
+        cyl(px, gy + stilt - 0.1, pz, 0.1, ph - 0.15 + 0.1, MAT.darkwood)
+      }
+      { const [px, pz] = rot(x, z, ry, 0, fz + pd); box(px, gy + stilt + ph - 0.2, pz, pw, 0.14, 0.16, MAT.darkwood, ry) }
+      { const [px, pz] = rot(x, z, ry, 0, fz + pd / 2 + 0.05)
+        mg.add(BOX, roofM, new THREE.Matrix4().compose(new THREE.Vector3(px, gy + stilt + ph + 0.18, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.26, ry, 0, 'YXZ')), new THREE.Vector3(pw + 0.3, 0.1, pd + 0.5))) }
+      if (!stilt) { const [px, pz] = rot(x, z, ry, 0, fz + pd / 2); box(px, gy - 0.35, pz, pw, 0.45, pd + 0.2, MAT.wood, ry) }
+      if (kindH === 'shop') {
+        // 매대와 물건, 걸린 간판
+        const [cx3, cz3] = rot(x, z, ry, -pw / 4, fz + pd - 0.5)
+        box(cx3, gy + stilt, cz3, pw / 2 - 0.3, 0.9, 0.6, MAT.wood, ry)
+        for (let i = 0; i < 3; i++) { const [px, pz] = rot(x, z, ry, -pw / 4 - 0.6 + i * 0.6, fz + pd - 0.5); mg.add(new THREE.SphereGeometry(0.17, 8, 6), MAT.cloth[(i + seed) % 5], MM(px, gy + stilt + 1.02, pz)) }
+        const [sx3, sz3] = rot(x, z, ry, pw / 2 - 0.15, fz + pd + 0.02)
+        box(sx3, gy + stilt + ph - 0.95, sz3, 0.04, 0.7, 0.04, MAT.dark, ry)
+        box(sx3, gy + stilt + ph - 1.25, sz3, 0.9, 0.6, 0.06, MAT.cream, ry)
+        const [bx4, bz4] = rot(x, z, ry, pw / 4 + 0.3, fz + 0.6)
+        b.add('harbor.glb', 'Prop_Barrel', MM(bx4, gy + stilt, bz4, r() * 6, 1.1, 1.1, 1.1))
+        cols.push({ x: cx3, z: cz3, r: 0.9 }, { x: bx4, z: bz4, r: 0.5 })
+      } else {
+        // 현관 앞 화분과 벤치
+        const [px, pz] = rot(x, z, ry, pw / 2 - 0.5, fz + 0.5); trees.add('Bush_Common_Flowers', MM(px, gy + stilt, pz, r() * 6, 0.5, 0.5, 0.5))
+        const [qx, qz] = rot(x, z, ry, -pw / 2 + 0.9, fz + 0.45); box(qx, gy + stilt + 0.4, qz, 1.3, 0.08, 0.4, MAT.wood, ry)
+      }
+      ext += pd * 0.8
+    } else if (kindH === 'tall' || r() < 0.4) {
+      // 창가 화단
+      const [px, pz] = rot(x, z, ry, side * (w / 2 - 1.5), l / 2 + 0.22)
+      box(px, gy + stilt + 0.8, pz, 1.2, 0.28, 0.3, MAT.darkwood, ry)
+      trees.add('Bush_Common_Flowers', MM(px, gy + stilt + 1.0, pz, r() * 6, 0.32, 0.25, 0.32))
+    }
     // 받침: 늪은 기둥, 나머지는 돌 받침
     if (stilt) {
       for (const sx of [-1, 1]) for (const sz of [-1, 0, 1]) { const [px, pz] = rot(x, z, ry, sx * (w / 2 - 0.3), sz * (l / 2 - 0.3)); cyl(px, Y(px, pz) - 1, pz, 0.16, stilt + 1, MAT.darkwood) }
@@ -129,7 +223,7 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
     } else box(x, gy - 0.6, z, w + 0.5, 0.75, l + 0.5, stone, ry)
     if (st === 'snow') box(x, gy - 0.05, z, w + 1.2, 0.12, l + 1.2, MAT.snowRoof, ry)
     boxes.push({ x, z, hw: bx.hw, hd: bx.hd, rot: ry })
-    return Math.max(w, l)
+    return ext
   }
   const rot = (cx: number, cz: number, ry: number, dx: number, dz: number) => [cx + dx * Math.cos(ry) + dz * Math.sin(ry), cz - dx * Math.sin(ry) + dz * Math.cos(ry)] as const
   const roofs = new Map<string, THREE.BufferGeometry>()
@@ -226,6 +320,150 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
     mg.add(new THREE.OctahedronGeometry(0.32, 0), MAT.rune, MM(x, gy + 4.3, z))
     cols.push({ x, z, r: 1 })
     return new THREE.Vector3(x, gy, z)
+  }
+
+
+  // ───── 성: 둘레 성벽과 둥근 모퉁이 탑, 성문 누각, 본성(망루 넷)과 높은 탑, 안뜰 ─────
+  const castle = (cx: number, cz: number, s: number) => {
+    const ry = Math.atan2(t.x - cx, t.z - cz)
+    const P = (dx: number, dz: number) => rot(cx, cz, ry, dx, dz)
+    const HW = 30 * s, HD = 24 * s, WH = 4 + 6 * s, TH = 2.4 * Math.max(s, 0.6), G = Math.max(5, 7 * s)
+    const wm = ctx.tileMat('Floor_UnevenBrick', STONE_TINT[st] ?? 0xa8a094, 0.4)
+    const roofC = st === 'lake' ? 0x3c5e9a : st === 'march' ? 0x2a2e34 : st === 'mountain' ? 0x4a4a55 : st === 'frontier' ? 0x4e6a34 : st === 'isle' ? 0x2a8a8a : 0x3a4a8a
+    const rm = roofMat(roofC)
+    const flag = MAT.cloth[st === 'lake' ? 1 : st === 'march' ? 3 : st === 'mountain' ? 4 : st === 'isle' ? 1 : 0]
+    const ground = (pts: (readonly [number, number])[]) => { let lo = Infinity, hi = -Infinity; for (const [lx, lz] of pts) { const [wx, wz] = P(lx, lz); const h = Y(wx, wz); lo = Math.min(lo, h); hi = Math.max(hi, h) } return [lo, hi] as const }
+    const merlon = (lx: number, lz: number, y: number, along: 'x' | 'z') => { const [wx, wz] = P(lx, lz); box(wx, y, wz, along === 'x' ? 1.1 : 0.55, 1.1, along === 'x' ? 0.55 : 1.1, wm, ry) }
+    // 성벽 한 토막 (아래는 땅속까지 내려서 비탈에서 뜨지 않게)
+    const seg = (lx: number, lz: number, len: number, alongX: boolean, outer: number) => {
+      const pts: [number, number][] = []
+      for (let i = 0; i <= 6; i++) { const u = -len / 2 + (i / 6) * len; pts.push(alongX ? [lx + u, lz] : [lx, lz + u]) }
+      const [lo, hi] = ground(pts)
+      const [wx, wz] = P(lx, lz)
+      box(wx, lo - 1.5, wz, alongX ? len : TH, hi + WH - lo + 1.5, alongX ? TH : len, wm, ry)
+      // 바깥쪽 성가퀴와 안쪽 난간
+      for (let u = -len / 2 + 0.8; u < len / 2 - 0.5; u += 2.2) {
+        if (alongX) { merlon(lx + u, lz + outer * (TH / 2 - 0.28), hi + WH, 'x') } else merlon(lx + outer * (TH / 2 - 0.28), lz + u, hi + WH, 'z')
+      }
+      { const [ix, iz] = P(alongX ? lx : lx - outer * (TH / 2 - 0.1), alongX ? lz - outer * (TH / 2 - 0.1) : lz); box(ix, hi + WH, iz, alongX ? len : 0.2, 0.5, alongX ? 0.2 : len, wm, ry) }
+      boxes.push({ x: wx, z: wz, hw: (alongX ? len : TH) / 2, hd: (alongX ? TH : len) / 2, rot: ry })
+      return hi
+    }
+    // 둥근 탑과 원뿔 지붕
+    const roundTower = (lx: number, lz: number, R: number, h: number) => {
+      const [wx, wz] = P(lx, lz), [lo, hi] = ground([[lx - R, lz], [lx + R, lz], [lx, lz - R], [lx, lz + R], [lx, lz]])
+      mg.add(CYL20, wm, MM(wx, (lo - 1.5 + hi + h) / 2, wz, 0, R * 2, hi + h - lo + 1.5, R * 2))
+      mg.add(CYL20, wm, MM(wx, hi + h + 0.15, wz, 0, R * 2 + 0.6, 0.3, R * 2 + 0.6))
+      const n = Math.max(8, Math.round(R * 3))
+      for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; box(wx + Math.cos(a) * (R + 0.05), hi + h + 0.3, wz + Math.sin(a) * (R + 0.05), 0.9, 1, 0.5, wm, -a + Math.PI / 2) }
+      mg.add(CONE20, rm, MM(wx, hi + h + 1.3 + R * 1.25, wz, 0, R * 2 + 1.2, R * 2.5, R * 2 + 1.2))
+      // 화살 구멍
+      for (let k = 0; k < 4; k++) { const a = ry + (k * Math.PI) / 2 + 0.4, y = hi + h * (0.35 + 0.2 * (k % 2)); box(wx + Math.sin(a) * (R - 0.02), y, wz + Math.cos(a) * (R - 0.02), 0.22, 1.1, 0.1, MAT.dark, a) }
+      cols.push({ x: wx, z: wz, r: R + 0.2 })
+      return hi + h + 1.3 + R * 2.5
+    }
+    const banner = (lx: number, lz: number, y: number, h: number, face: number) => { const [wx, wz] = P(lx, lz); mg.add(BOX, flag, MM(wx, y - h / 2, wz, ry + face, 1.5, h, 0.06)); box(wx, y - h + 0.02, wz, 0.5, 0.25, 0.08, MAT.gold, ry + face); box(wx, y, wz, 1.8, 0.1, 0.1, MAT.dark, ry + face) }
+    const flagPole = (wx: number, wz: number, y: number) => { cyl(wx, y, wz, 0.06, 4, MAT.dark); mg.add(BOX, flag, MM(wx + Math.cos(ry) * 1, y + 3.3, wz - Math.sin(ry) * 1, ry, 2, 1.1, 0.05)) }
+
+    // 안뜰 돌바닥 (땅 모양을 따라 덮어요)
+    { const pg = new THREE.PlaneGeometry(HW * 2, HD * 2, Math.ceil(HW / 3), Math.ceil(HD / 3)).rotateX(-Math.PI / 2)
+      const pp = pg.attributes.position as THREE.BufferAttribute, uv = pg.attributes.uv as THREE.BufferAttribute
+      for (let i = 0; i < pp.count; i++) { const lx = pp.getX(i), lz = pp.getZ(i); const [wx, wz] = P(lx, lz); pp.setXYZ(i, wx, Y(wx, wz) + 0.07, wz); uv.setXY(i, lx / 4, lz / 4) }
+      pg.computeVertexNormals(); const m = new THREE.Mesh(pg, pave); m.receiveShadow = true; g.add(m) }
+    // 성벽 넷 (앞은 성문 자리를 비워요)
+    seg(0, -HD, HW * 2, true, -1)
+    seg(-HW, 0, HD * 2, false, -1); seg(HW, 0, HD * 2, false, 1)
+    const fl = (HW - G / 2 - 2.6 * s - 1.5)
+    seg(-(HW + G / 2 + 2.6 * s + 1.5) / 2, HD, fl, true, 1); seg((HW + G / 2 + 2.6 * s + 1.5) / 2, HD, fl, true, 1)
+    // 모퉁이 탑
+    const R = 2.2 + 2.2 * s
+    for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) roundTower(sx * HW, sz * HD, R, WH + 4 + 2 * s)
+    // 성벽 중간 망루 (큰 성만)
+    if (s > 0.7) for (const sx of [-1, 1]) roundTower(sx * HW, 0, R * 0.75, WH + 2.5)
+    // 성문 누각: 네모난 탑 둘, 위를 잇는 다리, 내려오다 멈춘 쇠창살, 열린 나무 문
+    const gw = 2.6 * s + 3
+    let gateTop = 0
+    for (const sx of [-1, 1]) {
+      const lx = sx * (G / 2 + gw / 2), [lo, hi] = ground([[lx - gw / 2, HD], [lx + gw / 2, HD], [lx, HD + gw / 2], [lx, HD - gw / 2]])
+      const [wx, wz] = P(lx, HD), h = WH + 5
+      box(wx, lo - 1.5, wz, gw, hi + h - lo + 1.5, gw + 1, wm, ry)
+      mg.add(PYR4, rm, MM(wx, hi + h + 1.6, wz, ry, gw + 0.8, 3.2, gw + 1.8))
+      for (const [mx, mz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) merlon(lx + mx * (gw / 2 - 0.3), HD + mz * ((gw + 1) / 2 - 0.3), hi + h, 'x')
+      banner(lx, HD + (gw + 1) / 2 + 0.05, hi + h - 1, 4.5, 0)
+      { const [qx, qz] = P(lx, HD + (gw + 1) / 2 + 0.05); box(qx, hi + h * 0.55, qz, 0.25, 1.2, 0.1, MAT.dark, ry) }
+      boxes.push({ x: wx, z: wz, hw: gw / 2, hd: (gw + 1) / 2, rot: ry })
+      gateTop = Math.max(gateTop, hi)
+      // 열린 성문짝
+      const [dx2, dz2] = P(sx * (G / 2 - 0.3), HD - 1.2); box(dx2, gateTop, dz2, 0.18, 4.2 * Math.min(1, s + 0.35), G / 2 - 0.2, MAT.darkwood, ry)
+      // 성문 앞 횃불등
+      lamp(...P(sx * (G / 2 + gw + 0.8), HD + 2))
+    }
+    { const [wx, wz] = P(0, HD), y0 = gateTop + 4.6 * Math.min(1, s + 0.35)
+      box(wx, y0, wz, G + 0.2, WH + 5 - (y0 - gateTop), gw + 1, wm, ry)
+      for (let i = 0; i < Math.round(G / 0.7); i++) { const [bx3, bz3] = P(-G / 2 + 0.35 + i * 0.7, HD + gw / 2 + 0.2); box(bx3, y0 - 0.9, bz3, 0.08, 0.95, 0.08, MAT.dark, ry) }
+      { const [bx3, bz3] = P(0, HD + gw / 2 + 0.2); box(bx3, y0 - 0.6, bz3, G, 0.08, 0.08, MAT.dark, ry); box(bx3, y0 - 0.15, bz3, G, 0.08, 0.08, MAT.dark, ry) }
+      for (let u = -G / 2; u <= G / 2; u += 1.6) merlon(u, HD + (gw + 1) / 2 - 0.3, gateTop + WH + 5, 'x') }
+
+    // 본성: 큰 돌 건물 + 모퉁이 망루 넷 + 가운데 뒤쪽 높은 탑
+    const KW = 9 + 11 * s, KD = 7 + 8 * s, KH = 6 + 9 * s, kz0 = -HD + KD / 2 + TH + 3 * s + 1
+    { const [lo, hi] = ground([[-KW / 2, kz0 - KD / 2], [KW / 2, kz0 - KD / 2], [-KW / 2, kz0 + KD / 2], [KW / 2, kz0 + KD / 2], [0, kz0]])
+      const [wx, wz] = P(0, kz0)
+      box(wx, lo - 1.5, wz, KW, hi + KH - lo + 1.5, KD, wm, ry)
+      // 띠 장식과 성가퀴
+      box(wx, hi + KH * 0.52, wz, KW + 0.3, 0.35, KD + 0.3, wm, ry)
+      for (let u = -KW / 2 + 0.7; u < KW / 2; u += 2) { merlon(u, kz0 + KD / 2 - 0.25, hi + KH, 'x'); merlon(u, kz0 - KD / 2 + 0.25, hi + KH, 'x') }
+      for (let u = -KD / 2 + 0.7; u < KD / 2; u += 2) { merlon(-KW / 2 + 0.25, kz0 + u, hi + KH, 'z'); merlon(KW / 2 - 0.25, kz0 + u, hi + KH, 'z') }
+      // 앞 창문 두 줄 (밤에 불이 켜져요)과 뒤 창
+      for (let row = 0; row < 2; row++) for (let i = 0; i < 5; i++) {
+        const lx = -KW / 2 + KW * (i + 0.5) / 5
+        if (row === 0 && i === 2) continue
+        for (const f of [1, -1]) { const [qx, qz] = P(lx, kz0 + f * (KD / 2 + 0.03)); mg.add(BOX, LAMP_MAT, MM(qx, hi + KH * (row ? 0.68 : 0.3), qz, ry, 0.9, 1.6, 0.08)); box(qx, hi + KH * (row ? 0.68 : 0.3) + 0.95, qz, 1.3, 0.25, 0.2, wm, ry) }
+      }
+      // 정문: 계단, 큰 나무문과 금장식, 양옆 깃발
+      { const [qx, qz] = P(0, kz0 + KD / 2 + 1.4); for (let k = 0; k < 3; k++) { const [sx3, sz3] = P(0, kz0 + KD / 2 + 2.6 - k * 0.8); box(sx3, Y(sx3, sz3) - 0.6, sz3, 6 - k * 0.6, 0.65 + k * 0.25, 0.85, wm, ry) }
+        const [dx3, dz3] = P(0, kz0 + KD / 2 + 0.06); box(dx3, hi + 0.5, dz3, 3.2, 4.4, 0.14, MAT.darkwood, ry); box(dx3, hi + 4.9, dz3, 3.8, 0.4, 0.3, MAT.gold, ry); box(dx3, hi + 2.4, dz3, 0.08, 3.9, 0.18, MAT.dark, ry)
+        void qx; void qz }
+      for (const sx of [-1, 1]) banner(sx * (KW / 2 - 2.6), kz0 + KD / 2 + 0.08, hi + KH - 0.6, KH * 0.45, 0)
+      boxes.push({ x: wx, z: wz, hw: KW / 2, hd: KD / 2, rot: ry })
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const tr = 1.1 + 1.1 * s, [qx, qz] = P(sx * KW / 2, kz0 + sz * KD / 2)
+        mg.add(CYL20, wm, MM(qx, (lo - 1 + hi + KH + 4) / 2, qz, 0, tr * 2, hi + KH + 4 - lo + 1, tr * 2))
+        mg.add(CONE20, rm, MM(qx, hi + KH + 4 + tr * 1.3, qz, 0, tr * 2 + 0.7, tr * 2.6, tr * 2 + 0.7))
+        mg.add(BOX, LAMP_MAT, MM(qx + Math.sin(ry + sx * 0.7) * tr, hi + KH + 1.6, qz + Math.cos(ry + sx * 0.7) * tr, ry + sx * 0.7, 0.5, 1, 0.08))
+        cols.push({ x: qx, z: qz, r: tr })
+      }
+      // 높은 탑
+      const BT = 4.5 + 4 * s, BH = KH + 10 + 10 * s, [tx, tz] = P(0, kz0 - KD * 0.12)
+      box(tx, hi, tz, BT, BH, BT, wm, ry)
+      box(tx, hi + BH - 0.2, tz, BT + 0.6, 0.5, BT + 0.6, wm, ry)
+      for (let k = 0; k < 4; k++) { const a = ry + (k * Math.PI) / 2; for (let j = 0; j < 3; j++) mg.add(BOX, LAMP_MAT, MM(tx + Math.sin(a) * (BT / 2 + 0.03), hi + KH + 2 + j * (BH - KH - 4) / 3, tz + Math.cos(a) * (BT / 2 + 0.03), a, 0.6, 1.3, 0.08)) }
+      mg.add(PYR4, rm, MM(tx, hi + BH + 0.05 + (BT * 0.9), tz, ry, BT + 1, BT * 1.8, BT + 1))
+      flagPole(tx, tz, hi + BH + BT * 1.8 - 0.2)
+      const lp = new THREE.Vector3(tx, hi + BH * 0.7, tz); lamps.push(lp); LAMPS.push(lp)
+    }
+    // 큰 성: 안뜰 막사와 마구간, 우물, 상자, 훈련 허수아비
+    if (s > 0.6) {
+      const bl = houseSizes(6).filter((n) => n <= Math.min(14, HD * 1.1)).pop() ?? 10
+      for (const sx of [-1, 1]) {
+        const lx = sx * (HW - TH / 2 - 3.6), lz = HD * 0.3
+        const [wx, wz] = P(lx, lz)
+        const bb = buildHouse(b, new THREE.Matrix4().compose(new THREE.Vector3(wx, Y(wx, wz), wz), new THREE.Quaternion().setFromAxisAngle(UP, ry - sx * Math.PI / 2), new THREE.Vector3(1, 1, 1)), { w: 6, l: bl, floors: sx < 0 ? 2 : 1, brick: true, seed: Math.round(wx * 3 + wz), chimney: sx < 0, palette: { plaster: [0xd8d0c0], roof: [roofC] } })
+        boxes.push({ x: wx, z: wz, hw: bb.hw, hd: bb.hd, rot: ry - sx * Math.PI / 2 })
+        box(wx, Y(wx, wz) - 0.6, wz, 6.5, 0.75, bl + 0.5, wm, ry)
+      }
+      well(...P(HW * 0.45, HD * 0.55))
+      for (let i = 0; i < 3; i++) { const [px, pz] = P(-HW * 0.45 + i * 1.6, HD * 0.62); b.add('village.glb', 'Prop_Crate', MM(px, Y(px, pz), pz, ry + i * 0.4)) }
+      cols.push({ x: P(-HW * 0.45 + 1.6, HD * 0.62)[0], z: P(-HW * 0.45 + 1.6, HD * 0.62)[1], r: 2.2 })
+      for (const lx of [-HW * 0.3, HW * 0.3]) lamp(...P(lx, kz0 + KD / 2 + 4))
+    }
+    // 경비병: 성문 밖 둘, 본성 계단 앞 둘
+    const outfit = st === 'lake' ? '#2a4a8a' : st === 'march' ? '#3a4a3a' : '#3a4a8a'
+    for (const sx of [-1, 1]) {
+      const [gx, gz] = P(sx * (G / 2 + 0.8), HD + gw / 2 + 2.2)
+      folk.push({ name: `성문 경비병 ${nm(sx < 0 ? 'm' : 'f')}`, role: 'guard', body: sx < 0 ? 'm' : 'f', x: gx, z: gz, yaw: ry, outfit, style: 'ranger' })
+      const [kx2, kz2] = P(sx * 2.6, kz0 + KD / 2 + 3.6)
+      if (s > 0.6) folk.push({ name: `근위병 ${nm('m')}`, role: 'guard', body: 'm', x: kx2, z: kz2, yaw: ry, outfit, style: 'ranger' })
+    }
   }
 
   // ───── 성벽 (왕도) ─────
@@ -489,8 +727,7 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
   // ───── 도시마다 큰 건물 ─────
   let board: THREE.Vector3 | undefined
   const north = dirs.reduce((best, a) => best, -Math.PI / 2)
-  let kx = t.x + Math.cos(north) * (plazaR + 26), kz = t.z + Math.sin(north) * (plazaR + 26)
-  if (onStreet(kx, kz, 8)) { kx += 22; }
+  if (!castleS) { kx = t.x + Math.cos(north) * (plazaR + 26); kz = t.z + Math.sin(north) * (plazaR + 26); if (onStreet(kx, kz, 8)) kx += 22 }
   if (t.kind === 'capital') {
     wall(t.r - 4, st === 'snow' || st === 'swamp' ? 5 : 9)
     yield
@@ -525,23 +762,11 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
       const base = new THREE.Matrix4().compose(new THREE.Vector3(kx, gy + 3, kz), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1))
       boxes.push({ ...buildHouse(b, base, { w: 8, l: 14, floors: 2, seed: 77, palette: PALETTE.swamp, chimney: true }), x: kx, z: kz })
       cols.push({ x: kx, z: kz, r: 10 })
-    } else {
-      // 성: 높은 본성과 네 귀퉁이 탑, 대전
-      const gy = Y(kx, kz)
-      const tint: Record<string, number> | undefined = st === 'lake' ? { MI_RoundTiles: 0x3c5e9a, MI_UnevenBrick: 0xf4f4f4 } : st === 'march' ? { MI_RoundTiles: 0x2a2e34, MI_UnevenBrick: 0x8a8680 } : st === 'mountain' ? { MI_RoundTiles: 0x4a4a55 } as Record<string, number> : undefined
-      buildTower(b, new THREE.Matrix4().compose(new THREE.Vector3(kx, gy, kz - 6), new THREE.Quaternion(), new THREE.Vector3(2.4, 2.1, 2.4)), 5, tint)
-      boxes.push({ x: kx, z: kz - 6, hw: 5.4, hd: 5.4, rot: 0 })
-      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-        buildTower(b, new THREE.Matrix4().compose(new THREE.Vector3(kx + sx * 13, gy, kz - 6 + sz * 11), new THREE.Quaternion(), new THREE.Vector3(1.3, 1.2, 1.3)), 4, tint)
-        boxes.push({ x: kx + sx * 13, z: kz - 6 + sz * 11, hw: 3, hd: 3, rot: 0 })
-      }
-      boxes.push({ ...buildHouse(b, new THREE.Matrix4().compose(new THREE.Vector3(kx, gy, kz + 8), new THREE.Quaternion(), new THREE.Vector3(1, 1, 1)), { w: 8, l: 14, floors: 3, brick: true, seed: 991, palette: PALETTE[st] ?? PALETTE.west }), x: kx, z: kz + 8 })
-      // 성 둘레 낮은 담
-      for (const [x0, z0, w, d] of [[kx, kz - 19, 30, 1.2], [kx - 15, kz - 6, 1.2, 26], [kx + 15, kz - 6, 1.2, 26]] as const) { box(x0, gy - 0.5, z0, w, 3.2, d, stone); boxes.push({ x: x0, z: z0, hw: w / 2, hd: d / 2, rot: 0 }) }
-      for (const s of [-1, 1]) mg.add(BOX, MAT.cloth[st === 'lake' ? 1 : st === 'march' ? 3 : 0], MM(kx + s * 3.5, gy + 14, kz - 0.4, 0, 1.6, 5, 0.06))
+    } else if (castleS) {
+      castle(kx, kz, castleS)
     }
-    folk.push({ name: st === 'east' ? `금군 위사 ${nm('m')}` : `근위병 ${nm('m')}`, role: 'guard', body: 'm', x: kx - 4, z: kz + 16, yaw: 0, outfit: st === 'east' ? '#7a2a2a' : '#3a4a8a', style: 'ranger' })
-    folk.push({ name: st === 'east' ? `금군 위사 ${nm('m')}` : `근위병 ${nm('f')}`, role: 'guard', body: 'f', x: kx + 4, z: kz + 16, yaw: 0, outfit: st === 'east' ? '#7a2a2a' : '#3a4a8a', style: 'ranger' })
+    if (!castleS) folk.push({ name: st === 'east' ? `금군 위사 ${nm('m')}` : `근위병 ${nm('m')}`, role: 'guard', body: 'm', x: kx - 4, z: kz + 16, yaw: 0, outfit: st === 'east' ? '#7a2a2a' : '#3a4a8a', style: 'ranger' })
+    if (!castleS) folk.push({ name: st === 'east' ? `금군 위사 ${nm('m')}` : `근위병 ${nm('f')}`, role: 'guard', body: 'f', x: kx + 4, z: kz + 16, yaw: 0, outfit: st === 'east' ? '#7a2a2a' : '#3a4a8a', style: 'ranger' })
   } else if (t.kind === 'fort') {
     // 요새: 네모난 돌담과 망루, 막사 천막
     const R = t.r - 6, wm = ctx.tileMat('Floor_UnevenBrick', STONE_TINT[st] ?? 0x8a8680, 0.4)
@@ -571,6 +796,7 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
     if (t.kind === 'inn') { const s = signBoard(t.name, '쉬어 가세요'); s.position.set(t.x + 4, Y(t.x + 4, t.z + 8) + 3, t.z + 8); g.add(s); cyl(t.x + 2.4, Y(t.x + 2.4, t.z + 8), t.z + 8, 0.1, 4, MAT.wood); cyl(t.x + 5.6, Y(t.x + 5.6, t.z + 8), t.z + 8, 0.1, 4, MAT.wood) }
     else { const pot = new THREE.Mesh(new THREE.SphereGeometry(0.8, 14, 10), std(0x2a2a2a, { metalness: 0.6, roughness: 0.4 })); pot.position.set(sx2, Y(sx2, sz2) + 0.7, sz2); g.add(pot); const fire = makeCampfire(0.9); fire.position.set(sx2, Y(sx2, sz2), sz2); g.add(fire); cols.push({ x: sx2, z: sz2, r: 1 }) }
   }
+  if (t.kind === 'town' && castleS) { castle(kx, kz, castleS); yield }
   // 대장간과 게시판 (도시)
   if (t.kind === 'capital' || t.kind === 'town' || t.kind === 'port') {
     const a = (dirs[1] ?? dirs[0] + Math.PI) + 0.55, d = plazaR + 3
