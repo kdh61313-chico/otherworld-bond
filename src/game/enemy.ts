@@ -12,7 +12,9 @@ import { PERF } from '../engine/perf'
 import { buildHuman, isHuman, HUMAN_HEIGHT } from './humans'
 
 export interface EnemyHost {
-  bossEvent?(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon'): void
+  bossEvent?(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon' | 'dead'): void
+  bossCall?(text: string): void
+  summon?(e: Enemy, kind: EnemyKind, n: number): void
   world: World
   fx: Effects
   playerPos: THREE.Vector3
@@ -357,6 +359,18 @@ export function buildModel(kind: EnemyKind) {
   return { g, mats, mixer, actions }
 }
 
+// 보스가 큰 기술을 쓸 때 화면에 뜨는 기술 이름
+const CALL: Record<string, Record<string, string>> = {
+  any: { quake: '대지 진동', crystals: '결정 폭우', charge: '돌진', slam: '내려찍기', runes: '균열' },
+  boss: { charge: '뿔 돌진', rocks: '바위 비' },
+  guardian: { breath: '태양의 숨결', runes: '룬 기둥', slam: '수호자의 심판', charge: '날개 돌격' },
+  captain: { tentacle: '심해의 손', cannon: '함포 사격', spin: '폭풍 칼날', charge: '돌격' },
+  morg: { masks: '가면 무도회', hex: '저주 문양', cross: '십자 베기', charge: '그림자 돌진' },
+  colossus: { crystals: '결정 비', rocks: '바위 던지기', quake: '대지 진동', slam: '거신의 주먹' },
+  banditchief: { leap: '도약 내려찍기', spin: '회오리 도끼', call: '두목의 호령', cleave: '두 동강' },
+  behemoth: { runes: '결정 균열', crystals: '결정 감옥', quake: '포효', charge: '성벽 부수기' },
+  devourer: { crystals: '삼키기', breath: '공허의 숨결', tentacle: '촉수 소환', runes: '차원 균열' },
+}
 const telegraphMat = () => new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })
 
 // ───── 야생 몬스터 변종: 사는 곳에 따라 이름·색·능력이 달라요. 가끔 정예와 희귀 몬스터가 섞여 나와요 ─────
@@ -426,7 +440,7 @@ export class Enemy {
     if (!isBoss(this.def.kind) || this.dead || this.groggyT > 0) return
     this.stagger = Math.min(100, this.stagger + n)
     if (this.stagger >= 100) {
-      this.clearAttack()
+      this.clearAttack(); this.chain.length = 0
       this.state = 'groggy'
       this.groggyT = 5
       this.anim('hit')
@@ -452,6 +466,15 @@ export class Enemy {
   private strafeT = 0
   private breakHits = 0 // 정예는 두 번 끊어야 공격이 멈춰요
   private fling = 0 // 쓰러질 때 날아가는 시간
+  // 보스 연속 공격: 한 공격이 끝나면 곧바로 이어지는 다음 공격들
+  private chain: (() => void)[] = []
+  private chainCalled = false
+  private combo(steps: (() => void)[]) { this.chain = steps.slice(1); steps[0]() }
+  /** 플레이어를 쫓아가며 차례로 터지는 폭격 */
+  private barrage(name: string, n: number, gap: number, dmg: number, r: number, first = 1.0) {
+    const one = (w: number) => () => { const p = this.host.playerPos; this.startAttack(name, w, dmg, [{ kind: 'circle', x: p.x, z: p.z, r }]) }
+    this.combo([one(first), ...Array.from({ length: n - 1 }, () => one(gap))])
+  }
   private aura: THREE.Mesh | null = null
   constructor(kind: EnemyKind, pos: THREE.Vector3, private host: EnemyHost, level = 1, wild = false) {
     this.id = Enemy.nextId++
@@ -500,6 +523,7 @@ export class Enemy {
       for (const m of mats) if (!/Eye/.test(m.name)) { m.emissive.lerp(new THREE.Color(col), 0.5); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.18) }
     }
     this.root.add(g)
+    for (const m of mats) m.userData.baseEm = m.emissive.clone()
     this.anim('idle')
     mixer.update(Math.random() * 2)
     // 머리 위 체력바
@@ -568,7 +592,7 @@ export class Enemy {
     if (this.hp <= 0) this.die()
     else if (isBoss(this.def.kind) && !this.phase2 && this.hp < this.maxHp / 2) {
       this.phase2 = true
-      this.clearAttack()
+      this.clearAttack(); this.chain.length = 0
       this.state = 'roar'
       this.timer = 1.6
       this.host.fx.ring(this.pos, 0xff5a3a, 14, 0.8)
@@ -577,9 +601,9 @@ export class Enemy {
     } else if (isBoss(this.def.kind) && !this.phase3 && this.hp < this.maxHp / 4) {
       // 광폭화: 몸이 붉게 달아오르고 훨씬 빨라져요
       this.phase3 = true
-      if (this.groggyT <= 0) { this.clearAttack(); this.state = 'roar'; this.timer = 1.4 }
+      if (this.groggyT <= 0) { this.clearAttack(); this.chain.length = 0; this.state = 'roar'; this.timer = 1.4 }
       this.def.speed *= 1.3
-      for (const m of this.mats) { m.emissive?.setHex(0xff2010); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35) }
+      for (const m of this.mats) { m.emissive?.setHex(0xff2010); m.userData.baseEm = m.emissive.clone(); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.35) }
       this.host.fx.pillar(this.pos, 0xff3018, 12, 2.2, 0.9)
       this.host.fx.ring(this.pos, 0xff2010, 18, 1)
       this.host.shake(0.9)
@@ -588,6 +612,8 @@ export class Enemy {
   }
 
   private die() {
+    this.chain.length = 0
+    if (isBoss(this.def.kind)) this.host.bossEvent?.(this, 'dead')
     this.dead = true
     this.state = 'dead'
     this.clearAttack()
@@ -623,6 +649,8 @@ export class Enemy {
     }
     this.attack = { name, windup, shapes, dmg, decals, t: 0 }
     this.state = 'windup'
+    if (isBoss(this.def.kind) && windup >= 0.9 && !this.chainCalled) { const c = CALL[this.def.kind]?.[name] ?? CALL.any[name]; if (c) this.host.bossCall?.(c) }
+    this.chainCalled = this.chain.length > 0
     this.glint = false
     if (!isBoss(this.def.kind) && !this.holdsToken) { this.holdsToken = true; Enemy.windups++ }
     // 내려치기나 돌 던지기는 큰 동작, 나머지는 기본 공격 동작
@@ -655,6 +683,7 @@ export class Enemy {
     if (this.phase3 && Math.random() < 0.22) {
       if (Math.random() < 0.5) return this.startAttack('quake', 1.5, atk * 1.6, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 10 + this.def.scale }])
       const shapes: Shape[] = []
+      if (Math.random() < 0.6) return this.barrage('crystals', 6, 0.42, atk * 0.9, 3.2, 0.9)
       for (let i = 0; i < 7; i++) { const a = Math.random() * Math.PI * 2, d = i < 2 ? i * 1.5 : 2 + Math.random() * 7; shapes.push({ kind: 'circle', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: 2.4 }) }
       return this.startAttack('crystals', 1.0, atk * 1.3, shapes)
     }
@@ -691,6 +720,12 @@ export class Enemy {
       }
       if (dist > 8 || r < 0.22) return this.startAttack('charge', 0.9 * sp, atk * 1.25, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 18, w: 3.2 }])
       if (r < 0.55) return this.startAttack('cleave', 0.75 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 5.5, yaw, arc: 2.1 }])
+      if (r < 0.8 && this.phase2) {
+        return this.combo([
+          () => this.startAttack('cross', 0.9 * sp, atk * 1.15, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 11, w: 2.2 }, { kind: 'rect', x: this.pos.x, z: this.pos.z, yaw: yaw + Math.PI / 2, len: 11, w: 2.2 }, { kind: 'rect', x: this.pos.x, z: this.pos.z, yaw: yaw - Math.PI / 2, len: 11, w: 2.2 }]),
+          () => { const q2 = this.host.playerPos; this.startAttack('hex', 0.55 * sp, atk * 1.2, [{ kind: 'circle', x: q2.x, z: q2.z, r: 3.4 }]) },
+        ])
+      }
       if (r < 0.8) return this.startAttack('cross', 0.9 * sp, atk * 1.15, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 11, w: 2.2 }, { kind: 'rect', x: this.pos.x, z: this.pos.z, yaw: yaw + Math.PI / 2, len: 9, w: 2.2 }, { kind: 'rect', x: this.pos.x, z: this.pos.z, yaw: yaw - Math.PI / 2, len: 9, w: 2.2 }])
       return this.startAttack('hex', 1.1 * sp, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3.8 }])
     }
@@ -709,7 +744,7 @@ export class Enemy {
         return this.startAttack('crystals', 1.1 * sp, atk * 1.3, shapes)
       }
       if (dist > 10 || r < 0.18) return this.startAttack('charge', 1.0 * sp, atk * 1.4, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 30, w: 6.5 }])
-      if (r < 0.45) return this.startAttack('swipe', 0.85 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 9, yaw, arc: 2.4 }])
+      if (r < 0.45) return this.combo([() => this.startAttack('swipe', 0.85 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 9, yaw, arc: 2.4 }]), () => this.startAttack('swipe', 0.5 * sp, atk * 1.1, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 10, yaw: this.yaw + Math.PI, arc: 3 }])])
       if (r < 0.62) {
         // 꼬리 휩쓸기: 뒤쪽 반원
         return this.startAttack('swipe', 0.9 * sp, atk * 1.1, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 10, yaw: yaw + Math.PI, arc: 3 }])
@@ -741,7 +776,7 @@ export class Enemy {
       if (r < 0.3) {
         // 두 주먹 내려찍기: 왼쪽, 오른쪽
         const side = (d: number) => ({ kind: 'circle' as const, x: this.pos.x + Math.sin(yaw + d) * 5, z: this.pos.z + Math.cos(yaw + d) * 5, r: 4.2 })
-        return this.startAttack('slam', 1.05 * sp, atk * 1.25, [side(0.6), side(-0.6)])
+        return this.combo([() => this.startAttack('slam', 1.05 * sp, atk * 1.25, [side(0.6)]), () => this.startAttack('slam', 0.45 * sp, atk * 1.25, [side(-0.6)]), ...(this.phase2 ? [() => this.startAttack('slam', 0.55 * sp, atk * 1.4, [side(0)])] : [])])
       }
       if (r < 0.5) return this.startAttack('swipe', 0.95 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 10, yaw, arc: 2 }])
       if (r < 0.75) return this.startAttack('slam', 1.25 * sp, atk * 1.4, [{ kind: 'circle', x: fx(4), z: fz(4), r: 7 }])
@@ -758,9 +793,13 @@ export class Enemy {
         return this.startAttack('tentacle', 1.25 * sp, atk * 1.15, shapes)
       }
       if (dist > 8 || r < 0.22) return this.startAttack('charge', 0.95 * sp, atk * 1.25, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 18, w: 3.4 }])
-      if (r < 0.55) return this.startAttack('cleave', 0.75 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 5.5, yaw, arc: 2.2 }])
+      if (r < 0.55) {
+        // 세 번 베기: 왼쪽, 오른쪽, 그리고 회전 베기
+        const cut = (off: number, w: number) => () => { const q = this.host.playerPos; const y = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); this.yaw = y; this.startAttack('cleave', w, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 5.5, yaw: y + off, arc: 1.7 }]) }
+        return this.combo([cut(0.35, 0.75 * sp), cut(-0.35, 0.45 * sp), ...(this.phase2 ? [() => this.startAttack('spin', 0.6 * sp, atk * 1.2, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 5.5 }])] : [])])
+      }
       if (r < 0.78) return this.startAttack('spin', 1.0 * sp, atk * 1.2, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 5.5 }])
-      return this.startAttack('cannon', 1.3 * sp, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3.6 }, { kind: 'circle', x: fx(6), z: fz(6), r: 3 }])
+      return this.barrage('cannon', this.phase2 ? 5 : 3, 0.5 * sp, atk * 1.1, 3.4, 1.2 * sp)
     }
     if (k === 'guardian') {
       const sp = this.tempo()
@@ -772,7 +811,7 @@ export class Enemy {
         return this.startAttack('runes', 1.2 * sp, atk * 1.1, shapes)
       }
       if (dist > 10 || r < 0.22) return this.startAttack('breath', 1.1 * sp, atk * 1.2, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 16, yaw, arc: 0.75 }])
-      if (r < 0.55) return this.startAttack('wing', 0.85 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 8, yaw, arc: 2.6 }])
+      if (r < 0.55) return this.combo([() => this.startAttack('wing', 0.85 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 8, yaw, arc: 2.6 }]), ...(this.phase2 ? [() => { const q = this.host.playerPos; const y = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); this.yaw = y; this.startAttack('breath', 0.7 * sp, atk * 1.2, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 16, yaw: y, arc: 0.75 }]) }] : [])])
       if (r < 0.75) return this.startAttack('charge', 1.0 * sp, atk * 1.3, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 26, w: 5 }])
       return this.startAttack('slam', 1.2 * sp, atk * 1.4, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 9 }])
     }
@@ -793,7 +832,22 @@ export class Enemy {
       if (r < 0.45) return this.startAttack('heavy', 0.95, atk * 1.35, [{ kind: 'circle', x: fx(1.8), z: fz(1.8), r: 2.4 }])
       return this.startAttack('chop', 0.6, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 3.2, yaw, arc: 1.4 }])
     }
-    if (k === 'greatknight' || k === 'berserker' || k === 'banditchief') {
+    if (k === 'banditchief') {
+      const sp = this.tempo(), r = Math.random()
+      if (this.phase2 && r < 0.18 && this.host.summon) {
+        // 두목의 호령: 부하 둘을 불러요
+        this.host.summon(this, 'bandit', 2)
+        return this.startAttack('call', 1.0 * sp, atk * 0.8, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 4.5 }])
+      }
+      if (dist > 6 && r < 0.6) return this.startAttack('leap', 1.0 * sp, atk * 1.35, [{ kind: 'circle', x: p.x, z: p.z, r: 3.6 }])
+      if (r < 0.45) {
+        const chop = (w: number, m: number) => () => { const q = this.host.playerPos; const y = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); this.yaw = y; this.startAttack('cleave', w, atk * m, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw: y, len: 6, w: 2.6 }]) }
+        return this.combo([chop(0.8 * sp, 1), chop(0.45 * sp, 1), chop(0.7 * sp, 1.5)])
+      }
+      if (r < 0.7) return this.startAttack('spin', 1.0 * sp, atk * 1.2, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 4.6 }])
+      return this.startAttack('slash', 0.65 * sp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 4.2, yaw, arc: 2 }])
+    }
+    if (k === 'greatknight' || k === 'berserker') {
       const r = Math.random()
       if (r < 0.3) return this.startAttack('spin', 1.0, atk * 1.2, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 3.6 * sc }])
       if (r < 0.5 && dist > 4) return this.startAttack('leap', 1.0, atk * 1.3, [{ kind: 'circle', x: p.x, z: p.z, r: 3 }])
@@ -849,10 +903,11 @@ export class Enemy {
         const a = Math.random() * Math.PI * 2, d = i === 0 ? 0 : 3 + Math.random() * 7
         shapes.push({ kind: 'circle', x: p.x + Math.cos(a) * d, z: p.z + Math.sin(a) * d, r: 3 })
       }
+      if (Math.random() < 0.5) return this.barrage('rocks', 4, 0.5 * speedUp, atk * 1.1, 3.2, 1.1 * speedUp)
       return this.startAttack('rocks', 1.3 * speedUp, atk * 1.2, shapes)
     }
     if (dist > 9 || r < 0.25) return this.startAttack('charge', 1.0 * speedUp, atk * 1.3, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw, len: 24, w: 4.5 }])
-    if (r < 0.6) return this.startAttack('swipe', 0.8 * speedUp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 7.5, yaw, arc: 1.9 }])
+    if (r < 0.6) return this.combo([() => this.startAttack('swipe', 0.8 * speedUp, atk, [{ kind: 'sector', x: this.pos.x, z: this.pos.z, r: 7.5, yaw, arc: 1.9 }]), ...(this.phase2 ? [() => { const q = this.host.playerPos; const y = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); this.yaw = y; this.startAttack('charge', 0.6 * speedUp, atk * 1.3, [{ kind: 'rect', x: this.pos.x, z: this.pos.z, yaw: y, len: 24, w: 4.5 }]) }] : [])])
     return this.startAttack('slam', 1.15 * speedUp, atk * 1.4, [{ kind: 'circle', x: this.pos.x, z: this.pos.z, r: 8.5 }])
   }
 
@@ -867,6 +922,7 @@ export class Enemy {
       this.clearAttack()
       return
     }
+    if (a.name === 'leap' && a.shapes[0]?.kind === 'circle') { const s0 = a.shapes[0]; this.pos.x = s0.x; this.pos.z = s0.z; this.host.fx.burst(new THREE.Vector3(s0.x, this.host.world.groundAt(s0.x, s0.z) + 0.3, s0.z), 0xb09070, 1.4) }
     let hit = false
     for (const s of a.shapes) if (this.inShape(s, p)) hit = true
     if (hit && this.host.playerAlive()) this.host.hurtPlayer(a.dmg, this.pos)
@@ -881,7 +937,7 @@ export class Enemy {
     if (big) this.host.shake(['slam', 'rocks', 'runes', 'tentacle', 'cannon', 'crystals', 'quake', 'masks'].includes(a.name) ? 0.5 : 0.25)
     this.clearAttack()
     this.state = 'recover'
-    this.timer = big ? 1.1 * this.tempo() : 0.8
+    this.timer = this.chain.length ? 0.1 : big ? 1.1 * this.tempo() : 0.8
   }
 
   // 땅에서 촉수가 솟았다가 가라앉아요
@@ -909,8 +965,11 @@ export class Enemy {
     this.phase += dt
     if (this.flash > 0) {
       this.flash -= dt
-      const on = this.flash > 0 ? 1 : 0
-      for (const m of this.mats) m.emissive.setRGB(on * 0.8, on * 0.7, on * 0.7)
+      const on = this.flash > 0
+      for (const m of this.mats) {
+        if (!m.userData.baseEm) m.userData.baseEm = m.emissive.clone()
+        if (on) m.emissive.setRGB(0.8, 0.7, 0.7); else m.emissive.copy(m.userData.baseEm)
+      }
     }
     this.mixer.update(dt)
     for (const c of this.model.children) if (c.userData.orbit !== undefined) { c.userData.orbit += dt * 0.8; const a = c.userData.orbit as number; c.position.x = Math.cos(a) * 1.3; c.position.z = Math.sin(a) * 1.3; c.rotation.y = -a }
@@ -1032,12 +1091,15 @@ export class Enemy {
           this.chargeHit = true
           host.hurtPlayer(this.def.atk * 1.3, this.pos)
         }
-        if (this.timer <= 0) { this.state = 'recover'; this.timer = 1; host.shake(0.3) }
+        if (this.timer <= 0) { this.state = 'recover'; this.timer = this.chain.length ? 0.15 : 1; host.shake(0.3) }
         break
       }
       case 'recover':
         this.timer -= dt
-        if (this.timer <= 0) this.state = 'chase'
+        if (this.timer <= 0) {
+          const next = this.chain.shift()
+          if (next && host.playerAlive() && sameZone) next(); else { this.chain.length = 0; this.state = 'chase' }
+        }
         break
       case 'groggy':
         this.groggyT -= dt
@@ -1106,7 +1168,7 @@ export class EnemyManager {
   enemies: Enemy[] = []
   private spawns: Spawn[] = []
 
-  constructor(private host: EnemyHost) {}
+  constructor(private host: EnemyHost) { Enemy.windups = 0 }
 
   addSpawn(kind: EnemyKind, x: number, z: number, respawn = true, level = 1, every = 18, wild = false) {
     const s: Spawn = { kind, pos: new THREE.Vector3(x, 0, z), enemy: null, timer: 0, respawn, level, every, wild }

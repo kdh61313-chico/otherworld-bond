@@ -570,7 +570,7 @@ export class Game implements EnemyHost, PlayerHost {
     const b = this.enemies.boss()
     if (b && b.pos.distanceTo(this.player.pos) < 30) b.addStagger(16)
   }
-  bossEvent(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon') {
+  bossEvent(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon' | 'dead') {
     const TITLE: Partial<Record<string, string>> = { behemoth: '차원의 균열에서 기어 나온 것', boss: '차원문의 파수꾼', guardian: '고대 유적의 수호신', captain: '검은 돛의 선장', morg: '가면 교단의 사도', colossus: '결정의 거신', banditchief: '흑풍채의 두목', devourer: '차원문 너머의 굶주림' }
     if (kind === 'intro') { this.hud.bossCard(TITLE[e.def.kind] ?? '강대한 적', e.def.name); this.bulletT = Math.max(this.bulletT, 0.6) }
     if (kind === 'phase2') this.hud.bossCard('분노', e.def.name)
@@ -586,9 +586,29 @@ export class Game implements EnemyHost, PlayerHost {
       }
       this.toast('땅속에서 촉수가 솟아올라요!')
     }
+    if (kind === 'dead') {
+      // 마지막 일격: 시간이 느려지고, 빛기둥과 함께 토벌 표시
+      this.bulletT = Math.max(this.bulletT, 1.8)
+      this.stopT = Math.max(this.stopT, 0.18)
+      this.fx.pillar(e.pos, 0xffe0a0, 14, 2.4, 1.2)
+      this.fx.ring(e.pos, 0xffe0a0, 16, 1.2)
+      this.shake(0.8)
+      setTimeout(() => this.hud.bossCard('토벌 성공', e.def.name), 500)
+    }
     if (kind === 'groggy') { this.toast(`${e.def.name}이(가) 쓰러졌어요! 지금 몰아치세요`); this.stopT = Math.max(this.stopT, 0.25) }
   }
   chain(n: number, broke = false) { this.hud.chain(n, broke) }
+  bossCall(text: string) { this.hud.bossCall(text) }
+  summon(e: Enemy, kind: EnemyKind, n: number) {
+    const alive = this.enemies.enemies.filter((x) => x.def.kind === kind && x.alive && x.pos.distanceTo(e.pos) < 40).length
+    for (let i = alive; i < 4 && i < alive + n; i++) {
+      const a = Math.random() * Math.PI * 2, d = 5 + Math.random() * 4
+      const x = e.pos.x + Math.cos(a) * d, z = e.pos.z + Math.sin(a) * d
+      const s = this.enemies.addSpawn(kind, x, z, false, e.lv)
+      ;(s as { timer: number }).timer = 0.4
+      this.fx.burst(new THREE.Vector3(x, this.world.groundAt(x, z) + 0.5, z), 0xb09070, 1.2)
+    }
+  }
   hitStop(t: number) { if (this.save.settings.hitFx === 'full') this.stopT = Math.max(this.stopT, t) }
   toast(msg: string) { this.hud.toast(msg) }
   hint(id: string, msg: string) { this.hud.hint(id, msg) }

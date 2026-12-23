@@ -17,6 +17,13 @@ const h = (html: string) => {
 export class Hud {
   private bossLag = 1
   // 보스 등장 이름표 (화면 가운데 크게)
+  // 보스 기술 이름: 체력바 아래에 잠깐
+  bossCall(text: string) {
+    const el = this.el.bosscall
+    if (!el) return
+    el.textContent = `「${text}」`
+    el.classList.remove('on'); void el.offsetWidth; el.classList.add('on')
+  }
   bossCard(title: string, name: string) {
     this.el.bctitle.textContent = title
     this.el.bcname.textContent = name
@@ -78,7 +85,7 @@ export class Hud {
       <div class="party" data-k="party"></div>
       <div class="compass panel" data-k="compass"><div class="strip" data-k="strip"></div></div>
       <div class="clock" data-k="clock"></div>
-      <div class="bossbar panel hidden" data-k="boss"><div class="bossrow"><span class="bphase" data-k="bossphase"></span><span data-k="bossname"></span></div><div class="bar hp"><b data-k="bosslag"></b><i data-k="bosshp"></i></div><div class="bar stag"><i data-k="bossstag"></i></div></div>
+      <div class="bossbar panel hidden" data-k="boss"><div class="bossrow"><span class="bphase" data-k="bossphase"></span><span data-k="bossname"></span></div><div class="bar hp"><b data-k="bosslag"></b><i data-k="bosshp"></i><u class="tick t50"></u><u class="tick t25"></u></div><div class="bar stag"><i data-k="bossstag"></i></div><div class="bosscall" data-k="bosscall"></div></div>
       <div class="bosscard hidden" data-k="bosscard"><small data-k="bctitle"></small><h2 data-k="bcname"></h2><span class="bcline"></span></div>
       <div class="pdflash" data-k="pdflash"></div>
       <div class="chain" data-k="chain"></div>

@@ -659,3 +659,11 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 @keyframes chainpop { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
 @keyframes chainbreak { 0% { transform: none; opacity: 1; } 100% { transform: translateY(14px) rotate(-6deg); opacity: 0; } }
 @media (max-width: 760px) { #hud .chain { top: 22%; right: 4%; } #hud .chain b { font-size: 36px; } }
+
+/* 보스: 페이즈 눈금과 기술 이름 */
+.bossbar .bar.hp { position: relative; }
+.bossbar .bar.hp .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: rgba(255, 240, 210, 0.85); box-shadow: 0 0 4px rgba(0,0,0,.8); z-index: 2; text-decoration: none; }
+.bossbar .bar.hp .t50 { left: 50%; } .bossbar .bar.hp .t25 { left: 25%; }
+.bossbar .bosscall { position: absolute; left: 0; right: 0; top: 100%; margin-top: 6px; text-align: center; font-family: 'Nanum Myeongjo', serif; font-size: 22px; font-weight: 800; color: #ffd8a0; letter-spacing: 3px; text-shadow: 0 0 10px rgba(255, 90, 40, .9), 0 2px 4px #000; opacity: 0; pointer-events: none; }
+.bossbar .bosscall.on { animation: bcall 1.6s ease-out; }
+@keyframes bcall { 0% { opacity: 0; transform: scale(1.4); } 12% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px); } }
