@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.9.6', date: '2026-12', title: '괴물 다시 만들기', code: 'MONSTER096',
+    notes: [
+      '해골 병사·해골 기사·해골 도적·해골 주술사가 머리 큰 인형 대신 사람 키의 진짜 해골이 됐어요: 갈비뼈, 등뼈 마디, 골반, 빈 눈구멍에 빛나는 눈',
+      '골렘이 덩어리 대신 바위를 쌓아 만든 거인이 됐어요: 가슴 틈으로 빛나는 핵, 어깨에 이끼, 커다란 돌주먹 (키 3m)',
+      '설인이 털북숭이 짐승이 됐어요: 흰 털 뭉치, 휜 뿔, 송곳니, 얼음 발톱, 등에 솟은 얼음 가시',
+      '유령·망령·해골령이 반투명하게 빛나는 몸에 다리 대신 넝마 자락을 끌며 둥실 떠다녀요',
+      '오크 장정은 엄니와 가죽 어깨덧대, 악마는 뿔과 불꽃 가시, 변이체는 몸을 뚫고 나온 결정 가시가 생겼어요',
+      '맨손으로 싸우는 괴물이 무기를 들고 있던 문제를 고쳤어요',
+    ]
+  },
+  {
     ver: '0.9.5', date: '2026-12', title: '보스전 다듬기', code: 'BOSS095',
     notes: [
       '보스가 연속 공격을 해요: 선장의 세 번 베기, 거신의 왼주먹·오른주먹·두 주먹, 그롬의 앞발 휩쓸기 뒤 꼬리치기, 수호신의 날개 치기 뒤 숨결, 모르그의 십자 베기 뒤 저주, 철갑 짐승의 휩쓸기 뒤 돌진',
@@ -132,6 +143,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  MONSTER096: { gold: 4000, items: [['potion', 20], ['iron_plate', 6]], text: '0.9.6 업데이트 선물: 금화 4000, 회복약 20개, 철갑 비늘 6개' },
   BOSS095: { gold: 3500, items: [['potion', 20], ['mutant_shard', 5]], text: '0.9.5 업데이트 선물: 금화 3500, 회복약 20개, 변이 조각 5개' },
   BATTLE094: { gold: 3000, items: [['potion', 15], ['iron_plate', 5]], text: '0.9.4 업데이트 선물: 금화 3000, 회복약 15개, 철갑 비늘 5개' },
   ITEMS093: { gold: 2500, items: [['potion', 10], ['mutant_shard', 5]], text: '0.9.3 업데이트 선물: 금화 2500, 회복약 10개, 변이 조각 5개' },

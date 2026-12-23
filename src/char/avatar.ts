@@ -173,6 +173,11 @@ export class Avatar {
   height = 1.8
   scale = 1
 
+  /** 뼈 찾기 (몬스터 장식을 뼈에 붙일 때) */
+  bone(name: string) { return this.bones.get(name) ?? null }
+  /** 맨손 괴물: 무기는 숨기고 동작만 그 무기 것으로 */
+  hideWeapon() { if (this.weaponR) this.weaponR.visible = false; if (this.weaponL) this.weaponL.visible = false; for (const e of this.extras) e.visible = false }
+
   constructor(public look: Look, public race: RaceId) {
     this.build()
   }

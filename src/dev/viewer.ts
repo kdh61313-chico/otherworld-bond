@@ -177,15 +177,17 @@ async function main() {
     const { buildModel, tickEnemyFx } = await import('../game/enemy');
     const { preload } = await import('../engine/assets');
     const kinds = (q.get('k') || 'mutant,yeti,wolf,skeleton').split(',') as any[];
-    await preload(['enemies/Orc.glb', 'enemies/Yeti.glb', 'enemies/Wolf.glb', 'enemies/Skeleton_Minion.glb', 'enemies/Skeleton_Warrior.glb', 'enemies/Bull.glb'], () => {});
-    let x = -(kinds.length - 1) * 1.4;
+    const { CORE_ASSETS } = await import('../engine/assets');
+    await preload(CORE_ASSETS, () => {});
+    const sp = Number(q.get('sp') || 2.8);
+    let x = -(kinds.length - 1) * sp / 2;
     for (const k of kinds) {
-      const m = buildModel(k); m.g.position.x = x; m.g.rotation.y = Number(q.get('yaw') || 0.4); x += 2.8; scene.add(m.g);
+      const m = buildModel(k); m.g.position.x = x; m.g.rotation.y = Number(q.get('yaw') || 0.4); x += sp; scene.add(m.g);
       const a = m.actions.get((q.get('a') || 'idle') as any); a?.play(); mixers.push(m.mixer);
     }
     tickEnemyFx(1.2);
-    cam.position.set(0, 1.8, Number(q.get('cz') || 8)); cam.lookAt(0, 1.1, 0);
-  } else if (mode === 'foes') {
+    cam.position.set(0, Number(q.get('cy') || 1.8), Number(q.get('cz') || 8)); cam.lookAt(0, Number(q.get('ly') || 1.1), 0);
+  } else if (mode === 'foes_old') {
     const { buildModel } = await import('../game/enemy')
     const { CORE_ASSETS, preload } = await import('../engine/assets')
     await preload(CORE_ASSETS, () => {})
