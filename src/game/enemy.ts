@@ -9,6 +9,7 @@ import type { World } from '../world/world'
 import type { Effects } from './fx'
 import { desertK, snowK, swampK, wasteK, volcanoK, jungleK, mushroomK, eastK } from '../world/continent'
 import { PERF } from '../engine/perf'
+import { buildHuman, isHuman, HUMAN_HEIGHT } from './humans'
 
 export interface EnemyHost {
   bossEvent?(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon'): void
@@ -77,6 +78,7 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   mushbrute: { file: 'enemies/Mushnub_Evolved.glb', height: 2.2, tint: 0xa07a7a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   phantom: { file: 'enemies/Ghost.glb', height: 2.2, tint: 0x9aa8c8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
 }
+for (const [k, h] of Object.entries(HUMAN_HEIGHT)) MODEL[k as EnemyKind].height = h!
 const PIRATES: EnemyKind[] = ['smuggler', 'corsair', 'captain', 'morg']
 // 회색 가면 (결사원과 부단장 얼굴에 씌워요)
 function maskMesh(size: number) {
@@ -177,6 +179,7 @@ const VEINS: Partial<Record<EnemyKind, [number, number, number]>> = { behemoth: 
 
 export function buildModel(kind: EnemyKind) {
   const spec = MODEL[kind]
+  if (isHuman(kind)) return buildHuman(kind, spec.height)
   const gltf = getSync(spec.file)
   const model = SkeletonUtils.clone(gltf.scene)
   const mats: THREE.MeshStandardMaterial[] = []
@@ -354,7 +357,7 @@ export function buildModel(kind: EnemyKind) {
   return { g, mats, mixer, actions }
 }
 
-const telegraphMat = () => new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })
+const telegraphMat = () => new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })
 
 // ───── 야생 몬스터 변종: 사는 곳에 따라 이름·색·능력이 달라요. 가끔 정예와 희귀 몬스터가 섞여 나와요 ─────
 type Variant = { pre: string; tint: number; glow?: number; hp: number; atk: number; spd: number }
@@ -440,6 +443,15 @@ export class Enemy {
   static nextId = 1
 
   rank: Rank = 'normal'
+  // 한꺼번에 덤비지 않게: 동시에 공격 준비할 수 있는 일반 적 수를 제한해요
+  static windups = 0
+  private holdsToken = false
+  private reactT = 0 // 맞고 움찔하는 동안
+  private glint = false // 공격 직전 번뜩임을 보였는지
+  private strafeDir = Math.random() < 0.5 ? 1 : -1
+  private strafeT = 0
+  private breakHits = 0 // 정예는 두 번 끊어야 공격이 멈춰요
+  private fling = 0 // 쓰러질 때 날아가는 시간
   private aura: THREE.Mesh | null = null
   constructor(kind: EnemyKind, pos: THREE.Vector3, private host: EnemyHost, level = 1, wild = false) {
     this.id = Enemy.nextId++
@@ -462,7 +474,9 @@ export class Enemy {
       }
       this.def.hp = Math.round(this.def.hp); this.def.atk = Math.round(this.def.atk); this.def.xp = Math.round(this.def.xp)
     }
-    this.maxHp = this.hp = Math.round(this.def.hp * (1 + (level - 1) * 0.15))
+    // 들판 몬스터는 원래 레벨 기준 체력을 지역 레벨에 맞춰 늘리거나 줄여요 (너무 오래 때리지 않게)
+    const lvMul = wild && !isBoss(kind) ? Math.max(0.5, (1 + (level - 1) * 0.12) / (1 + ((ENEMY_LV[kind] ?? 1) - 1) * 0.12)) : 1 + (level - 1) * 0.15
+    this.maxHp = this.hp = Math.round(this.def.hp * lvMul)
     this.pos = pos.clone()
     this.home = pos.clone()
     this.homeSafe = !!safeZoneAt(pos.x, pos.z)
@@ -537,6 +551,18 @@ export class Enemy {
     if (!isBoss(this.def.kind)) {
       const d = this.pos.clone().sub(from).setY(0).normalize().multiplyScalar(4 * knock)
       this.knock.add(d)
+      if (this.hp > 0 && this.state === 'windup' && knock >= 1.4 && this.rank !== 'rare') {
+        // 마무리 일격이나 큰 기술은 공격 준비를 끊어요 (정예는 두 번)
+        if (++this.breakHits >= (this.rank === 'elite' ? 2 : 1)) {
+          this.breakHits = 0
+          this.clearAttack(); this.state = 'recover'; this.timer = 0.9; this.model.position.z = 0
+          this.anim('hit', 0.45); this.reactT = 0.45
+          this.host.fx.number(this.pos.clone().setY(this.pos.y + 2.3 * this.def.scale), '끊김!', 'info')
+          this.host.fx.ring(this.pos, 0xfff0c0, 1.6, 0.3)
+        }
+      } else if (this.hp > 0 && this.state !== 'windup' && this.state !== 'charge' && this.reactT <= 0.1) {
+        this.anim('hit', 0.32); this.reactT = 0.32
+      }
     }
     if (this.state === 'idle') this.state = 'chase'
     if (this.hp <= 0) this.die()
@@ -568,6 +594,7 @@ export class Enemy {
     this.removeT = 2.8
     this.anim('dead')
     this.bar.visible = false
+    if (!isBoss(this.def.kind)) { this.fling = Math.min(0.55, 0.2 + this.knock.length() * 0.03); this.knock.multiplyScalar(1.6) }
     this.host.fx.burst(this.pos.clone().setY(this.pos.y + 1), this.def.kind === 'wolf' ? 0xd9a0ff : 0xc07aff, 1.6 * this.def.scale)
     this.host.onKill(this)
   }
@@ -575,6 +602,7 @@ export class Enemy {
   private clearAttack() {
     if (this.attack) for (const d of this.attack.decals) { d.removeFromParent(); d.geometry.dispose() }
     this.attack = null
+    if (this.holdsToken) { this.holdsToken = false; Enemy.windups = Math.max(0, Enemy.windups - 1) }
   }
 
   private startAttack(name: string, windup: number, dmg: number, shapes: Shape[]) {
@@ -595,6 +623,8 @@ export class Enemy {
     }
     this.attack = { name, windup, shapes, dmg, decals, t: 0 }
     this.state = 'windup'
+    this.glint = false
+    if (!isBoss(this.def.kind) && !this.holdsToken) { this.holdsToken = true; Enemy.windups++ }
     // 내려치기나 돌 던지기는 큰 동작, 나머지는 기본 공격 동작
     this.anim(/slam|rock|stomp|heavy|smash|quake|crystals|masks|cross|dive/.test(name) ? 'heavy' : 'attack', windup + 0.35)
   }
@@ -886,6 +916,14 @@ export class Enemy {
     for (const c of this.model.children) if (c.userData.orbit !== undefined) { c.userData.orbit += dt * 0.8; const a = c.userData.orbit as number; c.position.x = Math.cos(a) * 1.3; c.position.z = Math.sin(a) * 1.3; c.rotation.y = -a }
     if (this.dead) {
       this.removeT -= dt
+      if (this.fling > 0) {
+        // 큰 한 방에 쓰러지면 뒤로 날아가며 쓰러져요
+        this.fling -= dt
+        this.pos.addScaledVector(this.knock, dt); this.knock.multiplyScalar(Math.max(0, 1 - dt * 5))
+        this.host.world.resolve(this.pos, this.radius)
+        this.pos.y = this.host.world.groundAt(this.pos.x, this.pos.z)
+        this.root.position.copy(this.pos)
+      }
       // 쓰러진 뒤 땅속으로 천천히 가라앉아요
       if (this.removeT < 1) this.model.position.y = -(1 - this.removeT) * MODEL[this.def.kind].height * 0.6
       return
@@ -914,7 +952,7 @@ export class Enemy {
         this.stunFx = g
       }
       this.stunFx.rotation.y += dt * 5
-      if (this.state === 'windup' && this.attack) { for (const d of this.attack.decals) d.removeFromParent(); this.attack = null; this.state = 'chase' }
+      if (this.state === 'windup' && this.attack) { this.clearAttack(); this.state = 'chase' }
       if (this.stun <= 0) { this.stunFx.removeFromParent(); this.stunFx = null }
     }
     if (this.stun > 0 && !isBoss(this.def.kind)) { /* 기절: 아무것도 못 해요 */ } else
@@ -946,7 +984,20 @@ export class Enemy {
           this.wanderTarget.copy(this.home)
           break
         }
-        if (dist < this.def.range + (isBoss(this.def.kind) ? 2.5 : 0.5) || (isBoss(this.def.kind) && dist > 12 && Math.random() < dt * 0.8)) {
+        const inRange = dist < this.def.range + (isBoss(this.def.kind) ? 2.5 : 0.5)
+        if (inRange && !isBoss(this.def.kind) && Enemy.windups >= 2 && this.def.range < 6) {
+          // 둘레 돌기: 거리를 조금 두고 옆걸음으로 틈을 노려요
+          this.strafeT -= dt
+          if (this.strafeT <= 0) { this.strafeT = 1.2 + Math.random() * 1.5; if (Math.random() < 0.4) this.strafeDir *= -1 }
+          toP.normalize()
+          const side = new THREE.Vector3(-toP.z * this.strafeDir, 0, toP.x * this.strafeDir)
+          const back = dist < this.def.range + 1.2 ? -0.6 : 0.2
+          this.pos.addScaledVector(side.addScaledVector(toP, back).normalize(), this.def.speed * 0.45 * slowMul * dt)
+          this.yaw = Math.atan2(toP.x, toP.z)
+          moveSpeed = this.def.speed * 0.45
+          break
+        }
+        if (inRange || (isBoss(this.def.kind) && dist > 12 && Math.random() < dt * 0.8)) {
           this.chooseAttack(dist)
           break
         }
@@ -961,6 +1012,14 @@ export class Enemy {
         a.t += dt
         const k = Math.min(1, a.t / a.windup)
         for (const d of a.decals) (d.material as THREE.MeshBasicMaterial).opacity = 0.15 + k * 0.35
+        if (!this.glint && a.windup - a.t < 0.3) {
+          // 피할 때: 무기가 붉게 번뜩이고 장판이 붉어져요
+          this.glint = true
+          const at = this.pos.clone().setY(this.pos.y + MODEL[this.def.kind].height * this.def.scale * 0.75)
+          at.x += Math.sin(this.yaw) * 0.5 * this.def.scale; at.z += Math.cos(this.yaw) * 0.5 * this.def.scale
+          this.host.fx.spark(at, 0xff5a3a, isBoss(this.def.kind) ? 14 : 6, isBoss(this.def.kind) ? 1.6 : 0.8)
+          for (const d of a.decals) (d.material as THREE.MeshBasicMaterial).color.setHex(0xff3a20)
+        }
         this.model.position.z = -k * 0.12
         if (k >= 1) { this.model.position.z = 0; this.resolveAttack() }
         break
@@ -1013,6 +1072,8 @@ export class Enemy {
     diff = Math.atan2(Math.sin(diff), Math.cos(diff))
     this.root.rotation.y = cur + diff * Math.min(1, dt * 10)
     // 동작 고르기
+    this.reactT -= dt
+    if (this.reactT > 0) { /* 움찔하는 중 */ } else
     if (this.state === 'charge') this.anim('run')
     else if (this.state === 'roar') this.anim('roar')
     else if (this.state === 'idle' || this.state === 'chase') {

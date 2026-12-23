@@ -2,7 +2,7 @@
 // 모두 머리뼈(또는 가슴뼈) 받침 기준 위치. 받침은 T자 자세의 모델 공간 방향을 쓴다.
 import * as THREE from 'three'
 
-export const HATS = ['없음', '여행자 두건', '삿갓', '마법사 모자', '머리띠', '금관', '꽃 장식', '깃털 모자', '비녀']
+export const HATS = ['없음', '여행자 두건', '삿갓', '마법사 모자', '머리띠', '금관', '꽃 장식', '깃털 모자', '비녀', '기사 투구', '복면 두건', '뿔 투구', '가면 두건']
 export const EARRINGS = ['없음', '금 고리', '옥 구슬', '깃털', '은 귀걸이']
 export const DECOS = ['없음', '목도리', '짧은 망토', '목걸이', '어깨 두름', '기사 망토']
 export const TIES = ['없음', '뒤로 묶음', '상투', '양갈래', '땋은 머리']
@@ -89,6 +89,41 @@ export function buildHat(i: number, accent: THREE.Color, hairTop: number) {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), mat(ac, { roughness: 0.2, emissive: ac, emissiveIntensity: 0.2 }))
     head.position.set(0.12, top - 0.016, -0.1)
     g.add(pin, head)
+  } else if (i === 9) { // 기사 투구: 얼굴을 다 덮는 통투구, 눈구멍, 숨구멍, 깃털 장식
+    const steel = mat(0xb8c0c8, { metalness: 0.55, roughness: 0.32 })
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.128, 0.25, 22), steel); body.position.y = 0.075
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.132, 22, 10, 0, Math.PI * 2, 0, Math.PI / 2), steel); dome.position.y = 0.2
+    const slit = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.018, 0.03), mat(0x0a0a0e)); slit.position.set(0, 0.125, 0.122)
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.3, 0.03), steel); ridge.position.set(0, 0.12, 0.128)
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.133, 0.008, 6, 28), mat(0xd8b048, { metalness: 0.7, roughness: 0.3 })); band.rotation.x = Math.PI / 2; band.position.y = 0.17
+    g.add(body, dome, slit, ridge, band)
+    for (let k = 0; k < 3; k++) for (const sx of [-1, 1]) { const h = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.02, 6), mat(0x0a0a0e)); h.rotation.x = Math.PI / 2; h.position.set(sx * (0.03 + k * 0.022), 0.05, 0.126); g.add(h) }
+    const plume = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), mat(ac, { roughness: 0.9 })); plume.scale.set(0.6, 0.8, 2.6); plume.position.set(0, 0.31, -0.06); plume.rotation.x = 0.4
+    g.add(plume)
+  } else if (i === 10 || i === 12) { // 복면 두건 / 가면 두건
+    const cloth = mat(ac, { roughness: 0.95, side: THREE.DoubleSide })
+    const hood = new THREE.Mesh(new THREE.SphereGeometry(0.145, 22, 14, Math.PI / 2 + 0.75, Math.PI * 2 - 1.5, 0, Math.PI * 0.78), cloth)
+    hood.scale.set(1, 1.12, 1.06); hood.position.set(0, 0.11, -0.012)
+    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.2, 0.16, 20, 1, true, Math.PI / 2 + 0.6, Math.PI * 2 - 1.2), cloth); drape.position.set(0, -0.04, -0.01)
+    g.add(hood, drape)
+    if (i === 10) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.118, 18, 8, Math.PI / 2 - 1.1, 2.2, Math.PI * 0.52, Math.PI * 0.3), mat(0x2a2420, { roughness: 1, side: THREE.DoubleSide })); m.position.set(0, 0.1, 0.006); g.add(m) }
+    else {
+      const mask = new THREE.Mesh(new THREE.SphereGeometry(0.11, 18, 12, Math.PI / 2 - 0.95, 1.9, Math.PI * 0.18, Math.PI * 0.6), mat(0xc8c6cc, { roughness: 0.45, side: THREE.DoubleSide })); mask.position.set(0, 0.11, 0.012)
+      g.add(mask)
+      for (const sx of [-1, 1]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), mat(0x0a0810)); e.scale.set(1.6, 0.8, 0.5); e.position.set(sx * 0.04, 0.125, 0.112); g.add(e) }
+      const line = new THREE.Mesh(new THREE.BoxGeometry(0.006, 0.06, 0.01), mat(0x7a3ad0, { emissive: 0x6a2ab0, emissiveIntensity: 0.8 })); line.position.set(0, 0.19, 0.1); g.add(line)
+    }
+  } else if (i === 11) { // 뿔 투구: 둥근 쇠모자, 코가리개, 휘어진 두 뿔
+    const iron = mat(0x6a6460, { metalness: 0.5, roughness: 0.45 })
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.135, 22, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), iron); cap.position.y = 0.09
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.133, 0.012, 6, 28), mat(0x8a5a30, { metalness: 0.4 })); band.rotation.x = Math.PI / 2; band.position.y = 0.1
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.09, 0.02), iron); nose.position.set(0, 0.06, 0.135)
+    g.add(cap, band, nose)
+    for (const sx of [-1, 1]) {
+      const horn = new THREE.Group()
+      for (let k = 0; k < 5; k++) { const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.03 - k * 0.0055, 0.034 - k * 0.0055, 0.05, 8), mat(0xe8dcc0, { roughness: 0.6 })); const t = k / 5; seg.position.set(sx * (0.02 + t * 0.09), t * 0.13 + Math.sin(t * 2.4) * 0.02, -t * 0.02); seg.rotation.z = -sx * (0.9 - t * 0.9); horn.add(seg) }
+      horn.position.set(sx * 0.12, 0.15, 0); g.add(horn)
+    }
   }
   return shade(g)
 }

@@ -28,6 +28,7 @@ export interface PlayerHost {
   canControl(): boolean
   isNight?(): boolean
   perfectDodge?(from: THREE.Vector3): void
+  chain?(n: number, broke?: boolean): void
 }
 
 interface Projectile {
@@ -88,6 +89,11 @@ export class Player {
   private perfectCd = 0
   private attackCd = 0
   private combo = 0
+  // 연격: 끊기지 않고 때린 횟수 (맞으면 끊겨요). 많을수록 피해가 조금씩 올라요
+  chainN = 0
+  private chainT = 0
+  // 완벽 회피 직후 첫 공격은 반드시 치명타 반격
+  private riposteT = 0
   private comboT = 0
   private lockT = 0
   skillCd = [0, 0, 0]
@@ -162,8 +168,13 @@ export class Player {
   // ───── 피해 주고 받기 ─────
   private dealDamage(e: Enemy, mult: number, knock = 1) {
     let dmg = this.atk * this.weapon.power * mult * (0.9 + Math.random() * 0.2)
-    const crit = Math.random() < this.critRate
+    const riposte = this.riposteT > 0
+    const crit = riposte || Math.random() < this.critRate
     if (crit) dmg *= 1.6
+    if (riposte) { dmg *= 1.5; this.riposteT = Math.min(this.riposteT, 0.15); this.host.fx.number(e.pos.clone().setY(e.pos.y + 2.4 * e.def.scale), '반격!', 'crit'); this.host.hitStop(0.12) }
+    this.chainN++; this.chainT = 3.2
+    dmg *= 1 + Math.min(0.3, this.chainN * 0.01)
+    this.host.chain?.(this.chainN)
     const m = this.mods
     if (this.skillWin > 0) dmg *= 1 + m.skillDmg / 100
     if (m.cores.has('execute') && e.hp < e.maxHp * 0.3) dmg *= 1.6
@@ -178,7 +189,7 @@ export class Player {
     if (m.cores.has('starWuxing') && this.host.isNight?.()) dmg *= 1.2
     if (m.cores.has('starArrow')) dmg *= 1 + Math.min(0.4, e.pos.distanceTo(this.pos) / 40)
     dmg = Math.round(dmg)
-    e.takeDamage(dmg, this.pos, knock)
+    e.takeDamage(dmg, this.pos, crit ? Math.max(knock, knock * 1.4) : knock)
     if (e.dead && m.cores.has('holySword')) this.healBy(this.maxHp * 0.08, false)
     if (crit && m.cores.has('heavenBolt')) { this.host.fx.pillar(e.pos, 0xc8d8ff, 7, 0.35, 0.25); this.rawHit(e, 0.8, 0xc8d8ff, '벼락') }
     if (this.skillWin <= 0 && m.cores.has('redLotus')) for (const k of [1, 2, 3]) this.later(k, () => this.rawHit(e, 0.12, 0xff6a3a, '화상'))
@@ -272,6 +283,7 @@ export class Player {
         this.host.fx.number(this.pos.clone().setY(this.pos.y + 2.2), '완벽 회피!', 'crit')
         this.host.fx.ring(this.pos, 0x7ad0ff, 3.5, 0.5)
         this.host.perfectDodge?.(from)
+        this.riposteT = 1.6
         return
       }
       this.host.fx.number(this.pos.clone().setY(this.pos.y + 2), '회피!', 'info')
@@ -289,6 +301,8 @@ export class Player {
     if (this.shieldT > 0) d *= 0.4
     d = Math.max(1, Math.round(d))
     this.hp -= d
+    if (this.chainN >= 5) this.host.chain?.(0, true)
+    this.chainN = 0
     if (this.has('dawnGuard') && this.hp > 0 && this.hp < this.maxHp / 2 && this.shieldCd <= 0) {
       this.shieldT = 5; this.shieldCd = 45
       this.host.fx.pillar(this.pos, 0xffe0a0, 4, 0.6, 0.3); this.host.fx.number(this.pos.clone().setY(this.pos.y + 2.6), '여명의 방패', 'info')
@@ -945,7 +959,7 @@ export class Player {
     const world = this.host.world
     const control = this.host.canControl() && !this.dead
     for (const k of [0, 1, 2]) this.skillCd[k] = Math.max(0, this.skillCd[k] - dt)
-    this.attackCd -= dt; this.atkBuf -= dt; this.comboT -= dt; this.lockT -= dt; this.dodgeCd -= dt; this.iframe -= dt; this.perfectCd -= dt
+    this.attackCd -= dt; this.riposteT -= dt; if (this.chainT > 0 && (this.chainT -= dt) <= 0) { this.chainN = 0; this.host.chain?.(0) } this.atkBuf -= dt; this.comboT -= dt; this.lockT -= dt; this.dodgeCd -= dt; this.iframe -= dt; this.perfectCd -= dt
     this.potionCd = Math.max(0, this.potionCd - dt); this.swapCd -= dt
     this.guardT -= dt; this.buffT -= dt; this.inCombatT -= dt; this.counterT -= dt; this.skillWin -= dt; this.overloadT -= dt; this.counterCd -= dt
     if (this.overloadT > 0) this.skillCd = [0, 0, 0]

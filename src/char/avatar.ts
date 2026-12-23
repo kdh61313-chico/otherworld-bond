@@ -590,6 +590,13 @@ export class Avatar {
   }
 
   // 동작 재생 (반복 동작이 아니면 한 번 하고 마지막 자세에 멈춤). 길이를 돌려준다.
+  /** 적처럼 바깥에서 동작을 직접 섞을 때: 섞개와 (이름 → 동작) 목록 */
+  rig(map: Record<string, Anim>) {
+    const out = new Map<string, THREE.AnimationAction>()
+    for (const [k, an] of Object.entries(map)) { const act = this.action(clipFor(an, this.weaponKind)); if (act) out.set(k, act) }
+    return { mixer: this.mixer!, actions: out }
+  }
+
   play(a: Anim, force = false, speed = 1): number {
     if (this.anim === a && !force && this.current) return this.current.getClip().duration
     this.anim = a

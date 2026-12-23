@@ -26,6 +26,19 @@ export class Hud {
   }
   private bcT = 0
   // 완벽 회피: 화면 가장자리가 푸르게 번쩍여요
+  // 연격 수: 10, 30, 50, 100 마다 등급이 올라요
+  chain(n: number, broke = false) {
+    const el = this.el.chain
+    if (!el) return
+    if (n <= 1) {
+      if (broke) { el.classList.add('broke'); setTimeout(() => el.classList.remove('show', 'broke'), 600) }
+      else el.classList.remove('show')
+      return
+    }
+    const g = n >= 100 ? ['SSS', '무쌍'] : n >= 50 ? ['S', '난무'] : n >= 30 ? ['A', '맹공'] : n >= 10 ? ['B', '연타'] : ['', '']
+    el.innerHTML = `<b>${n}</b><i>연격</i>${g[0] ? `<em data-g="${g[0]}">${g[0]} · ${g[1]}</em>` : ''}<span>피해 +${Math.min(30, n)}%</span>`
+    el.classList.add('show'); el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop')
+  }
   perfectFlash() {
     const f = this.el.pdflash
     f.classList.remove('on'); void f.offsetWidth; f.classList.add('on')
@@ -68,6 +81,7 @@ export class Hud {
       <div class="bossbar panel hidden" data-k="boss"><div class="bossrow"><span class="bphase" data-k="bossphase"></span><span data-k="bossname"></span></div><div class="bar hp"><b data-k="bosslag"></b><i data-k="bosshp"></i></div><div class="bar stag"><i data-k="bossstag"></i></div></div>
       <div class="bosscard hidden" data-k="bosscard"><small data-k="bctitle"></small><h2 data-k="bcname"></h2><span class="bcline"></span></div>
       <div class="pdflash" data-k="pdflash"></div>
+      <div class="chain" data-k="chain"></div>
       <div class="minimap panel" data-k="minimap"><canvas width="340" height="340" data-k="map"></canvas></div>
       <div class="zone" data-k="zone"></div>
       <div class="quest panel" data-k="quest"><div class="t" data-k="qt"></div><div class="g" data-k="qg"></div></div>

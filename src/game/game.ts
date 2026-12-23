@@ -588,6 +588,7 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (kind === 'groggy') { this.toast(`${e.def.name}이(가) 쓰러졌어요! 지금 몰아치세요`); this.stopT = Math.max(this.stopT, 0.25) }
   }
+  chain(n: number, broke = false) { this.hud.chain(n, broke) }
   hitStop(t: number) { if (this.save.settings.hitFx === 'full') this.stopT = Math.max(this.stopT, t) }
   toast(msg: string) { this.hud.toast(msg) }
   hint(id: string, msg: string) { this.hud.hint(id, msg) }
