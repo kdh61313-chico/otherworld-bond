@@ -26,7 +26,7 @@ interface HumanSpec {
   // ── 괴물용 ──
   race?: import('../data').RaceId
   bodyS?: { build?: number; shoulder?: number; head?: number; leg?: number }
-  dress?: 'skeleton' | 'golem' | 'ghost' | 'spikes' | 'orc' | 'fur'
+  dress?: 'skeleton' | 'golem' | 'ghost' | 'spikes' | 'orc' | 'fur' | 'frog' | 'mushroom'
   glow?: number // 눈빛
   tint?: number // 뼈·돌·유령 색
 }
@@ -65,10 +65,13 @@ const S: Partial<Record<EnemyKind, HumanSpec>> = {
   snowyeti: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#c8d8e8', legs: '#8aa0b8', feet: '#5a6a7a', acc: '#a8c8e8', skin: '#d8e8f4', hairStyle: 0, hair: '#e8f0f8', beard: true, dress: 'fur', glow: 0x6ad0ff, tint: 0xa8e4ff, bodyS: { build: 2, shoulder: 2, head: -1.2, leg: -0.5 }, attack: 'attack2', heavy: 'slam' },
   mutant: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#b8a8d0', legs: '#8a78a8', feet: '#4a3a5a', acc: '#a070e0', skin: '#d8c8e8', hairStyle: 5, dress: 'spikes', glow: 0xd080ff, tint: 0xc58cff, bodyS: { build: 1.8, shoulder: 1.8, head: -1 }, attack: 'attack2', heavy: 'slam' },
   yeti: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#dfe6f0', legs: '#9aaac0', feet: '#6a7a8a', acc: '#a8c8e8', skin: '#e8eef8', hairStyle: 0, hair: '#f0f4fa', beard: true, dress: 'fur', glow: 0x6ad0ff, tint: 0xa8e4ff, bodyS: { build: 2.5, shoulder: 2.4, head: -1.5, leg: -1 }, attack: 'attack2', heavy: 'slam' },
+  toadman: { body: 'm', style: 'peasant', weapon: 'pole', look: 0, hat: 0, top: '#6a5a3a', legs: '#4a4028', feet: '#4a6a3a', acc: '#8a6a3a', skin: '#6a9a4a', hairStyle: 5, dress: 'frog', glow: 0xffd030, bodyS: { build: 0.8, shoulder: 0.5, head: 0.5, leg: -0.6 } },
+  sporeking: { body: 'm', style: 'peasant', weapon: 'staff', look: 2, hat: 0, top: '#5a3a5a', legs: '#3a2a3a', feet: '#2a1e2a', acc: '#c0a040', skin: '#c8b8a8', hairStyle: 5, dress: 'mushroom', glow: 0xd0ff40, tint: 0x8a3a8a, bodyS: { build: 0.6, shoulder: 0.6 }, attack: 'cast', heavy: 'cast2' },
+  mushbrute: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#e0d4bc', legs: '#c8b89c', feet: '#8a7a60', acc: '#b89a7a', skin: '#e8dcc4', hairStyle: 5, dress: 'mushroom', glow: 0xff6a30, tint: 0xb83a2a, bodyS: { build: 2.2, shoulder: 2, head: -0.8, leg: -0.8 }, attack: 'attack2', heavy: 'slam' },
 }
 
 // 몬스터 키 (사람 비율로 만든 괴물)
-const MON_H: Partial<Record<EnemyKind, number>> = { skeleton: 1.85, skknight: 2.0, skrogue: 1.82, skmage: 1.9, golem: 3.2, phantom: 2.0, wraith: 2.15, skullghost: 2.0, orcbrute: 2.35, fiend: 2.3, snowyeti: 2.6, mutant: 2.1, yeti: 2.8 }
+const MON_H: Partial<Record<EnemyKind, number>> = { skeleton: 1.85, skknight: 2.0, skrogue: 1.82, skmage: 1.9, golem: 3.2, phantom: 2.0, wraith: 2.15, skullghost: 2.0, orcbrute: 2.35, fiend: 2.3, snowyeti: 2.6, mutant: 2.1, yeti: 2.8, toadman: 2.0, sporeking: 2.5, mushbrute: 2.3 }
 
 /** 사람 비율로 바꾼 적 (보스는 키를 덜 키워요) */
 export const HUMAN_HEIGHT: Partial<Record<EnemyKind, number>> = { banditchief: 2.25, captain: 2.3, morg: 2.35, greatknight: 2.0, berserker: 1.98, ...MON_H }
@@ -325,6 +328,83 @@ function dressParts(av: Avatar, s: HumanSpec) {
     }
     for (let i = 0; i < 6; i++) { const L = (0.18 + Math.random() * 0.16) * k; const c = new THREE.Mesh(new THREE.ConeGeometry(L * 0.22, L, 5), ice); c.geometry.translate(0, L / 2, 0); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3((Math.random() - 0.5) * 0.9, 0.7, -1).normalize()); c.position.copy(c3).add(new THREE.Vector3((Math.random() - 0.5) * 0.3 * k, 0.1 * k, -0.22 * k)); stick(B('spine_03'), c) }
     eyes(0.016, 0.1, 0.155, 0.035)
+  } else if (s.dress === 'frog') {
+    // 개구리 전사: 넓적한 개구리 머리, 툭 튀어나온 눈, 넓은 입, 등의 얼룩, 물갈퀴 발
+    const h = P('Head')
+    const skinC = new THREE.Color(s.skin ?? '#6a9a4a')
+    const fskin = new THREE.MeshStandardMaterial({ color: skinC, roughness: 0.45 })
+    const belly = new THREE.MeshStandardMaterial({ color: 0xd8d0a0, roughness: 0.6 })
+    const spot = new THREE.MeshStandardMaterial({ color: skinC.clone().multiplyScalar(0.45), roughness: 0.5 })
+    // 사람 머리를 감싸는 넓적한 머리
+    const hd = new THREE.Mesh(new THREE.SphereGeometry(0.17 * k, 16, 12), fskin); hd.scale.set(1.4, 0.85, 1.25); hd.position.set(h.x, h.y + 0.08 * k, h.z + 0.03 * k); stick(B('Head'), hd)
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.14 * k, 16, 10, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), belly); jaw.scale.set(1.35, 0.6, 1.2); jaw.position.set(h.x, h.y + 0.05 * k, h.z + 0.04 * k); stick(B('Head'), jaw)
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(0.15 * k, 0.008 * k, 4, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x2a3a1a })); lip.rotation.set(Math.PI / 2, 0, 0); lip.scale.set(1.3, 1.15, 1); lip.position.set(h.x, h.y + 0.05 * k, h.z + 0.04 * k); stick(B('Head'), lip)
+    const gold = new THREE.MeshStandardMaterial({ color: s.glow ?? 0xffd030, emissive: s.glow ?? 0xffd030, emissiveIntensity: 1.6, roughness: 0.2 })
+    const pupil = new THREE.MeshStandardMaterial({ color: 0x050505 })
+    for (const sx of [-1, 1]) {
+      const bump = new THREE.Mesh(new THREE.SphereGeometry(0.055 * k, 12, 10), fskin); bump.position.set(h.x + sx * 0.12 * k, h.y + 0.17 * k, h.z + 0.07 * k); stick(B('Head'), bump)
+      const eb = new THREE.Mesh(new THREE.SphereGeometry(0.042 * k, 12, 10), gold); eb.position.set(h.x + sx * 0.125 * k, h.y + 0.18 * k, h.z + 0.1 * k); stick(B('Head'), eb)
+      const pu = new THREE.Mesh(new THREE.BoxGeometry(0.05 * k, 0.012 * k, 0.01 * k), pupil); pu.position.set(h.x + sx * 0.125 * k, h.y + 0.18 * k, h.z + 0.14 * k); stick(B('Head'), pu)
+    }
+    // 등과 어깨의 얼룩, 손발 물갈퀴
+    for (let i = 0; i < 7; i++) { const bn = i < 4 ? 'spine_03' : 'spine_02'; const p = P(bn); const d = new THREE.Mesh(new THREE.SphereGeometry((0.04 + Math.random() * 0.03) * k, 8, 6), spot); d.scale.set(1, 1, 0.4); d.position.set(p.x + (Math.random() - 0.5) * 0.28 * k, p.y + (Math.random() - 0.3) * 0.15 * k, p.z - 0.14 * k); stick(B(bn), d) }
+    for (const sd of ['l', 'r']) {
+      const f = P('foot_' + sd)
+      const web = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * k, 0.05 * k, 0.02 * k, 3), fskin); web.rotation.y = Math.PI; web.position.set(f.x, f.y - 0.05 * k, f.z + 0.1 * k); stick(B('foot_' + sd), web)
+      const hd2 = P('hand_' + sd); const wh = new THREE.Mesh(new THREE.SphereGeometry(0.05 * k, 8, 6), fskin); wh.scale.set(1.3, 0.5, 1.2); wh.position.copy(hd2); stick(B('hand_' + sd), wh)
+    }
+    // 허리에 두른 갈대 치마와 조개 목걸이
+    const reed = new THREE.MeshStandardMaterial({ color: 0x8a7a4a, roughness: 1, side: THREE.DoubleSide })
+    const sk = new THREE.Mesh(new THREE.CylinderGeometry(0.17 * k, 0.24 * k, 0.28 * k, 12, 1, true), reed); sk.position.copy(P('pelvis')).add(new THREE.Vector3(0, -0.1 * k, 0)); stick(B('pelvis'), sk)
+    const shellM = new THREE.MeshStandardMaterial({ color: 0xf0e0c8, roughness: 0.4 })
+    const nk = P('neck_01')
+    for (let i = 0; i < 5; i++) { const a = Math.PI * (0.2 + i * 0.15); const sh = new THREE.Mesh(new THREE.ConeGeometry(0.02 * k, 0.035 * k, 5), shellM); sh.position.set(nk.x + Math.cos(a) * 0.12 * k, nk.y - 0.06 * k - Math.sin(a) * 0.03 * k, nk.z + Math.sin(a) * 0.1 * k); sh.rotation.x = Math.PI; stick(B('spine_03'), sh) }
+  } else if (s.dress === 'mushroom') {
+    // 버섯 괴물: 머리 대신 커다란 갓, 갓 아래 주름, 몸 곳곳에 돋은 작은 버섯, 둥실 떠도는 포자
+    const h = P('Head')
+    const king = s.weapon === 'staff'
+    const capC = new THREE.Color(s.tint ?? 0x8a3a8a)
+    const cap = new THREE.MeshStandardMaterial({ color: capC, roughness: 0.55 })
+    const gill = new THREE.MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.9, side: THREE.DoubleSide })
+    const dotM = new THREE.MeshStandardMaterial({ color: 0xfff4e0, emissive: s.glow ?? 0xd0ff40, emissiveIntensity: king ? 0.9 : 0.2, roughness: 0.6 })
+    const R = (king ? 0.42 : 0.4) * k
+    const capG = new THREE.SphereGeometry(R, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.42)
+    const c = new THREE.Mesh(capG, cap); c.scale.set(1, king ? 0.75 : 0.6, 1); c.position.set(h.x, h.y + (king ? 0.02 : 0.0) * k, h.z); stick(B('Head'), c)
+    const under = new THREE.Mesh(new THREE.RingGeometry(0.06 * k, R * 0.97, 32, 1), gill); under.rotation.x = -Math.PI / 2; under.position.set(h.x, h.y + R * 0.26 * (king ? 0.75 : 0.6) / 0.6 * 0.6 + 0.0 * k, h.z); stick(B('Head'), under)
+    // 갓의 점박이 무늬
+    for (let i = 0; i < (king ? 11 : 8); i++) {
+      const a = Math.random() * Math.PI * 2, t = 0.25 + Math.random() * 0.6
+      const d = new THREE.Mesh(new THREE.SphereGeometry((0.025 + Math.random() * 0.03) * k, 8, 6), dotM)
+      const ny = Math.cos(t * Math.PI * 0.42), nr = Math.sin(t * Math.PI * 0.42)
+      d.position.set(h.x + Math.cos(a) * nr * R, h.y + ny * R * (king ? 0.75 : 0.6), h.z + Math.sin(a) * nr * R); d.scale.set(1, 0.4, 1); stick(B('Head'), d)
+    }
+    // 갓 아래 그늘진 얼굴에 빛나는 눈
+    const shade = new THREE.Mesh(new THREE.SphereGeometry(0.125 * k, 12, 10), new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 1 })); shade.scale.set(1, 1.05, 0.95); shade.position.set(h.x, h.y + 0.06 * k, h.z + 0.02 * k); stick(B('Head'), shade)
+    eyes(0.018, 0.07, 0.13, 0.042)
+    // 몸에 돋은 작은 버섯들
+    const small = (bn: string, off: THREE.Vector3, r: number) => {
+      const p = P(bn).add(off)
+      const st = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.25, r * 0.3, r * 0.9, 6), gill); st.position.copy(p).add(new THREE.Vector3(0, r * 0.4, 0)); stick(B(bn), st)
+      const cp = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), cap); cp.scale.set(1, 0.6, 1); cp.position.copy(p).add(new THREE.Vector3(0, r * 0.85, 0)); stick(B(bn), cp)
+    }
+    small('clavicle_l', new THREE.Vector3(0.02 * k, 0.05 * k, -0.04 * k), 0.07 * k)
+    small('clavicle_r', new THREE.Vector3(-0.03 * k, 0.04 * k, -0.06 * k), 0.05 * k)
+    small('spine_02', new THREE.Vector3(0.08 * k, 0.02 * k, -0.15 * k), 0.06 * k)
+    small('upperarm_l', new THREE.Vector3(0, 0.05 * k, -0.04 * k), 0.045 * k)
+    small('thigh_r', new THREE.Vector3(0.05 * k, -0.1 * k, 0.06 * k), 0.04 * k)
+    if (king) {
+      // 버섯 왕: 갓 위 금관, 어깨에 이끼 망토, 지팡이 끝에 빛나는 포자 구슬
+      const goldM = new THREE.MeshStandardMaterial({ color: 0xd8b040, metalness: 0.6, roughness: 0.35 })
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * k, 0.12 * k, 0.07 * k, 8, 1, true), goldM); crown.position.set(h.x, h.y + R * 0.75 + 0.01 * k, h.z); stick(B('Head'), crown)
+      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018 * k, 0.06 * k, 4), goldM); tip.position.set(h.x + Math.cos(a) * 0.11 * k, h.y + R * 0.75 + 0.07 * k, h.z + Math.sin(a) * 0.11 * k); stick(B('Head'), tip) }
+      const mossM = new THREE.MeshStandardMaterial({ color: 0x4a6a2a, roughness: 1, side: THREE.DoubleSide })
+      const cape = new THREE.Mesh(new THREE.CylinderGeometry(0.2 * k, 0.36 * k, 0.9 * k, 14, 1, true, Math.PI * 0.6, Math.PI * 0.8), mossM); cape.position.copy(P('spine_02')).add(new THREE.Vector3(0, -0.2 * k, -0.02 * k)); cape.rotation.y = Math.PI; stick(B('spine_03'), cape)
+    }
+    // 둥실 떠도는 포자 (몸 둘레)
+    const spore = new THREE.MeshStandardMaterial({ color: s.glow ?? 0xd0ff40, emissive: s.glow ?? 0xd0ff40, emissiveIntensity: 2.5, transparent: true, opacity: 0.8 })
+    const sp3 = P('spine_03')
+    for (let i = 0; i < (king ? 10 : 5); i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.012 * k, 6, 4), spore); d.position.set(sp3.x + (Math.random() - 0.5) * 0.7 * k, sp3.y + (Math.random() - 0.2) * 0.6 * k, sp3.z + (Math.random() - 0.5) * 0.6 * k); stick(B('spine_03'), d) }
+    // 큰 버섯 괴물은 머리 대신 갓만 보이게 (사람 머리카락·얼굴 숨기기는 갓이 덮어요)
   } else if (s.dress === 'spikes' || s.dress === 'orc') {
     const cm = new THREE.MeshStandardMaterial({ color: s.tint ?? 0xc58cff, emissive: s.glow ?? 0x7a2fd0, emissiveIntensity: 1.2, roughness: 0.25, flatShading: true })
     if (s.dress === 'spikes') {

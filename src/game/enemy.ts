@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { beastify, isBeast } from './beasts'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { getSync } from '../engine/assets'
 import { src as kitSrc } from '../world/kit'
@@ -76,7 +77,7 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   squid: { file: 'enemies/Squidle.glb', height: 2.1, tint: 0x6a7aa8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   spikeblob: { file: 'enemies/Green_Spiky_Blob.glb', height: 1.5, tint: 0x9ad04a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   toadman: { file: 'enemies/Frog.glb', height: 2.1, tint: 0x6a8a5a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
-  bat: { file: 'enemies/Glub.glb', height: 1.6, tint: 0x5a4a6a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  bat: { file: 'enemies/Glub.glb', height: 2.1, tint: 0x5a4a6a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   mushbrute: { file: 'enemies/Mushnub_Evolved.glb', height: 2.2, tint: 0xa07a7a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   phantom: { file: 'enemies/Ghost.glb', height: 2.2, tint: 0x9aa8c8, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
 }
@@ -239,6 +240,7 @@ export function buildModel(kind: EnemyKind) {
   }
   model.position.y = -box.min.y * k
   g.add(model)
+  if (isBeast(kind)) beastify(kind, model, spec.height)
   // 차원문 기운을 받은 적은 몸에 보랏빛 결정이 돋아요
   if (kind === 'guardian') {
     // 수호자: 몸에 금빛 룬이 떠 있어요

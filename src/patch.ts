@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.9.7', date: '2026-12', title: '짐승 괴물 다듬기', code: 'BEAST097',
+    notes: [
+      '개구리 전사가 사람 키의 창잡이가 됐어요: 넓적한 개구리 머리, 툭 튀어나온 금빛 눈, 등의 얼룩, 물갈퀴, 갈대 치마와 조개 목걸이',
+      '버섯 왕은 점박이 보랏빛 갓 위에 금관을 쓰고 이끼 망토를 둘렀어요. 몸 곳곳에 작은 버섯이 돋고 포자가 떠다녀요',
+      '버섯 장정은 커다란 붉은 갓 아래 그늘진 얼굴에서 눈만 빛나요',
+      '드레이크·박쥐·오징어의 만화 같은 큰 눈을 작게 빛나는 눈으로 바꾸고, 뿔·등가시·송곳니·뾰족 귀·발광 촉수를 달았어요',
+      '가시 덩어리가 산성 젤리가 됐어요: 반투명한 몸 안에 빛나는 핵과 거품, 겉에 날카로운 가시',
+      '박쥐를 조금 더 크게 했어요',
+    ]
+  },
+  {
     ver: '0.9.6', date: '2026-12', title: '괴물 다시 만들기', code: 'MONSTER096',
     notes: [
       '해골 병사·해골 기사·해골 도적·해골 주술사가 머리 큰 인형 대신 사람 키의 진짜 해골이 됐어요: 갈비뼈, 등뼈 마디, 골반, 빈 눈구멍에 빛나는 눈',
@@ -143,6 +154,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  BEAST097: { gold: 4500, items: [['potion', 20], ['mutant_shard', 6]], text: '0.9.7 업데이트 선물: 금화 4500, 회복약 20개, 변이 조각 6개' },
   MONSTER096: { gold: 4000, items: [['potion', 20], ['iron_plate', 6]], text: '0.9.6 업데이트 선물: 금화 4000, 회복약 20개, 철갑 비늘 6개' },
   BOSS095: { gold: 3500, items: [['potion', 20], ['mutant_shard', 5]], text: '0.9.5 업데이트 선물: 금화 3500, 회복약 20개, 변이 조각 5개' },
   BATTLE094: { gold: 3000, items: [['potion', 15], ['iron_plate', 5]], text: '0.9.4 업데이트 선물: 금화 3000, 회복약 15개, 철갑 비늘 5개' },
