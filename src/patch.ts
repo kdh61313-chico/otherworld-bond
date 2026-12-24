@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.10.1', date: '2026-12', title: '버그 고침', code: 'FIX0101',
+    notes: [
+      'M 키로 큰 지도를 열고 닫아요 (J도 돼요). 원형 메뉴는 Esc 또는 N',
+      '가방·장비·스킬 트리 같은 메뉴 창이 Esc로 닫히지 않던 문제를 고쳤어요',
+      '가로로 눕힌 폰에서 메뉴 창의 머리와 아래 버튼을 얇게 해서 내용이 더 많이 보여요',
+      '투기장 안에서는 지역 이름이 「지하 투기장」과 지금 몇 판째인지로 보여요',
+      '게임 정보 화면이 「1장까지만 할 수 있어요」라고 잘못 적혀 있던 것을 고쳤어요',
+    ]
+  },
+  {
     ver: '0.10.0', date: '2026-12', title: '들판 사건과 투기장', code: 'ARENA010',
     notes: [
       '들판 사건: 몇 분마다 근처 들판에서 일이 벌어져요. 지도에 보라 ◆로 표시돼요',
@@ -191,6 +201,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  FIX0101: { gold: 2000, items: [['potion', 10]], text: '0.10.1 업데이트 선물: 금화 2000, 회복약 10개' },
   ARENA010: { gold: 6000, items: [['potion', 25], ['mutant_shard', 8]], text: '0.10.0 업데이트 선물: 금화 6000, 회복약 25개, 변이 조각 8개' },
   GUILD099: { gold: 5000, items: [['potion', 20], ['mutant_shard', 6]], text: '0.9.9 업데이트 선물: 금화 5000, 회복약 20개, 변이 조각 6개' },
   SEASON2: { gold: 6000, items: [['potion', 25], ['mutant_shard', 8]], text: '0.9.8 업데이트 선물: 금화 6000, 회복약 25개, 변이 조각 8개' },

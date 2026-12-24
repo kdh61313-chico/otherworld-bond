@@ -17,7 +17,8 @@ const KEYMAP: Record<string, Action> = {
   Enter: 'chat',
   Escape: 'menu',
   KeyJ: 'map',
-  KeyM: 'menu',
+  KeyN: 'menu',
+  KeyM: 'map',
   KeyG: 'mount',
   KeyB: 'build'
 }

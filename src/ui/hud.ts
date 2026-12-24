@@ -444,7 +444,7 @@ export class Hud {
     x.restore()
   }
 
-  // ───── 큰 지도 (J) ─────
+  // ───── 큰 지도 (M · J) ─────
   openMap(onClose: () => void) {
     const g = this.game
     const bg = this.mapBg
@@ -452,7 +452,7 @@ export class Hud {
     wrap.className = 'bigmap'
     wrap.innerHTML = `<div class="bm-frame"><canvas></canvas><div class="bm-title">이계연 대륙</div>
       <div class="bm-legend"><span><i style="background:#3fd46a"></i>나</span><span><i style="background:#ffd23a"></i>목표</span><span><i style="background:#e8c77a"></i>사람</span><span><i style="background:#7fd7ff"></i>파티</span></div>
-      <div class="bm-help">휠·두 손가락으로 확대 · 끌어서 움직이기 · J / Esc로 닫기</div><button class="btn bm-x">닫기</button></div>`
+      <div class="bm-help">휠·두 손가락으로 확대 · 끌어서 움직이기 · M / Esc로 닫기</div><button class="btn bm-x">닫기</button></div>`
     const cv = wrap.querySelector('canvas')!
     const x = cv.getContext('2d')!
     const p = g.player
@@ -536,7 +536,7 @@ export class Hud {
     cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up)
     cv.addEventListener('wheel', (e) => { e.preventDefault(); zoom = Math.max(0.9, Math.min(60, zoom * (e.deltaY < 0 ? 1.18 : 0.85))) }, { passive: false })
     const close = () => { cancelAnimationFrame(raf); removeEventListener('keydown', onKey, true); removeEventListener('resize', fit); wrap.remove(); onClose() }
-    const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyJ' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
+    const onKey = (e: KeyboardEvent) => { if (e.code === 'KeyJ' || e.code === 'KeyM' || e.code === 'Escape') { e.preventDefault(); e.stopPropagation(); close() } }
     wrap.querySelector('.bm-x')!.addEventListener('click', close)
     addEventListener('keydown', onKey, true)
     addEventListener('resize', fit)

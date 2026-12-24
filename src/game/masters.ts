@@ -111,6 +111,6 @@ export function masterGuide(s: SaveData) {
   return [
     `가렌: ${!s.adv1 ? `1차 전직은 레벨 ${ADV1_LEVEL}부터야. 판타지 길과 무협 길 중 하나를 골라 그 스승을 찾아가.` : `2차 혼합 전직은 레벨 ${ADV2_LEVEL}부터야. 지금 길에 반대 계열의 힘을 섞어 주는 스승이 두 명 있어.`}`,
     ...opts.map((a) => { const m = masterOf(a.id)!; const t = townOf(m.town)!; return `가렌: ${a.name} → ${t.name}의 ${m.name}. ${t.desc}` }),
-    '가렌: 지도(J)에 스승이 있는 마을을 표시해 둘게. 이동 석판을 찾아 두면 돌아오기도 편해.',
+    '가렌: 지도(M)에 스승이 있는 마을을 표시해 둘게. 이동 석판을 찾아 두면 돌아오기도 편해.',
   ]
 }

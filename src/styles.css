@@ -667,3 +667,13 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .bossbar .bosscall { position: absolute; left: 0; right: 0; top: 100%; margin-top: 6px; text-align: center; font-family: 'Nanum Myeongjo', serif; font-size: 22px; font-weight: 800; color: #ffd8a0; letter-spacing: 3px; text-shadow: 0 0 10px rgba(255, 90, 40, .9), 0 2px 4px #000; opacity: 0; pointer-events: none; }
 .bossbar .bosscall.on { animation: bcall 1.6s ease-out; }
 @keyframes bcall { 0% { opacity: 0; transform: scale(1.4); } 12% { opacity: 1; transform: scale(1); } 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(-4px); } }
+
+/* 가로 폰처럼 낮은 화면: 창을 화면 가득, 머리와 아래 버튼을 얇게 */
+@media (max-height: 520px) {
+  .menu .win { max-height: 98vh; width: min(980px, 98vw) !important; }
+  .menu .mhead { padding: 6px 12px 4px; }
+  .menu .mhead h2 { font-size: 18px; }
+  .menu .foot { padding: 4px 10px; gap: 6px; }
+  .menu .foot .btn { padding: 4px 10px; font-size: 12px; min-height: 0; }
+  .menu .body { padding-top: 8px; }
+}

@@ -1038,7 +1038,7 @@ export class Game implements EnemyHost, PlayerHost {
       return this.talk(DIALOG.leona_idle)
     }
     if (npc.id === 'felix') {
-      if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(J)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
+      if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(M)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
       if (q?.id === 'c4_felix') return this.talk(DIALOG.c4_felix, () => this.advance())
       if (q?.id === 'c8_note') return this.talk(DIALOG.c8_note, () => { this.advance(); this.hint('north', '북방 설원은 아주 멀어요. 말(G)이나 길목의 이정석 빠른 이동을 쓰세요. 추우니 몸조심!') })
       if (this.side.talk('felix')) return
@@ -1280,6 +1280,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.sys?.inHome) return { name: '내 집', sub: `${this.save.name}의 보금자리` }
     const cv = caveAt(p.x)
     if (cv) return { name: cv.def.name, sub: cv.def.desc }
+    if (this.world.inDungeon(p.x) && this.arena) return { name: '지하 투기장', sub: `${this.arena.wave}판 · 최고 기록 ${this.save.arenaBest ?? 0}판` }
     if (this.world.inDungeon(p.x)) return { name: '철갑 짐승의 굴', sub: '변이의 숨결이 고인 곳' }
     if (Math.hypot(p.x, p.z) < WALL_R + 2) {
       if (p.z > 54) return { name: '교역 도시 · 항구', sub: '배와 짐과 소문이 모이는 부두' }

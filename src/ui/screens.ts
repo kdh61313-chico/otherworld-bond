@@ -407,10 +407,10 @@ export function menuScreen(hooks: MenuHooks) {
       <tr><td>회복약</td><td>H · 패드 십자키 아래</td></tr>
       <tr><td>채팅 · 파티</td><td>Enter · P</td></tr>
       <tr><td>음성 채팅 말하기</td><td>V (누르고 있는 동안) · 화면의 말하기 버튼</td></tr>
-      <tr><td>원형 메뉴</td><td>M · Esc · 패드 Start · 화면의 메뉴 버튼</td></tr>
-      <tr><td>큰 지도</td><td>J (끌어서 움직이기, 휠로 확대)</td></tr></table>`,
+      <tr><td>원형 메뉴</td><td>Esc · N · 패드 Start · 화면의 메뉴 버튼</td></tr>
+      <tr><td>큰 지도</td><td>M 또는 J (끌어서 움직이기, 휠로 확대)</td></tr></table>`,
     about: () => `<p><b>이계연(異界緣)</b> 본편 · 시즌 1 「서쪽 왕국과 동쪽 제국」</p>
-      <p class="note">지금은 1장 「첫 번째 문」까지 할 수 있어요. 교역 도시, 서쪽 들판, 늑대 언덕, 고대 유적, 철갑 짐승의 굴이 열려 있고, 다음 장은 차례로 이어져요.</p>
+      <p class="note">시즌 1(1~7장)과 시즌 2 「달아오르는 국경」(8~9장)까지 할 수 있어요. 서쪽 왕국, 동쪽 제국, 사막·설원·늪·군도와 숨겨진 왕국들이 열려 있어요. 시즌 3은 준비 중이에요.</p>
       <p class="note">온라인은 서버 없이 기기끼리 직접 연결돼요. 근처 플레이어가 보이고 채팅, 파티, 근접 음성 채팅을 할 수 있어요. 몬스터와 퀘스트 진행은 각자 따로예요.</p>
       <p class="note">저장은 이 기기의 브라우저(앱) 안에만 돼요.</p>
       <h3>만든 이와 에셋</h3>
@@ -462,6 +462,16 @@ export function menuScreen(hooks: MenuHooks) {
     if (t.dataset.range === 'sensitivity') { s.sensitivity = Number(t.value); hooks.applySettings(false) }
     if (t.dataset.range === 'voiceVol') { s.voiceVol = Number(t.value); hooks.applySettings(false) }
   })
+  // Esc(또는 메뉴·지도 키)로 창 닫기. 글자를 쓰는 중에는 Esc만 받아요
+  const onKey = (e: KeyboardEvent) => {
+    if (!el.isConnected) { removeEventListener('keydown', onKey, true); return }
+    const typing = (e.target as HTMLElement)?.matches?.('input, textarea, select')
+    if (e.code !== 'Escape' && (typing || !['KeyN', 'KeyI'].includes(e.code))) return
+    e.preventDefault(); e.stopPropagation()
+    removeEventListener('keydown', onKey, true)
+    el.remove(); hooks.applySettings(reload); hooks.close()
+  }
+  addEventListener('keydown', onKey, true)
   document.body.appendChild(el)
   render()
   return el
