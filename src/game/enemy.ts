@@ -409,6 +409,7 @@ function biomeTag(x: number, z: number): string | null {
 export type Rank = 'normal' | 'elite' | 'rare'
 
 export class Enemy {
+  lodAcc = 0
   def: EnemyDef
   root = new THREE.Group()
   private model: THREE.Group
@@ -509,7 +510,7 @@ export class Enemy {
       this.def.hp = Math.round(this.def.hp); this.def.atk = Math.round(this.def.atk); this.def.xp = Math.round(this.def.xp)
     }
     if (named) {
-      this.rank = 'rare'; grow = 1.55; this.bounty = named.id
+      this.rank = 'rare'; grow = named.grow ?? 1.55; this.bounty = named.id
       this.def.name = named.name; this.def.hp = Math.round(this.def.hp * named.hp); this.def.atk = Math.round(this.def.atk * named.atk); this.def.xp *= 14; this.def.scale *= grow
     }
     // 들판 몬스터는 원래 레벨 기준 체력을 지역 레벨에 맞춰 늘리거나 줄여요 (너무 오래 때리지 않게)
@@ -1177,7 +1178,7 @@ export class Enemy {
   }
 }
 
-export interface Named { id: string; name: string; hp: number; atk: number }
+export interface Named { id: string; name: string; hp: number; atk: number; grow?: number }
 interface Spawn { kind: EnemyKind; pos: THREE.Vector3; enemy: Enemy | null; timer: number; respawn: boolean; level: number; every: number; wild?: boolean; named?: Named }
 
 export class EnemyManager {
@@ -1235,6 +1236,15 @@ export class EnemyManager {
       const far = !e.dead && e.state === 'idle' && Math.abs(e.pos.x - pp.x) + Math.abs(e.pos.z - pp.z) > PERF.sleepR
       e.root.visible = !far
       if (far) continue
+      // 중간 거리의 한가한 몬스터는 몇 프레임에 한 번만 움직여요 (렉 줄이기)
+      const md = Math.abs(e.pos.x - pp.x) + Math.abs(e.pos.z - pp.z)
+      if (!e.dead && e.state === 'idle' && md > 70) {
+        e.lodAcc = (e.lodAcc ?? 0) + dt
+        if (e.lodAcc < (md > 120 ? 0.2 : 0.1)) continue
+        const d2 = e.lodAcc; e.lodAcc = 0
+        e.update(d2, t, camera)
+        continue
+      }
       e.update(dt, t, camera)
     }
   }

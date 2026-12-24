@@ -2,6 +2,7 @@ import { Guilds } from './guilds'
 import * as THREE from 'three'
 import { WATER_Y, safeZoneAt } from '../world/terrain'
 import type { Bounty } from './guilds'
+import { WorldEvents } from './events'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
@@ -133,6 +134,16 @@ export class Game implements EnemyHost, PlayerHost {
       spawnBounty: (b) => this.spawnBounty(b),
       ambush: (x, z) => this.ambush(x, z) })
     { const b = this.guilds.activeBounty(); if (b) this.spawnBounty(b) }
+    this.events = new WorldEvents({
+      playerPos: () => this.player.pos, inDungeon: () => this.world.inDungeon(this.player.pos.x),
+      busy: () => !!this.enemies.boss() || this.dialogOpen || !this.canControl(),
+      addSpawn: (k, x, z, lv) => this.enemies.addSpawn(k, x, z, false, lv),
+      addNamed: (k, x, z, lv, n) => this.enemies.addNamed(k, x, z, lv, n),
+      removeSpawn: (sp) => this.enemies.removeSpawn(sp),
+      banner: (t, sub) => this.hud.banner(t, sub), toast: (m) => this.toast(m), log: (m) => this.hud.log(m, 'sys'),
+      giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), give: (id, n) => this.give(id, n),
+      giveWeapon: (r) => this.giveWeapon(r), mark: () => {},
+    })
     this.side = new SideQuests({
       save: this.save,
       talk: (l, d) => this.talk(l, d),
@@ -265,6 +276,7 @@ export class Game implements EnemyHost, PlayerHost {
     mk('baek', '백리환', { model: 0, body: 'm', style: 'peasant', hairStyle: 5, hair: '#1a1818', skin: '#ecd4c0', outfit: '#5a2a4a', height: 1.05, acc: { hat: 4 } } as Look, C.x - 24, C.y - 20, 0, undefined, 'fold')
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     // 시즌 2: 설원 족장, 제국 조사관, 사막 정보상
+    mk('arena', '투기장 관리인 볼크', { model: 0, body: 'm', style: 'ranger', hairStyle: 0, beard: true, hair: '#2a1a14', skin: '#d8a888', outfit: '#6a2a22', height: 1.12, acc: { pauldron: true, bracer: true, belt: true } } as Look, 16, 10, -1.2, { name: '투기장 도끼', kind: 'heavy', range: 2.4, speed: 0.8, power: 1.3 }, 'fold')
     mk('harald', '하랄드 아이스베인', { model: 0, body: 'm', style: 'ranger', hairStyle: 4, beard: true, hair: '#c8b8a0', skin: '#f0d0b8', outfit: '#5a4a3a', height: 1.14, acc: { pauldron: true, belt: true, hat: 7 }, colors: { top: '#6a5440', legs: '#3a3028', acc: '#e8e0d0' } } as Look, -890, -6915, 0, { name: '얼음 도끼', kind: 'heavy', range: 2.6, speed: 0.8, power: 1.3 } as Parameters<Avatar['setWeapon']>[0], 'fold')
     mk('soha', '은소하', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#141218', skin: '#f6e0d0', outfit: '#1c1c28', height: 1.0, acc: { hat: 4, belt: true }, colors: { top: '#1c1c28', legs: '#2a2a3a', acc: '#b89a50' } } as Look, -210, -7870, 0, undefined, 'look')
     mk('nadia', '나디아 사피르', { model: 1, body: 'f', style: 'ranger', hairStyle: 1, hair: '#2a1a14', skin: '#c89a78', outfit: '#c88a3a', height: 0.98, acc: { hood: true, belt: true, deco: 4 }, colors: { top: '#d89a48', legs: '#7a4a2a', acc: '#e8c060' } } as Look, -6744, -182, 0, undefined, 'idle')
@@ -440,6 +452,7 @@ export class Game implements EnemyHost, PlayerHost {
   }
 
   // ═════ 길드: 현상 수배와 약탈자 ═════
+  events!: WorldEvents
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
     if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
@@ -454,6 +467,7 @@ export class Game implements EnemyHost, PlayerHost {
   sideMarkers(): { x: number; z: number; c: string }[] {
     const out: { x: number; z: number; c: string }[] = []
     const b = this.guilds.activeBounty(); if (b) out.push({ x: b.x, z: b.z, c: '#ff5a4a' })
+    const ev = this.events?.marker(); if (ev) out.push(ev)
     const t = this.guilds.cargoDest(this.player.pos.x, this.player.pos.z); if (t) out.push({ x: t.x, z: t.z, c: '#7ae08a' })
     return out
   }
@@ -726,10 +740,13 @@ export class Game implements EnemyHost, PlayerHost {
   onDeath() {
     this.hud.setDead(true)
     this.guilds.onDeath()
+    if (this.arena) { this.arenaDied = true }
   }
 
+  private arenaDied = false
   onRespawn() {
     this.hud.setDead(false)
+    if (this.arena && this.arenaDied) { this.arenaDied = false; const a = this.arena; this.arenaEnd('쓰러졌어요'); this.player.respawn(a.ret.clone().setY(this.world.groundAt(a.ret.x, a.ret.z))); this.setZoneLook(); return }
     const p = CITY_SPAWN.clone()
     p.y = this.world.groundAt(p.x, p.z)
     this.player.respawn(p)
@@ -847,6 +864,8 @@ export class Game implements EnemyHost, PlayerHost {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
     this.side.onKill(e.def.kind)
     if (e.bounty) this.guilds.onBountyKill(e.bounty)
+    this.arenaKill(e)
+    this.events?.onKill((sp) => (sp as { enemy?: unknown }).enemy === e, e.bounty)
     this.player.gainXp(e.def.xp)
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
@@ -1061,6 +1080,7 @@ export class Game implements EnemyHost, PlayerHost {
       if (this.side.talk('cheong')) return
       return this.talk(DIALOG.cheong_idle)
     }
+    if (npc.id === 'arena') return this.arenaTalk()
     if (npc.id === 'harald') {
       if (q?.id === 'c8_harald') return this.talk(DIALOG.c8_harald, () => this.advance2())
       if (q?.id === 'c8_harald2') return this.talk(DIALOG.c8_harald2, () => { this.advance2(); this.placeNpcs() })
@@ -1120,6 +1140,70 @@ export class Game implements EnemyHost, PlayerHost {
     }
   }
 
+  // ───── 투기장: 지하 굴을 빌려 무리를 차례로 막아내요 ─────
+  arena: { wave: number; spawns: unknown[]; left: number; ret: THREE.Vector3; t: number } | null = null
+  private arenaTalk() {
+    const s = this.save, best = s.arenaBest ?? 0
+    if (s.quest <= QI('boss')) return this.talk(['볼크: 투기장? 아직은 이르다. 우선 사냥꾼의 굴 우두머리부터 쓰러뜨리고 와라.'])
+    this.talk([`볼크: 지하 투기장에 온 걸 환영한다. 무리가 차례로 몰려온다. 쓰러질 때까지 버텨 봐라.`, `볼크: 다섯 판마다 강한 놈이 나온다. 지금까지 네 최고 기록은 ${best}판이다.`], () => {
+      this.fade(() => this.arenaStart())
+    })
+  }
+  private arenaStart() {
+    const p = this.player
+    this.arena = { wave: 0, spawns: [], left: 0, ret: p.pos.clone(), t: 0 }
+    p.pos.set(DUNGEON.x, 0, DUNGEON.z + DUNGEON.r - 14); p.camYaw = 0; p.yaw = Math.PI
+    this.world.setExit(true)
+    this.setZoneLook()
+    this.hud.banner('투기장', '굴 밖으로 나가면 도전이 끝나요')
+    this.arenaWave()
+  }
+  private arenaWave() {
+    const a = this.arena!
+    a.wave++
+    const lv = Math.max(5, this.save.level) + Math.floor(a.wave / 2)
+    const pool: EnemyKind[][] = [['wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'crossbowman'], ['skeleton', 'skknight', 'skmage'], ['raider', 'berserker', 'crossbowman'], ['fiend', 'mutant', 'mutant'], ['darkknight', 'warlock', 'cultist'], ['toadman', 'toadman', 'sporeking']]
+    let kinds = pool[(a.wave - 1) % pool.length].slice()
+    if (a.wave > 3) kinds.push(...pool[(a.wave + 2) % pool.length].slice(0, Math.min(3, Math.floor(a.wave / 3))))
+    if (a.wave % 5 === 0) kinds = [(['golem', 'greatknight', 'drake', 'yeti', 'orcbrute'] as EnemyKind[])[(a.wave / 5 - 1) % 5], ...kinds.slice(0, 2)]
+    kinds.forEach((k, i) => {
+      const ang = (i / kinds.length) * Math.PI * 2, d = 12
+      if (a.wave % 5 === 0 && i === 0) a.spawns.push(this.enemies.addNamed(k, DUNGEON.x, DUNGEON.z - 8, lv + 2, { id: 'arena_champ', name: `투기장의 강자 (${a.wave}판)`, hp: 4 + a.wave * 0.3, atk: 1.3 }))
+      else a.spawns.push(this.enemies.addSpawn(k, DUNGEON.x + Math.cos(ang) * d, DUNGEON.z - 4 + Math.sin(ang) * d, false, lv))
+    })
+    a.left = kinds.length
+    this.toast(`${a.wave}판 시작! (${kinds.length}마리)`)
+  }
+  private arenaKill(e: { def: { kind: EnemyKind } }) {
+    const a = this.arena
+    if (!a || !a.spawns.some((sp) => (sp as { enemy?: unknown }).enemy === e)) return
+    if (--a.left > 0) return
+    const gold = 60 + a.wave * 45
+    this.giveGold(gold)
+    if (a.wave % 5 === 0) { this.giveWeapon(a.wave >= 15 ? '전설' : '영웅'); this.give('mutant_shard', 3) }
+    if (a.wave > (this.save.arenaBest ?? 0)) { this.save.arenaBest = a.wave; this.toast(`새 기록! ${a.wave}판`) }
+    for (const sp of a.spawns) this.enemies.removeSpawn(sp)
+    a.spawns = []
+    this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.maxHp * 0.25)
+    this.persist()
+    a.t = 3.5
+  }
+  private arenaEnd(msg: string) {
+    const a = this.arena
+    if (!a) return
+    for (const sp of a.spawns) this.enemies.removeSpawn(sp)
+    this.arena = null
+    this.player.pos.copy(a.ret); this.player.pos.y = this.world.groundAt(a.ret.x, a.ret.z)
+    this.setZoneLook()
+    this.hud.banner('투기장', `${msg} · 기록 ${a.wave - (msg === '쓰러졌어요' ? 1 : 0)}판 · 최고 ${this.save.arenaBest ?? 0}판`)
+  }
+  private arenaTick(dt: number) {
+    const a = this.arena
+    if (!a) return
+    if (!this.world.inDungeon(this.player.pos.x) && !this.player.dead) { for (const sp of a.spawns) this.enemies.removeSpawn(sp); this.arena = null; return }
+    if (a.t > 0) { a.t -= dt; if (a.t <= 0) this.arenaWave() }
+  }
+
   // ───── 던전 ─────
   private enterDungeon(fromOutside: boolean) {
     const p = this.player
@@ -1140,6 +1224,7 @@ export class Game implements EnemyHost, PlayerHost {
   }
 
   private leaveDungeon() {
+    if (this.arena) return this.arenaEnd('도전을 마쳤어요')
     this.player.pos.copy(DEN_OUTSIDE)
     this.player.pos.y = this.world.groundAt(DEN_OUTSIDE.x, DEN_OUTSIDE.z)
     this.player.camYaw = Math.atan2(DEN_OUTSIDE.x - PLACES.den.x, DEN_OUTSIDE.z - PLACES.den.y)
@@ -1958,6 +2043,8 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.talkLock > 0) { this.talkLock -= rawDt; this.input.consume('interact') }
     else if (this.input.consume('interact') && target) target.run()
     this.checkReach()
+    this.events?.update(rawDt)
+    this.arenaTick(rawDt)
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

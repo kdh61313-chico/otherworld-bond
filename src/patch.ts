@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.10.0', date: '2026-12', title: '들판 사건과 투기장', code: 'ARENA010',
+    notes: [
+      '들판 사건: 몇 분마다 근처 들판에서 일이 벌어져요. 지도에 보라 ◆로 표시돼요',
+      '· 변이 균열: 차원의 틈에서 변이체가 세 차례 쏟아져요. 마지막엔 골렘이 나와요',
+      '· 습격당한 상단: 길가에서 산적 무리가 상인을 털고 있어요. 두 차례 막아 내세요',
+      '· 떠도는 거물(월드 보스): 산맥 골렘, 붉은 비룡, 먹깨비 대족장 같은 거대한 몬스터가 나타나요. 영웅·전설 무기를 떨어뜨려요',
+      '투기장: 교역 도시의 투기장 관리인 볼크에게 말을 걸면 지하 투기장에서 무리를 차례로 막아내요. 다섯 판마다 강자가 나오고, 최고 기록이 남아요',
+      '렉 줄이기: 멀리서 가만히 있는 몬스터는 몇 프레임에 한 번만 움직여요',
+    ]
+  },
+  {
     ver: '0.9.9', date: '2026-12', title: '길드와 들판', code: 'GUILD099',
     notes: [
       '모험가 길드 현상 수배: E등급부터 접수원에게 이름 붙은 강한 몬스터 수배서를 받아요. 지도에 붉은 ◆로 표시되고, 쓰러뜨리면 큰 상금. 매주 새로 붙어요',
@@ -180,6 +191,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  ARENA010: { gold: 6000, items: [['potion', 25], ['mutant_shard', 8]], text: '0.10.0 업데이트 선물: 금화 6000, 회복약 25개, 변이 조각 8개' },
   GUILD099: { gold: 5000, items: [['potion', 20], ['mutant_shard', 6]], text: '0.9.9 업데이트 선물: 금화 5000, 회복약 20개, 변이 조각 6개' },
   SEASON2: { gold: 6000, items: [['potion', 25], ['mutant_shard', 8]], text: '0.9.8 업데이트 선물: 금화 6000, 회복약 25개, 변이 조각 8개' },
   BEAST097: { gold: 4500, items: [['potion', 20], ['mutant_shard', 6]], text: '0.9.7 업데이트 선물: 금화 4500, 회복약 20개, 변이 조각 6개' },

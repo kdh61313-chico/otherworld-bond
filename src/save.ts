@@ -69,6 +69,7 @@ export interface SaveData {
   boardN?: number
   advGuild?: { rank: number; since: number } // 모험가 길드 등급 (0=F)
   merchant?: { joined: boolean; n: number; cargo?: { dest: string; pay: number; name: string }; cargos?: { dest: string; pay: number; name: string }[] }
+  arenaBest?: number
   bounty?: { active?: string; done: string[]; week: number } // 모험가 길드 현상 수배
   eggs?: string[] // 찾은 비밀
   pos: [number, number, number]

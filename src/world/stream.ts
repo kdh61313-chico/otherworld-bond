@@ -181,7 +181,7 @@ function procKind(name: string): Proc {
 }
 
 // 나라와 땅에 맞는 몬스터
-function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
+export function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   const wk = wasteK(x, z), dk = desertK(x, z), sk = snowK(x, z), wk2 = swampK(x, z), ek = eastK(x, z), mk = marchK(x, z)
   const m = mountainAmt(x, z)
   const pick = (...opts: EnemyKind[][]) => opts[(r() * opts.length) | 0]
