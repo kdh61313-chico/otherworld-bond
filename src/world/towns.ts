@@ -1079,6 +1079,38 @@ export function* buildTown(t: CTown, ctx: TownCtx): Generator<void, TownBuilt> {
     folk.push({ name: m.name, role: 'master', body: m.body, x, z, yaw: Math.atan2(t.x - x, t.z - z), anim: 'fold', outfit: m.outfit, style: m.style ?? 'ranger' })
   })
 
+  // ───── 거리 꾸미기: 집 앞 통·상자·자루·화분, 빈터의 나무와 꽃밭 (휑한 데가 없게) ─────
+  {
+    const want2 = t.kind === 'capital' ? (hi ? 260 : 140) : t.kind === 'town' || t.kind === 'port' ? (hi ? 110 : 60) : t.kind === 'village' ? (hi ? 40 : 24) : t.kind === 'sect' || t.kind === 'fort' ? 20 : 8
+    const houseNear = (x: number, z: number) => placed.some((p) => p.r < 9 && Math.hypot(p.x - x, p.z - z) < p.r + 2.6)
+    const treeK = st === 'snow' || st === 'mountain' ? () => `Pine_${1 + ((r() * 5) | 0)}` : st === 'east' ? () => (r() < 0.6 ? `Birch_${1 + ((r() * 3) | 0)}` : `CommonTree_${1 + ((r() * 5) | 0)}`) : st === 'swamp' ? () => `TwistedTree_${1 + ((r() * 3) | 0)}` : () => `CommonTree_${1 + ((r() * 5) | 0)}`
+    const potM = st === 'desert' ? MAT.adobe2 : st === 'east' ? MAT.darkwood : MAT.soil
+    for (let k = 0, c = 0; k < want2 * 8 && c < want2; k++) {
+      const a = r() * Math.PI * 2, d = plazaR + 2 + Math.sqrt(r()) * (t.r - plazaR - 5)
+      const x = t.x + Math.cos(a) * d, z = t.z + Math.sin(a) * d
+      if (!dry(x, z) || onStreet(x, z, 0.4) || !free(x, z, 0.9)) continue
+      const gy = Y(x, z), ry = r() * 6.28, q = r()
+      if (houseNear(x, z)) {
+        // 집 앞 살림살이
+        if (q < 0.28) { const n = 1 + ((r() * 3) | 0); for (let i = 0; i < n; i++) cyl(x + (i % 2) * 0.75, gy, z + (i >> 1) * 0.75, 0.34, 0.9, MAT.wood); cols.push({ x, z, r: 0.7 }) }
+        else if (q < 0.52) { box(x, gy, z, 0.9, 0.8, 0.9, MAT.darkwood, ry); if (r() < 0.6) box(x + 0.15, gy + 0.8, z + 0.1, 0.65, 0.6, 0.65, MAT.wood, ry + 0.4); cols.push({ x, z, r: 0.7 }) }
+        else if (q < 0.7) { cyl(x, gy, z, 0.36, 0.55, potM); if (st !== 'desert' && st !== 'snow') trees.add('Bush_Common_Flowers', MM(x, gy + 0.45, z, r() * 6, 0.42, 0.36, 0.42)); else if (st === 'desert') cyl(x, gy + 0.55, z, 0.18, 0.25, potM) }
+        else if (q < 0.84) { for (let i = 0; i < 3; i++) box(x + i * 0.55 - 0.55, gy, z, 0.5, 0.42, 0.7, MAT.hay, ry) }
+        else if (st === 'snow' || st === 'mountain' || st === 'march') { for (let i = 0; i < 6; i++) { const o = MM(x, gy + 0.2 + Math.floor(i / 3) * 0.38, z + (i % 3) * 0.4 - 0.4, 0, 0.36, 1.8, 0.36); mg.add(CYL, MAT.log, o.multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 2))) } cols.push({ x, z, r: 0.9 }) }
+        else { box(x, gy + 0.42, z, 1.6, 0.08, 0.45, MAT.wood, ry); box(x, gy, z, 0.1, 0.42, 0.4, MAT.wood, ry) }
+        placed.push({ x, z, r: 0.8 })
+      } else {
+        // 빈터: 나무 한 그루, 덤불, 꽃밭, 잔디
+        if (st === 'desert') { if (q < 0.45) { cyl(x, gy, z, 0.55, 0.7, MAT.adobe2); trees.add('Bush_Common', MM(x, gy + 0.55, z, r() * 6, 0.6, 0.6, 0.6)) } else if (q < 0.75) { for (let i = 0; i < 3; i++) cyl(x + (r() - 0.5) * 1.4, gy, z + (r() - 0.5) * 1.4, 0.3 + r() * 0.15, 0.6 + r() * 0.5, MAT.adobe) } else trees.add('Rock_Medium_' + (1 + ((r() * 4) | 0)), MM(x, gy - 0.3, z, ry, 0.6, 0.6, 0.6)); placed.push({ x, z, r: 1.2 }); c++; continue }
+        if (q < 0.3) { const sc = 0.75 + r() * 0.35; trees.add(treeK(), MM(x, gy - 0.2, z, ry, sc, sc, sc)); cols.push({ x, z, r: 0.5 }); placed.push({ x, z, r: 2.4 }) }
+        else if (q < 0.55 && st !== 'snow') { for (let i = 0; i < 5; i++) { const fx = x + (r() - 0.5) * 2.6, fz = z + (r() - 0.5) * 2.6; trees.add(`Flower_${[1, 2, 3, 4, 7][(r() * 5) | 0]}_Group`, MM(fx, Y(fx, fz), fz, r() * 6, 0.9, 0.9, 0.9)) } placed.push({ x, z, r: 1.6 }) }
+        else if (q < 0.8) { trees.add(st === 'snow' ? 'Bush_Large' : r() < 0.5 ? 'Bush_Common' : 'Bush_Large', MM(x, gy, z, ry, 0.9, 0.9, 0.9)); cols.push({ x, z, r: 0.6 }); placed.push({ x, z, r: 1.2 }) }
+        else { for (let i = 0; i < 6; i++) { const fx = x + (r() - 0.5) * 3, fz = z + (r() - 0.5) * 3; trees.add(r() < 0.5 ? 'Grass_Common_Tall' : 'Grass_Wispy_Tall', MM(fx, Y(fx, fz), fz, r() * 6, 0.9, 0.9, 0.9)) } placed.push({ x, z, r: 1.4 }) }
+      }
+      c++
+      if (c % 30 === 0) yield
+    }
+  }
   // ───── 마무리: 합치기 ─────
   const houses = b.build()
   g.add(houses)

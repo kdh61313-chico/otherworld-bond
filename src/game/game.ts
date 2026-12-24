@@ -1,6 +1,8 @@
 import { Guilds } from './guilds'
 import * as THREE from 'three'
-import { WATER_Y } from '../world/terrain'
+import { WATER_Y, safeZoneAt } from '../world/terrain'
+import type { Bounty } from './guilds'
+import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
 import type { Renderer } from '../engine/renderer'
@@ -127,7 +129,10 @@ export class Game implements EnemyHost, PlayerHost {
     this.setupSpawns()
     this.sys = new Systems(this)
     const g0 = this
-    this.guilds = new Guilds({ get save() { return g0.save }, toast: (m) => this.toast(m), giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), talk: (l, d) => this.talk(l, d), setDialogOpen: (on) => { this.dialogOpen = on }, persist: () => this.persist() })
+    this.guilds = new Guilds({ get save() { return g0.save }, toast: (m) => this.toast(m), giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), talk: (l, d) => this.talk(l, d), setDialogOpen: (on) => { this.dialogOpen = on }, persist: () => this.persist(),
+      spawnBounty: (b) => this.spawnBounty(b),
+      ambush: (x, z) => this.ambush(x, z) })
+    { const b = this.guilds.activeBounty(); if (b) this.spawnBounty(b) }
     this.side = new SideQuests({
       save: this.save,
       talk: (l, d) => this.talk(l, d),
@@ -434,6 +439,25 @@ export class Game implements EnemyHost, PlayerHost {
     }
   }
 
+  // ═════ 길드: 현상 수배와 약탈자 ═════
+  private bountySpawn: unknown = null
+  private spawnBounty(b: Bounty) {
+    if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
+    this.bountySpawn = this.enemies.addNamed(b.kind, b.x, b.z, b.lv, { id: b.id, name: b.name, hp: 5, atk: 1.5 })
+  }
+  private ambush(x: number, z: number) {
+    const lv = Math.max(3, levelAtC(x, z))
+    const kinds: EnemyKind[] = lv < 15 ? ['bandit', 'bandit', 'crossbowman'] : ['raider', 'bandit', 'crossbowman', 'berserker']
+    kinds.forEach((k, i) => { const a = this.player.yaw + Math.PI * 0.6 + i * 0.7; this.enemies.addSpawn(k, x + Math.sin(a) * 16, z + Math.cos(a) * 16, false, lv) })
+  }
+  /** 길드 표시: 현상 수배(붉은 ◆)와 교역 목적지(초록 ◆) */
+  sideMarkers(): { x: number; z: number; c: string }[] {
+    const out: { x: number; z: number; c: string }[] = []
+    const b = this.guilds.activeBounty(); if (b) out.push({ x: b.x, z: b.z, c: '#ff5a4a' })
+    const t = this.guilds.cargoDest(this.player.pos.x, this.player.pos.z); if (t) out.push({ x: t.x, z: t.z, c: '#7ae08a' })
+    return out
+  }
+
   // ═════ 시즌 2 「달아오르는 국경」 ═════
   private placeSeason2(set: (id: string, x: number, z: number, yaw: number, show?: boolean) => void) {
     const qi = this.save.quest
@@ -701,6 +725,7 @@ export class Game implements EnemyHost, PlayerHost {
 
   onDeath() {
     this.hud.setDead(true)
+    this.guilds.onDeath()
   }
 
   onRespawn() {
@@ -821,6 +846,7 @@ export class Game implements EnemyHost, PlayerHost {
   onKill(e: Enemy) {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
     this.side.onKill(e.def.kind)
+    if (e.bounty) this.guilds.onBountyKill(e.bounty)
     this.player.gainXp(e.def.xp)
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
@@ -1932,6 +1958,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.talkLock > 0) { this.talkLock -= rawDt; this.input.consume('interact') }
     else if (this.input.consume('interact') && target) target.run()
     this.checkReach()
+    if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())
     this.updateAura(rawDt)

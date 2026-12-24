@@ -485,7 +485,9 @@ export class Enemy {
     this.combo([one(first), ...Array.from({ length: n - 1 }, () => one(gap))])
   }
   private aura: THREE.Mesh | null = null
-  constructor(kind: EnemyKind, pos: THREE.Vector3, private host: EnemyHost, level = 1, wild = false) {
+  /** 현상 수배 몬스터면 그 수배 id */
+  bounty?: string
+  constructor(kind: EnemyKind, pos: THREE.Vector3, private host: EnemyHost, level = 1, wild = false, named?: Named) {
     this.id = Enemy.nextId++
     this.def = { ...ENEMIES[kind] }
     let variant: Variant | null = null, grow = 1
@@ -505,6 +507,10 @@ export class Enemy {
         this.def.hp *= 3.2; this.def.atk *= 1.35; this.def.xp *= 4; this.def.scale *= grow
       }
       this.def.hp = Math.round(this.def.hp); this.def.atk = Math.round(this.def.atk); this.def.xp = Math.round(this.def.xp)
+    }
+    if (named) {
+      this.rank = 'rare'; grow = 1.55; this.bounty = named.id
+      this.def.name = named.name; this.def.hp = Math.round(this.def.hp * named.hp); this.def.atk = Math.round(this.def.atk * named.atk); this.def.xp *= 14; this.def.scale *= grow
     }
     // 들판 몬스터는 원래 레벨 기준 체력을 지역 레벨에 맞춰 늘리거나 줄여요 (너무 오래 때리지 않게)
     const lvMul = wild && !isBoss(kind) ? Math.max(0.5, (1 + (level - 1) * 0.12) / (1 + ((ENEMY_LV[kind] ?? 1) - 1) * 0.12)) : 1 + (level - 1) * 0.15
@@ -1171,7 +1177,8 @@ export class Enemy {
   }
 }
 
-interface Spawn { kind: EnemyKind; pos: THREE.Vector3; enemy: Enemy | null; timer: number; respawn: boolean; level: number; every: number; wild?: boolean }
+export interface Named { id: string; name: string; hp: number; atk: number }
+interface Spawn { kind: EnemyKind; pos: THREE.Vector3; enemy: Enemy | null; timer: number; respawn: boolean; level: number; every: number; wild?: boolean; named?: Named }
 
 export class EnemyManager {
   enemies: Enemy[] = []
@@ -1186,6 +1193,12 @@ export class EnemyManager {
   }
 
   /** 대륙 조각이 치워질 때 그 자리 몬스터도 함께 치워요 */
+  /** 이름 붙은 현상 수배 몬스터 (다시 나오지 않아요) */
+  addNamed(kind: EnemyKind, x: number, z: number, level: number, named: Named) {
+    const s: Spawn = { kind, pos: new THREE.Vector3(x, 0, z), enemy: null, timer: 0, respawn: false, level, every: 18, named }
+    this.spawns.push(s)
+    return s
+  }
   removeSpawn(s0: unknown) {
     const s = s0 as Spawn
     const i = this.spawns.indexOf(s)
@@ -1206,7 +1219,7 @@ export class EnemyManager {
         s.timer -= dt
         if (s.timer <= 0) {
           s.pos.y = this.host.world.groundAt(s.pos.x, s.pos.z)
-          s.enemy = new Enemy(s.kind, s.pos, this.host, s.level, s.wild)
+          s.enemy = new Enemy(s.kind, s.pos, this.host, s.level, s.wild, s.named)
           this.enemies.push(s.enemy)
         }
       } else if (s.enemy.dead && s.enemy.removeT <= 0) {

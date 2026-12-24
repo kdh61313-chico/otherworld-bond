@@ -424,6 +424,10 @@ export class Hud {
     for (const e of g.enemies.enemies) if (!e.dead) dot(e.pos.x, e.pos.z, '#e2483b', e.def.kind === 'boss' ? 8 : 4)
     for (const n of g.npcs) dot(n.pos.x, n.pos.z, '#e8c77a', 5)
     if (g.net) for (const r of g.net.remotes.values()) if (r.avatar) dot(r.avatar.root.position.x, r.avatar.root.position.z, g.net.party.has(r.peerId) ? '#7fd7ff' : '#ffffff', 4)
+    for (const sm of g.sideMarkers()) {
+      const mx = Math.max(-S / 2 + 10, Math.min(S / 2 - 10, (sm.x - p.pos.x) * scale)), mz = Math.max(-S / 2 + 10, Math.min(S / 2 - 10, (sm.z - p.pos.z) * scale))
+      x.fillStyle = sm.c; x.font = 'bold 18px sans-serif'; x.textAlign = 'center'; x.fillText('◆', mx, mz + 6)
+    }
     const m = g.questMarker()
     if (m) {
       const mx = Math.max(-S / 2 + 10, Math.min(S / 2 - 10, (m.x - p.pos.x) * scale))
@@ -492,6 +496,7 @@ export class Hud {
       const dot = (wx: number, wz: number, c: string, r: number) => { x.fillStyle = c; x.strokeStyle = '#1a1008'; x.lineWidth = 2 * devicePixelRatio; x.beginPath(); x.arc(X(wx), Z(wz), r * devicePixelRatio, 0, 7); x.fill(); x.stroke() }
       for (const n of g.npcs) if (g.fog.seen(n.pos.x, n.pos.z)) dot(n.pos.x, n.pos.z, '#e8c77a', 5)
       if (g.net) for (const r of g.net.remotes.values()) if (r.avatar && g.net.party.has(r.peerId)) dot(r.avatar.root.position.x, r.avatar.root.position.z, '#7fd7ff', 5)
+      for (const sm of g.sideMarkers()) { x.fillStyle = sm.c; x.font = `bold ${20 * devicePixelRatio}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('◆', X(sm.x), Z(sm.z)) }
       const m = g.questMarker() ?? (g.world.inDungeon(p.pos.x) ? null : null)
       if (m) {
         const t = performance.now() / 300

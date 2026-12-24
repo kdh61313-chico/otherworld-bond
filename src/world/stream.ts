@@ -220,6 +220,8 @@ const POI_MAT = {
   grave: new THREE.MeshStandardMaterial({ color: 0x8a8a86, roughness: 1 }),
   cloth: new THREE.MeshStandardMaterial({ color: 0xa83a2a, roughness: 0.9, side: THREE.DoubleSide }),
   glow: new THREE.MeshStandardMaterial({ color: 0x9fe0ff, emissive: 0x4ab8ff, emissiveIntensity: 1.4 }),
+  sand: new THREE.MeshStandardMaterial({ color: 0xd8bc8a, roughness: 1 }),
+  bone: new THREE.MeshStandardMaterial({ color: 0xe8e0c8, roughness: 0.8 }),
 }
 
 export class Streamer {
@@ -678,7 +680,7 @@ export class Streamer {
       const grove = smooth(clamp01((fbm(x * 0.006 - 7, z * 0.006 + 3) - 0.5) * 5)) // 들판 곳곳의 작은 숲
       const jk = jungleK(x, z), svk = savannaK(x, z), muk = mushroomK(x, z), vok = volcanoK(x, z), bik = birchK(x, z), plk = plateauK(x, z)
       const clump = fbm(x * 0.035 + 3.1, z * 0.035 - 8.7) // 들판의 작은 숲덤불 (고르게 흩뿌린 느낌 대신 무리 지어)
-      const dens = jk > 0.5 ? 0.95 : muk > 0.5 ? 0.75 : vok > 0.5 ? 0.12 : svk > 0.5 ? 0.07 + grove * 0.12 : plk > 0.5 ? 0.06 : bik > 0.5 ? 0.55 + fk * 0.3 : dk > 0.5 ? 0.08 + grove * 0.15 : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.1 + fk * 0.85 + grove * 0.7 + (clump > 0.6 ? 0.6 : 0)
+      const dens = jk > 0.5 ? 0.95 : muk > 0.5 ? 0.75 : vok > 0.5 ? 0.12 : svk > 0.5 ? 0.07 + grove * 0.12 : plk > 0.5 ? 0.06 : bik > 0.5 ? 0.55 + fk * 0.3 : dk > 0.5 ? 0.16 + grove * 0.3 + (clump > 0.55 ? 0.3 : 0) : wk > 0.5 ? 0.16 : sk > 0.5 ? 0.3 + fk * 0.5 : sw > 0.5 ? 0.5 : isle ? 0.4 : 0.03 + fk * 0.9 + grove * 0.85 + (clump > 0.56 ? 0.85 : clump > 0.5 ? 0.25 : 0)
       if (r() > dens) continue
       if (h < 1.0 && sw < 0.5) continue
       if (h < 0.4) continue
@@ -730,7 +732,12 @@ export class Streamer {
     for (let k = 0; k < gn; k++) {
       const x = x0 + r() * CH, z = z0 + r() * CH
       const dk = desertK(x, z), sk = snowK(x, z), wk = wasteK(x, z), sw = swampK(x, z)
-      if (dk > 0.6 || sk > 0.7 || wk > 0.6) { if (r() < 0.006) { const h = heightAt(x, z); if (h > 1) grass.add(`Pebble_Round_${1 + ((r() * 3) | 0)}`, M(x, h, z, 0.8), 75) } continue }
+      if (dk > 0.6 || sk > 0.7 || wk > 0.6) {
+        const q = r(), h = heightAt(x, z)
+        if (h > 1 && q < 0.006) grass.add(`Pebble_Round_${1 + ((r() * 3) | 0)}`, M(x, h, z, 0.8), 75)
+        else if (h > 1 && q < (sk > 0.7 ? 0.03 : 0.07) && roadDist(x, z) > 3 && !townAt(x, z, 6)) grass.add(dk > 0.6 ? (r() < 0.6 ? 'Grass_Wispy_Short' : 'Grass_Wheat') : 'Grass_Wispy_Tall', M(x, h, z, 0.6 + r() * 0.5), 75)
+        continue
+      }
       const h = heightAt(x, z)
       if (h < (sw > 0.5 ? 0.5 : 1.1)) continue
       if (roadDist(x, z) < 3 || townAt(x, z, 6) || lakeAt(x, z, 1.02) || coreDist(x, z) < 2) continue
@@ -751,11 +758,11 @@ export class Streamer {
     const g = new THREE.Group()
     // 볼거리: 조각마다 한두 곳 (야영지, 폐허, 돌무더기, 밭, 나무꾼 쉼터, 사냥터, 돌탑)
     const extraFoes: [number, number, EnemyKind[]][] = []
-    const poiN = PERF.potato ? 1 : this.hi ? 2 + (r() < 0.6 ? 1 : 0) : 2
+    const poiN = PERF.potato ? 2 : this.hi ? 4 + (r() < 0.5 ? 1 : 0) : 3
     let bat: Batcher | null = null
     const i0 = INTERIORS.length, w0 = WINDOW_PANES.length
     const pboxes: Box[] = []
-    for (let n = 0, k = 0; n < poiN && k < 30; k++) {
+    for (let n = 0, k = 0; n < poiN && k < 40; k++) {
       const x = x0 + 30 + r() * (CH - 60), z = z0 + 30 + r() * (CH - 60)
       const h = heightAt(x, z)
       if (h < 1.2 || blocked(x, z, 12) || townAt(x, z, 60) || coreDist(x, z) < 30) continue
@@ -769,6 +776,34 @@ export class Streamer {
       const box = (px: number, pz: number, w: number, hh: number, d: number, m: THREE.Material, ry = r() * 6.28, sink = 0.3) => { const o = new THREE.Mesh(POI_BOX, m); o.scale.set(w, hh, d); o.position.set(px, heightAt(px, pz) + hh / 2 - sink, pz); o.rotation.y = ry; o.castShadow = true; o.receiveShadow = true; g.add(o) }
       const ek = eastK(x, z), west = dk < 0.5 && sk < 0.5 && wk < 0.5 && sw < 0.5 && ek < 0.5
       const pick = r()
+      if (pick > 0.86) {
+        const q = r()
+        if (dk > 0.5 && q < 0.6) {
+          // 사막 유적: 반쯤 묻힌 기둥, 쓰러진 석상 머리, 커다란 짐승 뼈
+          for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + r() * 0.3, px = x + Math.cos(a) * 8, pz = z + Math.sin(a) * 8; const o = new THREE.Mesh(POI_CYL, POI_MAT.sand); o.scale.set(1.4, 1.5 + r() * 5, 1.4); o.position.set(px, heightAt(px, pz) + o.scale.y / 2 - 0.6, pz); o.rotation.z = (r() - 0.5) * 0.3; g.add(o); cols.push({ x: px, z: pz, r: 0.9 }) }
+          { const hd = new THREE.Mesh(new THREE.SphereGeometry(1.6, 10, 8), POI_MAT.sand); hd.scale.set(1, 1.2, 1); hd.position.set(x + 2, heightAt(x + 2, z - 1) + 0.6, z - 1); hd.rotation.z = 1.1; g.add(hd); cols.push({ x: x + 2, z: z - 1, r: 1.8 }) }
+          for (let i = 0; i < 7; i++) { const o = new THREE.Mesh(POI_CYL, POI_MAT.bone); o.scale.set(0.25, 3.2, 0.25); o.position.set(x - 6 + i * 0.9, heightAt(x - 6 + i * 0.9, z + 5) + 1, z + 5); o.rotation.x = 0.9; o.rotation.z = 0.25 * (i - 3); g.add(o) }
+          extraFoes.push([x, z, ['skeleton', 'skknight']])
+        } else if (q < 0.4) {
+          // 선돌 고리: 둥글게 선 돌기둥 아홉과 가운데 이끼 낀 제단 (밤에 빛나요)
+          for (let i = 0; i < 9; i++) { const a = (i / 9) * 6.28, px = x + Math.cos(a) * 9, pz = z + Math.sin(a) * 9; box(px, pz, 1.1, 3 + r() * 2.2, 0.7, stoneM, -a, 0.4); cols.push({ x: px, z: pz, r: 0.9 }); if (i % 3 === 0) box(px, pz, 3.2, 0.6, 0.8, stoneM, -a + Math.PI / 2, -3.9) }
+          box(x, z, 2.4, 0.9, 1.4, POI_MAT.moss, r(), 0.2); cols.push({ x, z, r: 1.4 })
+          const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.35, 0), POI_MAT.glow); gem.position.set(x, h + 1.4, z); g.add(gem); SPIN.push({ o: gem, root: g, v: 0.8 })
+        } else if (q < 0.75) {
+          // 괴물 소굴: 바위 그늘, 흩어진 뼈와 둥지, 우두머리가 이끄는 무리
+          for (let i = 0; i < 6; i++) { const a = Math.PI + (i / 5) * Math.PI, px = x + Math.cos(a) * 7, pz = z + Math.sin(a) * 6, sc = 1.2 + r() * 1.2; trees.add(`Rock_Big_${1 + (i % 2)}`, M(px, heightAt(px, pz) - 0.6, pz, sc), 420); cols.push({ x: px, z: pz, r: 2.2 * sc }) }
+          for (let i = 0; i < 10; i++) { const px = x + (r() - 0.5) * 10, pz = z + r() * 6; const o = new THREE.Mesh(POI_CYL, POI_MAT.bone); o.scale.set(0.18, 1 + r(), 0.18); o.position.set(px, heightAt(px, pz) + 0.1, pz); o.rotation.set(Math.PI / 2, r() * 6, 0); g.add(o) }
+          { const nest = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.6, 6, 14), POI_MAT.hay); nest.rotation.x = Math.PI / 2; nest.position.set(x, h + 0.2, z + 1); g.add(nest) }
+          const fs = foesAt(x, z, r); extraFoes.push([x, z + 2, fs.concat(fs)])
+        } else {
+          // 홀로 선 큰 나무와 그늘 아래 쉼터 (먼 데서도 길잡이가 돼요)
+          const big = sk > 0.5 ? 'GiantPine_1' : sw > 0.5 ? 'TwistedTree_2' : dk > 0.5 ? 'DeadTree_2' : 'TallThick_1'
+          trees.add(big, M(x, h - 0.3, z, 2.4 + r() * 0.8), 900); cols.push({ x, z, r: 2 })
+          box(x + 4, z + 1, 2.4, 0.45, 0.6, POI_MAT.wood, r(), -0.1)
+          for (let i = 0; i < 12; i++) { const a = r() * 6.28, d = 3 + r() * 6; grass.add(`Flower_${[1, 2, 3, 4, 7][(r() * 5) | 0]}_Group`, M(x + Math.cos(a) * d, heightAt(x + Math.cos(a) * d, z + Math.sin(a) * d), z + Math.sin(a) * d, 0.9), 140) }
+        }
+        continue
+      }
       if (pick < 0.5 && this.poi2(g, cols, pboxes, () => (bat ??= new Batcher()), x, z, h, r, extraFoes, { dk, sk, wk, sw, ek, west })) continue
       if (p < 0.22) {
         // 버려진 야영지 (산적·사냥꾼 무리)
