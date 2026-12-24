@@ -292,7 +292,7 @@ export function roadDist(x: number, z: number) {
 export function roadSegs() { return SEGS }
 
 // ───── 이름난 곳 (탐험 거리) ─────
-export interface Landmark { id: string; name: string; x: number; z: number; kind: 'giant' | 'tower' | 'shrine' | 'nest' | 'crystal' | 'pyramid' | 'cave' | 'wreck' | 'statues' | 'wall' | 'temple' | 'elder'; desc: string }
+export interface Landmark { id: string; name: string; x: number; z: number; kind: 'giant' | 'tower' | 'shrine' | 'nest' | 'crystal' | 'pyramid' | 'cave' | 'wreck' | 'statues' | 'wall' | 'temple' | 'elder' | 'rift'; desc: string }
 export const LANDMARKS: Landmark[] = [
   { id: 'giant', name: '거인의 무덤', x: -3800, z: -2080, kind: 'giant', desc: '쓰러진 거인의 뼈가 언덕처럼 누운 곳' },
   { id: 'tower', name: '잊힌 마법탑', x: -5750, z: -1850, kind: 'tower', desc: '꼭대기가 무너진 옛 마법사의 탑' },
@@ -306,6 +306,8 @@ export const LANDMARKS: Landmark[] = [
   { id: 'statues', name: '석상 정원', x: -1400, z: -1250, kind: 'statues', desc: '이름 모를 영웅들의 석상이 늘어선 언덕' },
   { id: 'greatwall', name: '무너진 장성', x: 3000, z: -1900, kind: 'wall', desc: '옛 제국이 쌓다 버린 장성' },
   { id: 'sunken', name: '가라앉은 신전', x: 7600, z: -950, kind: 'temple', desc: '늪 밑으로 반쯤 가라앉은 신전' },
+  { id: 'frostrift', name: '서리 균열', x: -900, z: -7400, kind: 'rift', desc: '스칼드 북쪽 얼음 골짜기. 설원 부족은 「서리 거인의 무덤」이라 불러요' },
+  { id: 'sandrift', name: '모래 속 균열', x: -9600, z: -300, kind: 'rift', desc: '모래에 반쯤 먹힌 옛 신전. 밤마다 보랏빛으로 빛나요' },
   { id: 'elder', name: '천년 고목', x: -4100, z: -3700, kind: 'elder', desc: '검은 숲 가장 깊은 곳의 거대한 나무' },
 ]
 for (const l of LANDMARKS) if (l.kind === 'wreck') l.z = Math.round(coastMacro(l.x) - 10)
@@ -506,7 +508,11 @@ export function macroHeight(x: number, z: number, coastZ: number): number {
     if (t.isle || Math.abs(x - t.x) > t.r + 70 || Math.abs(z - t.z) > t.r + 70) continue
     h = flattenTo(h, x, z, t.x, t.z, t.r, t.y, 70)
   }
-  for (const l of LANDMARKS) if (Math.abs(x - l.x) < 70 && Math.abs(z - l.z) < 70 && l.kind !== 'wreck' && l.kind !== 'nest') h = flattenTo(h, x, z, l.x, l.z, 24, roadLevel(l.x, l.z) + 1, 40)
+  for (const l of LANDMARKS) {
+    // 이야기 속 균열은 보스와 싸울 수 있게 넓고 평평한 터를 만들어요
+    const big = l.kind === 'rift', reach = big ? 130 : 70
+    if (Math.abs(x - l.x) < reach && Math.abs(z - l.z) < reach && l.kind !== 'wreck' && l.kind !== 'nest') h = flattenTo(h, x, z, l.x, l.z, big ? 50 : 24, roadLevel(l.x, l.z) + 1, big ? 75 : 40)
+  }
   // 호수
   for (const l of LAKES) {
     if (Math.abs(x - l.x) > l.r * 1.6 || Math.abs(z - l.z) > l.r * 1.6) continue

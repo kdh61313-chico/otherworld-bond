@@ -68,6 +68,8 @@ const MODEL: Record<EnemyKind, { file: string; height: number; tint?: number; cl
   devourer: { file: 'enemies/Demon.glb', height: 9.5, tint: 0x3a2a4a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   tendril: { file: 'enemies/Squidle.glb', height: 4.4, tint: 0x4a2a5a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   behemoth: { file: 'enemies/Dragon_Evolved.glb', height: 6.4, tint: 0x5a4a6a, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
+  frostgiant: { file: 'enemies/Yeti.glb', height: 7.2, clips: {} },
+  sandwyrm: { file: 'enemies/Dragon_Evolved.glb', height: 7.4, tint: 0xc8a060, clips: { idle: 'CharacterArmature|Flying_Idle', walk: 'CharacterArmature|Flying_Idle', run: 'CharacterArmature|Fast_Flying', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Headbutt', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Headbutt' } },
   snowyeti: { file: 'enemies/Yeti.glb', height: 2.7, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Walk', attack: 'CharacterArmature|Bite_Front', heavy: 'CharacterArmature|Jump', hit: 'CharacterArmature|HitRecieve', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   sporeking: { file: 'enemies/Mushroom_King.glb', height: 2.6, tint: 0x9a7a9a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
   fiend: { file: 'enemies/Blue_Demon.glb', height: 2.4, tint: 0xa05a6a, clips: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', attack: 'CharacterArmature|Punch', heavy: 'CharacterArmature|Weapon', hit: 'CharacterArmature|HitReact', dead: 'CharacterArmature|Death', roar: 'CharacterArmature|Jump' } },
@@ -179,6 +181,9 @@ function veinSkin(m: THREE.MeshStandardMaterial, color: number, k: number, gray 
 // 무서운 눈: 흰자는 검붉게, 눈동자는 빛나게
 const EYES: Partial<Record<EnemyKind, number>> = { behemoth: 0xff40c0, orcbrute: 0xff5020, squid: 0x40ffd0, spikeblob: 0xd0ff30, toadman: 0xffd030, bat: 0xff3060, mushbrute: 0xff6a30, phantom: 0x80c0ff, fiend: 0xff3020, sporeking: 0xd0ff40, golem: 0xffa030, snowyeti: 0x6ad8ff, fox: 0xffc040, skullghost: 0x60ffa0, skmage: 0xc060ff, skrogue: 0x50ffd0, drake: 0xff6020, mutant: 0xff3a5a, yeti: 0x6ad8ff, wolf: 0xffb020, colossus: 0xff40ff, guardian: 0xffc040, wraith: 0xb070ff, skeleton: 0x50ffd0, skknight: 0x60b0ff, boss: 0xff5020 }
 const VEINS: Partial<Record<EnemyKind, [number, number, number]>> = { behemoth: [0xc050ff, 2.6, 0x4a4058], mutant: [0xb050ff, 2.2, 0x5a4a68], yeti: [0x60c8ff, 1.8, 0xd8e0ee], boss: [0xff6a30, 1.4, 0x8a8a96] }
+
+// 새 보스는 비슷한 보스의 공격 패턴을 빌려 써요 (이름표와 기술 이름은 따로)
+const PATTERN: Partial<Record<EnemyKind, EnemyKind>> = { frostgiant: 'colossus', sandwyrm: 'behemoth' }
 
 export function buildModel(kind: EnemyKind) {
   const spec = MODEL[kind]
@@ -371,6 +376,8 @@ const CALL: Record<string, Record<string, string>> = {
   colossus: { crystals: '결정 비', rocks: '바위 던지기', quake: '대지 진동', slam: '거신의 주먹' },
   banditchief: { leap: '도약 내려찍기', spin: '회오리 도끼', call: '두목의 호령', cleave: '두 동강' },
   behemoth: { runes: '결정 균열', crystals: '결정 감옥', quake: '포효', charge: '성벽 부수기' },
+  frostgiant: { crystals: '얼음 창 비', rocks: '빙산 던지기', quake: '눈사태', slam: '빙하 내려찍기' },
+  sandwyrm: { runes: '모래 소용돌이', crystals: '모래 감옥', quake: '땅울림', charge: '모래 밑 돌진' },
   devourer: { crystals: '삼키기', breath: '공허의 숨결', tentacle: '촉수 소환', runes: '차원 균열' },
 }
 const telegraphMat = () => new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.25, depthWrite: false, side: THREE.DoubleSide })
@@ -679,7 +686,7 @@ export class Enemy {
     const p = this.host.playerPos
     const yaw = Math.atan2(p.x - this.pos.x, p.z - this.pos.z)
     this.yaw = yaw
-    const k = this.def.kind
+    const k = PATTERN[this.def.kind] ?? this.def.kind
     const atk = this.def.atk
     // 광폭화한 보스의 공통 필살기: 몸 둘레 대폭발, 또는 발밑을 쫓아오는 연속 폭격
     if (this.phase3 && Math.random() < 0.22) {

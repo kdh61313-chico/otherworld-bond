@@ -259,6 +259,10 @@ export class Game implements EnemyHost, PlayerHost {
     mk('yeon', '연무진', { model: 0, body: 'm', style: 'ranger', hairStyle: 1, hair: '#141214', skin: '#f2d6c0', outfit: '#3a6a8a', height: 1.02, acc: { belt: true } } as Look, C.x + 4, C.y + 2, -1.2, { name: '청강검', kind: 'light', range: 2, speed: 1, power: 1 }, 'fold')
     mk('baek', '백리환', { model: 0, body: 'm', style: 'peasant', hairStyle: 5, hair: '#1a1818', skin: '#ecd4c0', outfit: '#5a2a4a', height: 1.05, acc: { hat: 4 } } as Look, C.x - 24, C.y - 20, 0, undefined, 'fold')
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
+    // 시즌 2: 설원 족장, 제국 조사관, 사막 정보상
+    mk('harald', '하랄드 아이스베인', { model: 0, body: 'm', style: 'ranger', hairStyle: 4, beard: true, hair: '#c8b8a0', skin: '#f0d0b8', outfit: '#5a4a3a', height: 1.14, acc: { pauldron: true, belt: true, hat: 7 }, colors: { top: '#6a5440', legs: '#3a3028', acc: '#e8e0d0' } } as Look, -890, -6915, 0, { name: '얼음 도끼', kind: 'heavy', range: 2.6, speed: 0.8, power: 1.3 } as Parameters<Avatar['setWeapon']>[0], 'fold')
+    mk('soha', '은소하', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#141218', skin: '#f6e0d0', outfit: '#1c1c28', height: 1.0, acc: { hat: 4, belt: true }, colors: { top: '#1c1c28', legs: '#2a2a3a', acc: '#b89a50' } } as Look, -210, -7870, 0, undefined, 'look')
+    mk('nadia', '나디아 사피르', { model: 1, body: 'f', style: 'ranger', hairStyle: 1, hair: '#2a1a14', skin: '#c89a78', outfit: '#c88a3a', height: 0.98, acc: { hood: true, belt: true, deco: 4 }, colors: { top: '#d89a48', legs: '#7a4a2a', acc: '#e8c060' } } as Look, -6744, -182, 0, undefined, 'idle')
     this.placeNpcs()
     // 전직 교관: 모험가 길드 앞
     mk('mentor', '교관 가렌', { model: 0, body: 'm', style: 'ranger', hairStyle: 0, beard: true, hair: '#6a5a4a', skin: '#e4bfa0', outfit: '#4a3a2a', height: 1.08, acc: { pauldron: true, belt: true } } as Look, 19, -11, Math.PI, { name: '대검', kind: 'heavy', range: 2, speed: 1, power: 1 }, 'fold')
@@ -320,6 +324,7 @@ export class Game implements EnemyHost, PlayerHost {
       if (qi <= QI('c7_boss')) set('orban', atGate ? G7.x + 5 : K.x + 1, atGate ? G7.y + 16 : K.y - 3, Math.PI, true)
     }
     if (qi > QI('c7_boss')) set('orban', 4, 6, 0.9, false)
+    this.placeSeason2(set)
     set('masked', qi >= QI('c7_gate') && qi <= QI('c7_horde') ? G7.x : PLACES.portal.x, qi >= QI('c7_gate') && qi <= QI('c7_horde') ? G7.y + 2 : PLACES.portal.y - 7, 0, (qi >= QI('c4_ruin') && qi <= QI('c4_colossus')) || qi === QI('c7_gate'))
   }
 
@@ -362,6 +367,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (this.save.quest === QI('c6_boss')) this.wakeGrom(false)
     // 7장: 봉인 기둥과 태초의 문
     this.restoreGate7()
+    this.restoreSeason2(false)
     CRATE_SPOTS.forEach((_, i) => this.world.setCrate(i, this.save.quest < QI('c3_crates') ? 0 : this.save.quest > QI('c3_crates') || this.save.flags?.['crate' + i] ? 2 : 1))
   }
 
@@ -427,6 +433,61 @@ export class Game implements EnemyHost, PlayerHost {
       ], () => this.hint('grom', '그롬의 포효(큰 원)는 멀리 떨어지거나 구르기로 딱 맞춰 피하세요. 완벽 회피하면 그로기 게이지가 크게 차요'))
     }
   }
+
+  // ═════ 시즌 2 「달아오르는 국경」 ═════
+  private placeSeason2(set: (id: string, x: number, z: number, yaw: number, show?: boolean) => void) {
+    const qi = this.save.quest
+    const SK = { x: -890, z: -6915 }, FR = { x: -900, z: -7400 }, CV = { x: -6744, z: -182 }, ST = { x: -9600, z: -300 }
+    // 하랄드: 스칼드에 있다가, 균열로 함께 가요
+    const haraldAtRift = qi >= QI('c8_rift') && qi <= QI('c9_soha')
+    set('harald', haraldAtRift ? FR.x + 8 : SK.x, haraldAtRift ? FR.z + 28 : SK.z, haraldAtRift ? Math.PI * 0.9 : 0, qi >= QI('c8_skald'))
+    // 은소하: 서리 균열에서 처음 만나고, 9장에는 모래 속 균열에 먼저 가 있어요
+    if (qi >= QI('c9_temple')) set('soha', ST.x - 6, ST.z + 26, Math.PI, true)
+    else set('soha', FR.x - 10, FR.z + 30, Math.PI, qi >= QI('c8_rift') && qi <= QI('c9_soha'))
+    // 나디아: 교역소 → 모래 속 균열까지 안내해요
+    if (qi >= QI('c9_temple')) set('nadia', ST.x + 8, ST.z + 28, Math.PI * 1.1, true)
+    else set('nadia', CV.x, CV.z, 0.3, qi >= QI('c9_caravan'))
+    // 레오나와 연무진: 시즌 2 동안 결정을 쫓아요
+    if (qi >= QI('c8_rift') && qi < QI('c9_temple')) set('leona', FR.x + 2, FR.z + 31, Math.PI, true)
+    if (qi >= QI('c9_temple')) { set('leona', ST.x + 2, ST.z + 30, Math.PI, true); set('yeon', ST.x - 2, ST.z + 30, Math.PI, true) }
+    else if (qi >= QI('c8_leona')) set('yeon', PLACES.camp7.x + 5, PLACES.camp7.y + 1, Math.PI, qi < QI('c8_skald'))
+    if (qi >= QI('c8_note') && qi < QI('c8_rift')) set('leona', PLACES.camp7.x - 4, PLACES.camp7.y + 1, Math.PI, false)
+  }
+  private s2Spawns: unknown[] = []
+  private clearS2() { for (const s of this.s2Spawns) this.enemies.removeSpawn(s); this.s2Spawns = [] }
+  private s2Ring(kinds: EnemyKind[], cx: number, cz: number, r0: number, lv: number, every = 6) {
+    kinds.forEach((k, j) => { const a = (j / kinds.length) * Math.PI * 2 + 0.4, r = r0 + (j % 3) * 4; this.s2Spawns.push(this.enemies.addSpawn(k, cx + Math.cos(a) * r, cz + Math.sin(a) * r, true, lv + (j % 3), every)) })
+  }
+  /** 이야기 진행에 맞춰 시즌 2 괴물을 다시 깔아요 (불러오기, 단계 넘어갈 때) */
+  private restoreSeason2(fresh: boolean) {
+    this.clearS2()
+    const qi = this.save.quest
+    if (qi === QI('c8_hunt')) this.s2Ring(['snowyeti', 'yeti', 'mutant', 'snowyeti', 'wolf', 'mutant', 'yeti', 'snowyeti'], -1400, -6600, 10, 38, 5)
+    if (qi === QI('c8_guard')) this.s2Ring(['snowyeti', 'mutant', 'golem', 'phantom', 'yeti', 'mutant', 'snowyeti', 'wraith'], -900, -7400, 9, 40, 5)
+    if (qi === QI('c8_boss')) this.wakeS2Boss('frostgiant', -900, -7405, fresh)
+    if (qi === QI('c9_raid')) this.s2Ring(['raider', 'bandit', 'crossbowman', 'raider', 'berserker', 'bandit', 'crossbowman', 'raider'], -7600, -300, 9, 41, 5)
+    if (qi === QI('c9_guard')) this.s2Ring(['spikeblob', 'mutant', 'skknight', 'fiend', 'spikeblob', 'mutant', 'skmage', 'drake'], -9600, -300, 9, 43, 5)
+    if (qi === QI('c9_boss')) this.wakeS2Boss('sandwyrm', -9600, -305, fresh)
+  }
+  private wakeS2Boss(kind: 'frostgiant' | 'sandwyrm', x: number, z: number, fresh: boolean) {
+    if (this.enemies.boss()) return
+    this.enemies.removeSpawnsOf(kind)
+    this.s2Spawns.push(this.enemies.addSpawn(kind, x, z, false, 1))
+    if (!fresh) return
+    const y = this.world.groundAt(x, z)
+    this.fx.ring(new THREE.Vector3(x, y, z), kind === 'frostgiant' ? 0x80d8ff : 0xffa040, 18, 1.6)
+    this.shake(1)
+    this.cine([
+      { from: [x + 3, y + 1, z + 18], to: [x + 2, y + 1.6, z + 13], look: [x, y + 2, z], look2: [x, y + 9, z], dur: 3 },
+      { from: [x + 24, y + 14, z + 18], to: [x + 16, y + 9, z + 22], look: [x, y + 6, z], dur: 2.2 },
+    ], () => this.hint('s2boss', kind === 'frostgiant' ? '이미르의 「눈사태」는 넓게 퍼져요. 가장자리로 빠지거나 완벽 회피로 피하세요' : '사르칸이 모래 밑으로 숨으면 발밑을 보세요. 땅이 꿈틀대는 곳에서 솟아올라요'))
+  }
+  private s2Match(target: string | undefined, e: Enemy) {
+    const P = target === 'n_hunt' ? [-1400, -6600] : target === 'n_rift' ? [-900, -7400] : target === 's_raid' ? [-7600, -300] : target === 's_temple' ? [-9600, -300] : null
+    return !!P && !e.isBoss && Math.hypot(e.pos.x - P[0], e.pos.z - P[1]) < 60
+  }
+  /** 시즌 2 퀘스트 단계 넘기기: 다음 단계 괴물도 함께 준비해요 */
+  private advance2() { this.advance(); this.restoreSeason2(true) }
 
   // ───── 7장 ─────
   private restoreGate7() {
@@ -764,7 +825,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
     const q = this.quest
-    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45) || this.riftMatch(q.target, e))
+    const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45) || this.riftMatch(q.target, e) || this.s2Match(q.target, e))
     if (q && match) {
       this.save.questCount++
       if (this.save.questCount === (q.count ?? 1)) {
@@ -789,6 +850,18 @@ export class Game implements EnemyHost, PlayerHost {
             if (!mk) return after()
             this.cine([{ from: [mk.pos.x + 7, mk.pos.y + 2.5, mk.pos.z + 7], to: [mk.pos.x + 3.5, mk.pos.y + 1.9, mk.pos.z + 4], look: [mk.pos.x, mk.pos.y + 1.6, mk.pos.z], dur: 2.6 }], after)
           }, 1800)
+        }
+        else if (q.id === 'c8_hunt') this.talk(DIALOG.c8_hunt_done, () => this.advance2())
+        else if (q.id === 'c8_guard') this.talk(DIALOG.c8_guard_done, () => this.advance2())
+        else if (q.id === 'c8_boss') {
+          this.toast('얼어붙은 거인 이미르를 쓰러뜨렸어요!')
+          setTimeout(() => this.talk(DIALOG.c8_boss_done, () => { this.give('crystal_north', 1); this.advance2(); this.placeNpcs() }), 1800)
+        }
+        else if (q.id === 'c9_raid') this.talk(DIALOG.c9_raid_done, () => this.advance2())
+        else if (q.id === 'c9_guard') this.talk(DIALOG.c9_guard_done, () => this.advance2())
+        else if (q.id === 'c9_boss') {
+          this.toast('모래 군주 사르칸을 쓰러뜨렸어요!')
+          setTimeout(() => this.talk(DIALOG.c9_boss_done, () => { this.give('crystal_west', 1); this.advance2(); this.placeNpcs() }), 1800)
         }
         else if (q.id === 'c6_rift1') { this.closeRift(0); this.talk(DIALOG.c6_rift1_done, () => { this.give('c6_spike', 1); this.advance() }) }
         else if (q.id === 'c6_rift2') { this.closeRift(1); this.talk(DIALOG.c6_rift2_done, () => this.advance()) }
@@ -902,8 +975,10 @@ export class Game implements EnemyHost, PlayerHost {
         this.giveGold(6000)
         this.giveWeapon('전설', undefined, '오르반이 남긴 검:')
         this.give('orban_note', 1)
-        setTimeout(() => this.toast('시즌 1을 끝냈어요! 시즌 2 「네 개의 결정」은 다음 업데이트에서 이어져요. 그동안 숨겨진 왕국과 서브 퀘스트를 찾아보세요.'), 4200)
+        // 숨 돌릴 틈을 두고 시즌 2가 시작돼요
+        setTimeout(() => { this.hud.banner('시즌 2 「달아오르는 국경」', '8장 「얼어붙은 결정」'); this.placeNpcs() }, 4200)
       })
+      if (q?.id === 'c8_leona') return this.talk(DIALOG.c8_leona, () => { this.advance(); this.placeNpcs() })
       if (q?.id === 'c6_quarrel') return this.talk(DIALOG.c6_quarrel, () => { this.advance(); this.placeNpcs(); this.openRift(1, true) })
       if (q?.id === 'c4_after') return this.talk(DIALOG.c4_after, () => { this.advance(); this.placeNpcs() })
       if (q?.id === 'c2_oath') return this.talk(DIALOG.c2_oath, () => {
@@ -920,6 +995,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (npc.id === 'felix') {
       if (q?.id === 'c2_felix') return this.talk(DIALOG.c2_felix, () => { this.advance(); this.hint('runes', '선돌은 큰 지도(J)에 돌 모양으로 표시돼요. 나침반에는 나오지 않으니 직접 찾아가 보세요') })
       if (q?.id === 'c4_felix') return this.talk(DIALOG.c4_felix, () => this.advance())
+      if (q?.id === 'c8_note') return this.talk(DIALOG.c8_note, () => { this.advance(); this.hint('north', '북방 설원은 아주 멀어요. 말(G)이나 길목의 이정석 빠른 이동을 쓰세요. 추우니 몸조심!') })
       if (this.side.talk('felix')) return
       return this.talk(DIALOG.felix_idle)
     }
@@ -958,6 +1034,35 @@ export class Game implements EnemyHost, PlayerHost {
       if (q?.id === 'c6_call') return this.talk(DIALOG.c6_call, () => this.advance())
       if (this.side.talk('cheong')) return
       return this.talk(DIALOG.cheong_idle)
+    }
+    if (npc.id === 'harald') {
+      if (q?.id === 'c8_harald') return this.talk(DIALOG.c8_harald, () => this.advance2())
+      if (q?.id === 'c8_harald2') return this.talk(DIALOG.c8_harald2, () => { this.advance2(); this.placeNpcs() })
+      if (q?.id === 'c8_end') return this.talk(DIALOG.c8_end, () => {
+        this.advance2(); this.placeNpcs()
+        this.hud.banner('8장 「얼어붙은 결정」', '완료')
+        this.giveGold(7000)
+        this.giveWeapon('영웅', undefined, '스칼드의')
+        setTimeout(() => this.hud.banner('9장 「모래 속의 결정」', '제국의 조사관'), 4200)
+      })
+      return this.talk(DIALOG.harald_idle)
+    }
+    if (npc.id === 'soha') {
+      if (q?.id === 'c9_soha') return this.talk(DIALOG.c9_soha, () => { this.advance2(); this.hint('desert', '사막 왕국은 대륙 서쪽 끝이에요. 아이언게이트 요새를 지나 장벽 고개를 넘으세요') })
+      return this.talk(DIALOG.soha_idle)
+    }
+    if (npc.id === 'nadia') {
+      if (q?.id === 'c9_nadia') return this.talk(DIALOG.c9_nadia, () => this.advance2())
+      if (q?.id === 'c9_nadia2') return this.talk(DIALOG.c9_nadia2, () => { this.advance2(); this.placeNpcs() })
+      if (q?.id === 'c9_end') return this.talk(DIALOG.c9_end, () => {
+        this.advance2(); this.placeNpcs(); this.ended = true
+        this.hud.banner('9장 「모래 속의 결정」', '완료 · 시즌 2 끝')
+        this.giveGold(9000)
+        this.giveWeapon('전설', undefined, '모래 군주의')
+        this.give('nadia_map', 1)
+        setTimeout(() => this.toast('시즌 2를 끝냈어요! 시즌 3 「바다 밑과 구름 위」는 다음 업데이트에서 이어져요.'), 4200)
+      })
+      return this.talk(DIALOG.nadia_idle)
     }
     if (npc.id === 'masked') return this.talk(DIALOG.masked_idle)
     if (npc.id === 'bram') {
@@ -1247,6 +1352,13 @@ export class Game implements EnemyHost, PlayerHost {
     if (!q || q.kind !== 'reach' || !q.marker || this.dialogOpen || this.cut) return
     const p = this.player.pos
     if (Math.hypot(p.x - q.marker[0], p.z - q.marker[1]) > 10) return
+    if (q.id === 'c8_skald') return this.talk(DIALOG.c8_skald, () => { this.advance2(); this.placeNpcs() })
+    if (q.id === 'c9_caravan') return this.talk(DIALOG.c9_caravan, () => { this.advance2(); this.placeNpcs() })
+    if (q.id === 'c8_rift' || q.id === 'c9_temple') {
+      const [x, z] = q.id === 'c8_rift' ? [-900, -7400] : [-9600, -300], y = this.world.groundAt(x, z)
+      this.placeNpcs()
+      return this.cine([{ from: [x + 14, y + 6, z + 40], to: [x + 6, y + 4, z + 30], look: [x, y + 4, z], dur: 3 }], () => this.talk(DIALOG[q.id], () => this.advance2()))
+    }
     if (q.id === 'c5_road') {
       const { x: gx, y: gz } = PLACES.egate, gy = this.world.groundAt(gx, gz)
       return this.talk(DIALOG.c5_road, () => {

@@ -4,6 +4,7 @@ import type { EnemyKind } from '../data'
 // 날짐승·덩어리 괴물 다듬기: 만화 같은 큰 눈을 숨기고 작게 빛나는 눈, 뿔, 가시, 송곳니를 붙여요
 const BEASTS: Partial<Record<EnemyKind, { eye: number; skin?: number; spine?: number; horn?: number }>> = {
   drake: { eye: 0xffa020, skin: 0x5a3a34, spine: 0x2a1a18, horn: 0xd8c8a8 },
+  sandwyrm: { eye: 0xff5020, skin: 0xb08a58, spine: 0x6a4a2a, horn: 0xf0e0c0 },
   bat: { eye: 0xff2a40, skin: 0x3a2e36, spine: 0x1a1418, horn: 0xe8e0d8 },
   squid: { eye: 0x40ffd0, skin: 0x3a4a6a, spine: 0x7ad8ff, horn: 0x2a3a5a },
   spikeblob: { eye: 0xd0ff30, skin: 0x6ab83a, spine: 0xb8ff50 },
@@ -58,7 +59,7 @@ export function beastify(kind: EnemyKind, model: THREE.Object3D, height: number)
     else if (/Eye_Black/.test(mt.name)) { mt.color.set(b.eye); mt.emissive = new THREE.Color(b.eye); mt.emissiveIntensity = 4 }
   }
   const horns = meshes.filter((m) => /Horn/.test(nm(m)))
-  if (kind === 'drake' && horns.length > 1) { horns.sort((a, b) => centroid(a).y - centroid(b).y); eyeMeshes.push(horns[0]) }
+  if ((kind === 'drake' || kind === 'sandwyrm') && horns.length > 1) { horns.sort((a, b) => centroid(a).y - centroid(b).y); eyeMeshes.push(horns[0]) }
   const eyePts = eyeMeshes.filter((m) => !/Tongue/.test(nm(m))).flatMap(pointsOf)
   for (const m of eyeMeshes) m.visible = false
   model.traverse((o) => {
@@ -90,7 +91,7 @@ export function beastify(kind: EnemyKind, model: THREE.Object3D, height: number)
   const hornM = new THREE.MeshStandardMaterial({ color: b.horn ?? 0xd8c8a8, roughness: 0.6 })
   const cone = (len: number, r: number, mat: THREE.Material) => { const g = new THREE.ConeGeometry(r, len, 6); g.translate(0, len / 2, 0); return new THREE.Mesh(g, mat) }
   const tp = torso.getWorldPosition(new THREE.Vector3())
-  if (kind === 'drake') {
+  if (kind === 'drake' || kind === 'sandwyrm') {
     // 등줄기를 따라 늘어선 가시, 머리 뒤로 휜 뿔 두 쌍, 송곳니
     const body = ['Torso', 'Body1', 'Body2', 'Body3', 'Body4'].map((n) => boneOf(model, new RegExp('^' + n + '$'))).filter(Boolean) as THREE.Object3D[]
     for (const bn of body) {

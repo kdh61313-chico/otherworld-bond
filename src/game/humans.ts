@@ -65,13 +65,14 @@ const S: Partial<Record<EnemyKind, HumanSpec>> = {
   snowyeti: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#c8d8e8', legs: '#8aa0b8', feet: '#5a6a7a', acc: '#a8c8e8', skin: '#d8e8f4', hairStyle: 0, hair: '#e8f0f8', beard: true, dress: 'fur', glow: 0x6ad0ff, tint: 0xa8e4ff, bodyS: { build: 2, shoulder: 2, head: -1.2, leg: -0.5 }, attack: 'attack2', heavy: 'slam' },
   mutant: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#b8a8d0', legs: '#8a78a8', feet: '#4a3a5a', acc: '#a070e0', skin: '#d8c8e8', hairStyle: 5, dress: 'spikes', glow: 0xd080ff, tint: 0xc58cff, bodyS: { build: 1.8, shoulder: 1.8, head: -1 }, attack: 'attack2', heavy: 'slam' },
   yeti: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#dfe6f0', legs: '#9aaac0', feet: '#6a7a8a', acc: '#a8c8e8', skin: '#e8eef8', hairStyle: 0, hair: '#f0f4fa', beard: true, dress: 'fur', glow: 0x6ad0ff, tint: 0xa8e4ff, bodyS: { build: 2.5, shoulder: 2.4, head: -1.5, leg: -1 }, attack: 'attack2', heavy: 'slam' },
+  frostgiant: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#c8d8e8', legs: '#8aa0b8', feet: '#5a6a7a', acc: '#a8c8e8', skin: '#cfe0f0', hairStyle: 0, hair: '#e8f0f8', beard: true, dress: 'fur', glow: 0x40b0ff, tint: 0x80d8ff, bodyS: { build: 2.4, shoulder: 2.4, head: -1.4, leg: -0.8 }, attack: 'attack2', heavy: 'slam' },
   toadman: { body: 'm', style: 'peasant', weapon: 'pole', look: 0, hat: 0, top: '#6a5a3a', legs: '#4a4028', feet: '#4a6a3a', acc: '#8a6a3a', skin: '#6a9a4a', hairStyle: 5, dress: 'frog', glow: 0xffd030, bodyS: { build: 0.8, shoulder: 0.5, head: 0.5, leg: -0.6 } },
   sporeking: { body: 'm', style: 'peasant', weapon: 'staff', look: 2, hat: 0, top: '#5a3a5a', legs: '#3a2a3a', feet: '#2a1e2a', acc: '#c0a040', skin: '#c8b8a8', hairStyle: 5, dress: 'mushroom', glow: 0xd0ff40, tint: 0x8a3a8a, bodyS: { build: 0.6, shoulder: 0.6 }, attack: 'cast', heavy: 'cast2' },
   mushbrute: { body: 'm', style: 'peasant', weapon: 'fist', hat: 0, top: '#e0d4bc', legs: '#c8b89c', feet: '#8a7a60', acc: '#b89a7a', skin: '#e8dcc4', hairStyle: 5, dress: 'mushroom', glow: 0xff6a30, tint: 0xb83a2a, bodyS: { build: 2.2, shoulder: 2, head: -0.8, leg: -0.8 }, attack: 'attack2', heavy: 'slam' },
 }
 
 // 몬스터 키 (사람 비율로 만든 괴물)
-const MON_H: Partial<Record<EnemyKind, number>> = { skeleton: 1.85, skknight: 2.0, skrogue: 1.82, skmage: 1.9, golem: 3.2, phantom: 2.0, wraith: 2.15, skullghost: 2.0, orcbrute: 2.35, fiend: 2.3, snowyeti: 2.6, mutant: 2.1, yeti: 2.8, toadman: 2.0, sporeking: 2.5, mushbrute: 2.3 }
+const MON_H: Partial<Record<EnemyKind, number>> = { skeleton: 1.85, skknight: 2.0, skrogue: 1.82, skmage: 1.9, golem: 3.2, phantom: 2.0, wraith: 2.15, skullghost: 2.0, orcbrute: 2.35, fiend: 2.3, snowyeti: 2.6, mutant: 2.1, yeti: 2.8, toadman: 2.0, sporeking: 2.5, mushbrute: 2.3, frostgiant: 7.2 }
 
 /** 사람 비율로 바꾼 적 (보스는 키를 덜 키워요) */
 export const HUMAN_HEIGHT: Partial<Record<EnemyKind, number>> = { banditchief: 2.25, captain: 2.3, morg: 2.35, greatknight: 2.0, berserker: 1.98, ...MON_H }

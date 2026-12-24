@@ -133,7 +133,7 @@ function artKey(id: string): string {
     wolf_fang: 'fang', mutant_shard: 'crystal', crystal: 'crystal', cave_gem: 'gem', iron_plate: 'scale', mithril: 'ingot', ore: 'ore', whetstone: 'stone',
     hide: 'hide', meat: 'meat', fish: 'fish', herb: 'leaf', moonleaf: 'moonleaf', coral: 'coral', elf_dew: 'drop', tide_pearl: 'pearl', ale_mug: 'mug',
     beast_totem: 'totem', lost_ring: 'ring', sylvia_ring: 'ring', red_kite: 'kite', lost_crate: 'crate', fin_box: 'crate', knight_shield: 'shield',
-    bell_clapper: 'bell', old_map: 'map', c4_note: 'scroll', c4_letter: 'letter', c5_order: 'letter', c6_letter: 'letter', orban_note: 'book',
+    bell_clapper: 'bell', old_map: 'map', c4_note: 'scroll', c4_letter: 'letter', c5_order: 'letter', c6_letter: 'letter', orban_note: 'book', crystal_north: 'crystal', crystal_west: 'crystal', nadia_map: 'map',
     c4_token: 'token', c6_spike: 'spike', c7_shard: 'sealstone',
   }
   if (byId[id]) return byId[id]
