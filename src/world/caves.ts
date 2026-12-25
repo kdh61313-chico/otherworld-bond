@@ -42,13 +42,13 @@ export interface CaveLayout { def: CaveDef; i: number; ox: number; oz: number; r
 
 function rng(seed: number) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647) }
 
-function layout(def: CaveDef, i: number): CaveLayout {
+function layout(def: CaveDef, i: number, seed = 1009 + i * 7919, extra = 0): CaveLayout {
   const { x: ox, z: oz } = caveOrigin(i)
-  const r = rng(1009 + i * 7919)
+  const r = rng(seed)
   const rooms: Room[] = [{ x: ox, z: oz, r: 13 }]
   const halls: Hall[] = []
   let ang = -Math.PI / 2 // 들어가면 북쪽(-z)으로 깊어져요
-  const n = 4 + (i % 2)
+  const n = 4 + (i % 2) + extra
   for (let k = 1; k <= n; k++) {
     const prev = rooms[k - 1]
     ang += (r() - 0.5) * 1.6
@@ -74,9 +74,21 @@ function layout(def: CaveDef, i: number): CaveLayout {
 }
 export const CAVE_LAYOUTS = CAVES.map((c, i) => layout(c, i))
 
+// ───── 심연의 균열: 내려갈 때마다 새로 짓는 굴 (굴들 다음 칸을 써요) ─────
+export const DEPTH_I = CAVES.length
+const DEPTH_THEMES: CaveTheme[] = ['tomb', 'crystal', 'moss', 'ice', 'shroom', 'lava', 'bat']
+let depthLayout: CaveLayout | null = null
+export function makeDepthLayout(floor: number, seed: number) {
+  const theme = DEPTH_THEMES[Math.floor((floor - 1) / 2) % DEPTH_THEMES.length]
+  const def: CaveDef = { id: 'depth', name: `심연의 균열 ${floor}층`, desc: '내려갈수록 강해지는, 들어갈 때마다 모양이 바뀌는 균열', x: 0, z: 0, theme }
+  depthLayout = layout(def, DEPTH_I, 1 + (seed % 2147483000), Math.min(3, Math.floor(floor / 4)))
+  return depthLayout
+}
 export function caveAt(x: number): CaveLayout | null {
-  if (x < BASE_X - GAP / 2 || x > BASE_X + GAP * (CAVES.length - 0.5)) return null
-  return CAVE_LAYOUTS[Math.round((x - BASE_X) / GAP)] ?? null
+  if (x < BASE_X - GAP / 2 || x > BASE_X + GAP * (CAVES.length + 0.5)) return null
+  const i = Math.round((x - BASE_X) / GAP)
+  if (i === DEPTH_I) return depthLayout
+  return CAVE_LAYOUTS[i] ?? null
 }
 
 function segInfo(x: number, z: number, h: Hall) {
@@ -130,7 +142,11 @@ function floorTex(base: number) {
 
 /** 굴 안쪽을 모두 지어요 */
 export function buildCaveInteriors(group: THREE.Group) {
-  for (const c of CAVE_LAYOUTS) {
+  for (const c of CAVE_LAYOUTS) group.add(buildCaveInterior(c))
+}
+/** 굴 하나의 안쪽 (stairs: 보물 상자 대신 아래층으로 가는 문) */
+export function buildCaveInterior(c: CaveLayout, stairs = false): THREE.Group {
+  {
     const L = CAVE_LOOK[c.def.theme]
     const g = new THREE.Group()
     const tex = floorTex(L.floor)
@@ -196,6 +212,19 @@ export function buildCaveInteriors(group: THREE.Group) {
     const disc = new THREE.Mesh(new THREE.CircleGeometry(2.4, 24), new THREE.MeshBasicMaterial({ color: 0xfff0c0, transparent: true, opacity: 0.45 }))
     disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05; ex.add(disc)
     ex.position.copy(c.exit); g.add(ex)
+    if (stairs) {
+      const gate = new THREE.Group(); gate.name = 'stairs'
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(2.2, 0.28, 10, 40), new THREE.MeshStandardMaterial({ color: 0x2a1a3a, emissive: 0x8a4aff, emissiveIntensity: 1.6, roughness: 0.4 }))
+      ring.position.y = 2.6; gate.add(ring)
+      const core = new THREE.Mesh(new THREE.CircleGeometry(2, 32), new THREE.MeshBasicMaterial({ color: 0x6a2aff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }))
+      core.position.y = 2.6; core.name = 'core'; gate.add(core)
+      const pad = new THREE.Mesh(new THREE.CircleGeometry(2.6, 32), new THREE.MeshBasicMaterial({ color: 0x9a6aff, transparent: true, opacity: 0.35, depthWrite: false }))
+      pad.rotation.x = -Math.PI / 2; pad.position.y = 0.04; gate.add(pad)
+      gate.position.copy(c.chest); gate.lookAt(c.rooms[c.rooms.length - 2].x, 0, c.rooms[c.rooms.length - 2].z)
+      gate.visible = false
+      g.add(gate)
+      return g
+    }
     // 보물 상자
     const chest = new THREE.Group()
     const wood = new THREE.MeshStandardMaterial({ color: 0x6a4424, roughness: 0.8 }), gold = new THREE.MeshStandardMaterial({ color: 0xe8c060, metalness: 0.7, roughness: 0.35, emissive: 0x3a2a08 })
@@ -206,7 +235,7 @@ export function buildCaveInteriors(group: THREE.Group) {
     chest.position.copy(c.chest); chest.lookAt(c.rooms[c.rooms.length - 2].x, 0, c.rooms[c.rooms.length - 2].z)
     chest.traverse((o) => { o.castShadow = true })
     g.add(chest)
-    group.add(g)
+    return g
   }
 }
 

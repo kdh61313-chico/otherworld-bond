@@ -41,7 +41,7 @@ function enhCost(id: string, n: number) {
 }
 
 // ───── 일일 과제 ─────
-type DKind = 'kill' | 'elite' | 'gather' | 'trade' | 'event' | 'arena' | 'board' | 'craft' | 'bounty' | 'treasure'
+type DKind = 'kill' | 'elite' | 'gather' | 'trade' | 'event' | 'arena' | 'board' | 'craft' | 'bounty' | 'treasure' | 'depth'
 const DPOOL: { kind: DKind; need: number; text: string }[] = [
   { kind: 'kill', need: 40, text: '몬스터 40마리 쓰러뜨리기' },
   { kind: 'kill', need: 25, text: '몬스터 25마리 쓰러뜨리기' },
@@ -53,6 +53,7 @@ const DPOOL: { kind: DKind; need: number; text: string }[] = [
   { kind: 'board', need: 2, text: '의뢰 게시판 의뢰 2개 끝내기' },
   { kind: 'craft', need: 2, text: '제작이나 요리 2번 하기' },
   { kind: 'treasure', need: 1, text: '보물 지도의 보물 하나 파내기' },
+  { kind: 'depth', need: 3, text: '심연의 균열 3개 층 정리하기' },
 ]
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` }
 function seeded(seed: string) { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296 }

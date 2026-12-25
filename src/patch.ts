@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.13.0', date: '2026-12', title: '심연의 균열', code: 'ABYSS013',
+    notes: [
+      '교역 도시 광장의 「균열 감시자 세라」에게 말을 걸면 심연의 균열에 들어가요 (사냥꾼의 굴 우두머리를 쓰러뜨린 뒤부터)',
+      '들어갈 때마다 굴 모양이 새로 바뀌어요. 층의 적을 모두 쓰러뜨리면 가장 안쪽에 보랏빛 문이 열려 아래층으로 내려가요',
+      '내려갈수록 적이 늘고 강해져요. 두 층마다 굴의 모습(무덤·수정·이끼·얼음·홀씨·불·바위)이 바뀌어요',
+      '다섯 층마다 이름 붙은 우두머리가 있고, 쓰러뜨리면 희귀~전설 무기와 숫돌·변이 조각을 줘요',
+      '가장 깊이 간 기록이 남고, 5층 단위로 기록한 층 다음부터 시작할 수 있어요. 쓰러지면 균열 밖으로 밀려나요',
+      '일일 과제에 「심연의 균열 3개 층 정리하기」가 추가됐어요',
+    ]
+  },
+  {
     ver: '0.12.0', date: '2026-12', title: '물가와 들판', code: 'FISHING012',
     notes: [
       '낚시: 이제 바다·호수·강 어느 물가에서나 F로 낚시해요. 입질이 오면 재빨리 당기고, 꾹 눌러 초록 칸으로 물고기를 따라가요',
@@ -224,6 +235,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  ABYSS013: { gold: 4000, items: [['potion', 15], ['whetstone', 5], ['mutant_shard', 5]], text: '0.13.0 업데이트 선물: 금화 4000, 회복약 15개, 숫돌 5개, 변이 조각 5개' },
   FISHING012: { gold: 3000, items: [['potion', 10], ['whetstone', 5]], text: '0.12.0 업데이트 선물: 금화 3000, 회복약 10개, 숫돌 5개' },
   TREASURE011: { gold: 5000, items: [['whetstone', 10], ['tmap', 2], ['potion', 10]], text: '0.11.0 업데이트 선물: 금화 5000, 숫돌 10개, 보물 지도 2장, 회복약 10개' },
   FIX0101: { gold: 2000, items: [['potion', 10]], text: '0.10.1 업데이트 선물: 금화 2000, 회복약 10개' },
