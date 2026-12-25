@@ -207,6 +207,7 @@ M({ id: 'beast_totem', name: '조상의 토템 조각', type: 'material', rarity
 
 // 상인별 물건
 export const SHOPS: Record<string, string[]> = {
+  smith: ['whetstone', 'ore', 'iron_plate', 'potion'],
   shop_bread: ['f_honey', 'f_stew', 'potion'],
   shop_fish: ['f_fishsoup', 'f_grill', 'potion'],
   shop_elf: ['g_elf_circlet', 'g_elf_cloak', 'elf_dew', 'f_tea', 'potion'],

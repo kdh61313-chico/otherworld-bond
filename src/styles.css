@@ -677,3 +677,5 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
   .menu .foot .btn { padding: 4px 10px; font-size: 12px; min-height: 0; }
   .menu .body { padding-top: 8px; }
 }
+.dailypage .srow { display: grid; grid-template-columns: 1fr 70px 150px; align-items: center; gap: 10px; }
+.dailypage .srow .pbar { width: 100% !important; }

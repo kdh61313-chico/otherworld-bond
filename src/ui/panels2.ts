@@ -1,3 +1,4 @@
+import { dailyHook } from '../game/extras'
 // 메뉴 판 (2): 장비, 업적·칭호, 도감, 일지, 친구·길드·우편, 생활, 탈것
 import { RARITY_COLOR, QUESTS, DIALOG, CHAPTERS } from '../data'
 import { itemIcon } from './icons'
@@ -174,6 +175,7 @@ export function extraAct(c: ExtraCtx, a: string, v: string, root: HTMLElement): 
       addItem(s, r.out, r.n ?? 1)
       s.life![r.kind] += 6 + r.lv * 3
       if (r.kind === 'cook') s.life!.cooked++
+      dailyHook.fn?.('craft')
       c.toast(`${ITEMS[r.out].name}${r.n ? ` ${r.n}개` : ''}을(를) ${r.kind === 'cook' ? '요리했어요' : '만들었어요'}`)
       return true
     }

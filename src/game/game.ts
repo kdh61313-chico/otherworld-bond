@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { WATER_Y, safeZoneAt } from '../world/terrain'
 import type { Bounty } from './guilds'
 import { WorldEvents } from './events'
+import { Extras, dailyHook } from './extras'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
@@ -132,7 +133,7 @@ export class Game implements EnemyHost, PlayerHost {
     const g0 = this
     this.guilds = new Guilds({ get save() { return g0.save }, toast: (m) => this.toast(m), giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), talk: (l, d) => this.talk(l, d), setDialogOpen: (on) => { this.dialogOpen = on }, persist: () => this.persist(),
       spawnBounty: (b) => this.spawnBounty(b),
-      ambush: (x, z) => this.ambush(x, z) })
+      ambush: (x, z) => this.ambush(x, z), onTrade: () => this.extras?.progress('trade') })
     { const b = this.guilds.activeBounty(); if (b) this.spawnBounty(b) }
     this.events = new WorldEvents({
       playerPos: () => this.player.pos, inDungeon: () => this.world.inDungeon(this.player.pos.x),
@@ -142,8 +143,18 @@ export class Game implements EnemyHost, PlayerHost {
       removeSpawn: (sp) => this.enemies.removeSpawn(sp),
       banner: (t, sub) => this.hud.banner(t, sub), toast: (m) => this.toast(m), log: (m) => this.hud.log(m, 'sys'),
       giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), give: (id, n) => this.give(id, n),
-      giveWeapon: (r) => this.giveWeapon(r), mark: () => {},
+      giveWeapon: (r) => this.giveWeapon(r), mark: () => {}, onSolved: () => this.extras?.progress('event'),
     })
+    this.extras = new Extras({
+      get save() { return g0.save }, toast: (m) => this.toast(m), banner: (t, sub) => this.hud.banner(t, sub),
+      giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), give: (id, n) => this.give(id, n), giveWeapon: (r) => this.giveWeapon(r),
+      persist: () => this.persist(), talk: (l, d) => this.talk(l, d), choose: (t, n, r) => this.guilds.choose(t, n, r), recalc: () => this.player.recalc(),
+      playerPos: () => this.player.pos,
+      spawnGuard: (x, z, lv) => { for (let i = 0; i < 3; i++) { const a = i * 2.1; this.enemies.addSpawn((['skknight', 'skeleton', 'skmage'] as EnemyKind[])[i], x + Math.cos(a) * 7, z + Math.sin(a) * 7, false, lv) } },
+      sparkle: (x, z) => { const v = new THREE.Vector3(x, this.world.groundAt(x, z) + 0.3, z); this.fx.embers(v, 0xffd76a, 10, 0.6, 2, 1.2); this.fx.ring(v, 0xffd76a, 1.6, 0.6) },
+    })
+    setTimeout(() => this.extras.login(), 4000)
+    dailyHook.fn = (k) => this.extras.progress(k)
     this.side = new SideQuests({
       save: this.save,
       talk: (l, d) => this.talk(l, d),
@@ -453,6 +464,7 @@ export class Game implements EnemyHost, PlayerHost {
 
   // ═════ 길드: 현상 수배와 약탈자 ═════
   events!: WorldEvents
+  extras!: Extras
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
     if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
@@ -468,6 +480,7 @@ export class Game implements EnemyHost, PlayerHost {
     const out: { x: number; z: number; c: string }[] = []
     const b = this.guilds.activeBounty(); if (b) out.push({ x: b.x, z: b.z, c: '#ff5a4a' })
     const ev = this.events?.marker(); if (ev) out.push(ev)
+    const tm = this.extras?.marker(); if (tm) out.push(tm)
     const t = this.guilds.cargoDest(this.player.pos.x, this.player.pos.z); if (t) out.push({ x: t.x, z: t.z, c: '#7ae08a' })
     return out
   }
@@ -791,6 +804,7 @@ export class Game implements EnemyHost, PlayerHost {
     const r = Math.random
     const k = e.def.kind
     // 정예·희귀는 금화와 장비를 확실히 더 줘요
+    if (r() < (e.rank === 'rare' ? 0.5 : e.rank === 'elite' ? 0.08 : 0.004)) this.give('tmap', 1)
     if (e.rank === 'elite') { this.giveGold(40 + e.lv * 6); this.giveWeapon(r() < 0.25 ? '영웅' : '희귀'); if (r() < 0.6) this.give('mutant_shard', 2) }
     if (e.rank === 'rare') { this.giveGold(200 + e.lv * 20); this.giveWeapon(r() < 0.35 ? '전설' : '영웅'); this.give('mutant_shard', 4); this.toast(`희귀 몬스터 「${e.def.name}」를 쓰러뜨렸어요!`) }
     if (k === 'wolf') {
@@ -865,6 +879,8 @@ export class Game implements EnemyHost, PlayerHost {
     this.side.onKill(e.def.kind)
     if (e.bounty) this.guilds.onBountyKill(e.bounty)
     this.arenaKill(e)
+    this.extras?.progress('kill')
+    if (e.rank === 'elite' || e.rank === 'rare') this.extras?.progress('elite')
     this.events?.onKill((sp) => (sp as { enemy?: unknown }).enemy === e, e.bounty)
     this.player.gainXp(e.def.xp)
     this.drop(e)
@@ -1181,6 +1197,7 @@ export class Game implements EnemyHost, PlayerHost {
     const gold = 60 + a.wave * 45
     this.giveGold(gold)
     if (a.wave % 5 === 0) { this.giveWeapon(a.wave >= 15 ? '전설' : '영웅'); this.give('mutant_shard', 3) }
+    this.extras.progress('arena', a.wave)
     if (a.wave > (this.save.arenaBest ?? 0)) { this.save.arenaBest = a.wave; this.toast(`새 기록! ${a.wave}판`) }
     for (const sp of a.spawns) this.enemies.removeSpawn(sp)
     a.spawns = []
@@ -1399,12 +1416,14 @@ export class Game implements EnemyHost, PlayerHost {
     const ri = this.realm?.interact(p)
     if (ri) cands.push({ d: 1, ...ri })
     const tv = this.travel?.interact(p)
+    const dg = this.extras?.dig(); if (dg) cands.push({ d: 0.5, ...dg })
     if (tv) cands.push(tv)
     const w = this.folk.near(p, 3.2)
     if (w) {
       const d = w.pos.distanceTo(p)
       if (w.role === 'guildclerk') cands.push({ d, text: `${w.name}에게 말 걸기 (모험가 길드)`, run: () => { this.folk.face(w, p); this.guilds.talkReceptionist(w.name) } })
       else if (w.role === 'merchantguild') cands.push({ d, text: `${w.name}에게 말 걸기 (상인 길드)`, run: () => { this.folk.face(w, p); this.guilds.talkMerchant(w.name) } })
+      else if (w.role === 'smith') cands.push({ d, text: `${w.name}에게 말 걸기 (가게 · 무기 강화)`, run: () => { this.folk.face(w, p); if (this.side.talk(w.name)) return; this.guilds.choose(w.name, '무엇을 할까요?', [{ label: '물건 보기', run: () => { this.shopStock = SHOPS.smith; this.openPanel('shop', true) } }, { label: '무기 강화', sub: '숫돌과 금화로 +10까지', run: () => this.extras.smithMenu(w.name) }]) } })
       else if (SHOPS[w.role ?? '']) cands.push({ d, text: `${w.name}의 가게 (말 걸기 · 물건 보기)`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)], () => { this.shopStock = SHOPS[w.role!]; this.openPanel('shop', true) }) } })
       else cands.push({ d, text: `${w.name}에게 말 걸기`, run: () => { this.folk.face(w, p); if (!this.side.talk(w.name)) this.talk([this.folk.line(w, this.quest?.chapter ?? 2)]) } })
     }
@@ -1746,6 +1765,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'tree', label: '스킬 트리', icon: '術', badge: s.skillPts ? String(s.skillPts) : undefined },
       { id: 'map', label: '지도', icon: '圖' },
       { id: 'quest', label: '퀘스트', icon: '卷' },
+      { id: 'daily', label: '일일 과제', icon: '日', badge: s.daily && !s.daily.bonus ? String(s.daily.tasks.filter((t) => !t.done).length) : undefined },
       { id: 'life', label: '생활', icon: '工' },
       { id: 'social', label: '친구·길드', icon: '友', badge: unread ? String(unread) : undefined },
       { id: 'journal', label: '일지', icon: '誌' },
@@ -1811,6 +1831,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'char', label: '능력치', html: () => statsHtml(ctx) },
       { id: 'tree', label: '스킬 트리', html: () => treeHtml(ctx) },
       { id: 'quest', label: '퀘스트', html: () => questHtml(ctx) },
+      { id: 'daily', label: '일일 과제', html: () => this.extras.dailyHtml(esc) },
       { id: 'journal', label: '일지', html: () => journalHtml(ctx) },
       { id: 'life', label: '생활', html: () => lifeHtml(ctx) },
       { id: 'social', label: '친구·길드', html: () => socialHtml(ctx) },
@@ -1828,7 +1849,7 @@ export class Game implements EnemyHost, PlayerHost {
       statsHtml: () => statsHtml(ctx),
       extra,
       start: shop ? 'shop' : start,
-      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a === 'advpick') { const m = masterOf(v); this.toast(m ? `${m.name}을(를) 찾아가 시험을 통과해야 해요` : '스승을 찾아가세요'); return false } const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
+      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a === 'tmap') { this.closeMenus(); this.extras.readMap(); return false } if (a === 'advpick') { const m = masterOf(v); this.toast(m ? `${m.name}을(를) 찾아가 시험을 통과해야 해요` : '스승을 찾아가세요'); return false } const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
       applySettings: (reload) => this.applySettings(reload),
       save: () => this.persist(),
       toTitle: () => { this.menuOpen = false; this.exit() },
@@ -2046,6 +2067,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.checkReach()
     this.events?.update(rawDt)
     this.arenaTick(rawDt)
+    this.extras?.update(rawDt)
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

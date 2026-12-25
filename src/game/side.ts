@@ -1,3 +1,4 @@
+import { dailyHook } from './extras'
 // 서브 퀘스트: 마을 사람 부탁, 인물 개인 이야기, 의뢰 게시판, 숨은 연쇄 퀘스트
 import { boardBonus } from './guilds'
 import * as THREE from 'three'
@@ -415,6 +416,7 @@ export class SideQuests {
         if (bd.item) { this.s.inv[bd.item] -= bd.n; if (this.s.inv[bd.item] <= 0) delete this.s.inv[bd.item] }
         delete b.acc[id]; b.done.push(id)
         this.s.boardN = (this.s.boardN ?? 0) + 1
+        dailyHook.fn?.('board')
         this.g.giveGold(this.boardGold(bd)); this.g.gainXp(bd.xp)
         this.g.toast(`의뢰 「${bd.title}」 완료!`)
       }

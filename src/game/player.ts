@@ -1,3 +1,4 @@
+import { enhBonus, enhOf } from './extras'
 import * as THREE from 'three'
 import { WATER_Y } from '../world/terrain'
 import { JOBS, RACES, XP_TABLE, MAX_LEVEL, RANGED_KINDS, type JobDef, type RaceDef, type SkillDef } from '../data'
@@ -143,8 +144,9 @@ export class Player {
     const hpFrac = this.maxHp > 1 ? this.hp / this.maxHp : 1
     this.maxHp = Math.round(s.hp * (1 + (b.hp ?? 0)) * lv * (1 + ((it?.hp ?? 0) + m.hp) / 100))
     this.maxMp = Math.round(s.mp * (1 + (b.mp ?? 0)) * (1 + m.mp / 100))
-    this.atk = s.atk * (1 + (b.atk ?? 0)) * lv * (1 + ((it?.atk ?? 0) + m.atk) / 100)
-    this.critRate = 0.15 + ((it?.crit ?? 0) + m.crit) / 100
+    const eb = enhBonus(enhOf(this.save, it?.id))
+    this.atk = s.atk * (1 + (b.atk ?? 0)) * lv * (1 + ((it?.atk ?? 0) + m.atk + eb.atk) / 100)
+    this.critRate = 0.15 + ((it?.crit ?? 0) + m.crit + eb.crit) / 100
     this.atkSpeed = 1 + ((it?.spd ?? 0) + m.aspd) / 100
     this.def = s.def * (1 + (b.def ?? 0)) * lv * (1 + m.def / 100)
     this.spd = s.spd * (1 + (b.spd ?? 0)) * (1 + m.move / 100)

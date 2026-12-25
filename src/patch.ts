@@ -3,6 +3,18 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.11.0', date: '2026-12', title: '강화와 보물 지도', code: 'TREASURE011',
+    notes: [
+      '무기 강화: 마을 대장장이에게 말을 걸면 숫돌·금화로 무기를 +10까지 강화해요. +6부터는 실패하면 한 단계 내려가요 (무기가 부서지지는 않아요)',
+      '강화 수치마다 공격력이 오르고, +5부터는 치명타도 올라요. 가방에서 「+3 청강검」처럼 보여요',
+      '대장장이 가게가 생겼어요: 숫돌, 철광석, 철갑 비늘, 회복약',
+      '일일 과제: 원형 메뉴 → 일일 과제. 매일 과제 3개가 바뀌고, 셋 다 끝내면 숫돌 3개·보물 지도·무기 하나',
+      '출석: 하루 처음 들어오면 금화를 받아요 (연속할수록 많이, 최대 7일치). 7일마다 숫돌과 보물 지도',
+      '보물 지도: 일일 과제 화면에서 펼치면 지도에 금빛 ◆가 생겨요. 가까이 가면 땅이 반짝이고, F로 파내면 금화·숫돌·무기가 나와요. 가끔 해골 수호자가 깨어나요',
+      '보물 지도는 정예·희귀 몬스터가 떨어뜨리기도 해요',
+    ]
+  },
+  {
     ver: '0.10.1', date: '2026-12', title: '버그 고침', code: 'FIX0101',
     notes: [
       'M 키로 큰 지도를 열고 닫아요 (J도 돼요). 원형 메뉴는 Esc 또는 N',
@@ -201,6 +213,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  TREASURE011: { gold: 5000, items: [['whetstone', 10], ['tmap', 2], ['potion', 10]], text: '0.11.0 업데이트 선물: 금화 5000, 숫돌 10개, 보물 지도 2장, 회복약 10개' },
   FIX0101: { gold: 2000, items: [['potion', 10]], text: '0.10.1 업데이트 선물: 금화 2000, 회복약 10개' },
   ARENA010: { gold: 6000, items: [['potion', 25], ['mutant_shard', 8]], text: '0.10.0 업데이트 선물: 금화 6000, 회복약 25개, 변이 조각 8개' },
   GUILD099: { gold: 5000, items: [['potion', 20], ['mutant_shard', 6]], text: '0.9.9 업데이트 선물: 금화 5000, 회복약 20개, 변이 조각 6개' },

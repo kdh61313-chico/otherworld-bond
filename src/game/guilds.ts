@@ -15,6 +15,7 @@ export interface GuildHost {
   spawnBounty(b: Bounty): void
   /** 교역품을 노리는 약탈자 */
   ambush(x: number, z: number): void
+  onTrade?(): void
 }
 
 // 의뢰 게시판을 끝낸 횟수로 등급이 올라요
@@ -252,6 +253,7 @@ export class Guilds {
     if (mine.length) return { text: `${mine.map((c) => c.name).join(', ')} 넘기기 (상인 길드 지부)`, run: () => {
       let sum = 0
       for (const c of mine) { sum += c.pay; this.cargos.splice(this.cargos.indexOf(c), 1); m.n++ }
+      this.g.onTrade?.()
       this.g.giveGold(sum)
       this.g.toast(`교역 성공! 금화 ${sum}을 받았어요`)
       const rk = merchRank(m.n), before = merchRank(m.n - mine.length)
@@ -275,7 +277,7 @@ export class Guilds {
   }
 
 
-  private choose(title: string, note: string, rows: { label: string; sub?: string; run: () => void }[]) {
+  choose(title: string, note: string, rows: { label: string; sub?: string; run: () => void }[]) {
     this.g.setDialogOpen(true)
     if (document.pointerLockElement) document.exitPointerLock()
     const el = document.createElement('div')

@@ -70,6 +70,9 @@ export interface SaveData {
   advGuild?: { rank: number; since: number } // 모험가 길드 등급 (0=F)
   merchant?: { joined: boolean; n: number; cargo?: { dest: string; pay: number; name: string }; cargos?: { dest: string; pay: number; name: string }[] }
   arenaBest?: number
+  enh?: Record<string, number>
+  daily?: { day: string; tasks: { kind: 'kill' | 'elite' | 'gather' | 'trade' | 'event' | 'arena' | 'board' | 'craft' | 'bounty' | 'treasure'; need: number; text: string; got: number; done: boolean }[]; bonus: boolean; streak: number; login: boolean }
+  treasure?: { x: number; z: number; cx: number; cz: number; hint: string }
   bounty?: { active?: string; done: string[]; week: number } // 모험가 길드 현상 수배
   eggs?: string[] // 찾은 비밀
   pos: [number, number, number]

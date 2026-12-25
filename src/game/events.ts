@@ -23,6 +23,7 @@ export interface EventHost {
   give(id: string, n: number): void
   giveWeapon(r: '희귀' | '영웅' | '전설'): void
   mark(on: boolean): void
+  onSolved?(): void
 }
 
 type Kind = 'rift' | 'caravan' | 'titan'
@@ -138,6 +139,7 @@ export class WorldEvents {
     if (e.kind === 'titan') { h.giveWeapon(Math.random() < 0.4 ? '전설' : '영웅'); h.give('mutant_shard', 6) }
     else if (e.kind === 'rift') { h.give('mutant_shard', 3); if (Math.random() < 0.5) h.giveWeapon('희귀') }
     else { h.give('potion', 5); if (Math.random() < 0.5) h.giveWeapon('희귀') }
+    h.onSolved?.()
     h.banner('사건 해결', `「${e.name}」 · 금화 ${gold}`)
     h.log(`[들판 사건] 「${e.name}」을(를) 해결했어요`)
     this.clear(false)

@@ -1,3 +1,4 @@
+import { dailyHook } from './extras'
 // 생활·탈것·내 집·사진 모드·업적 확인
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
@@ -109,6 +110,7 @@ export class Systems {
     this.g.give(d.item, amount)
     if (d.rare && Math.random() < d.rareP + lv * 0.01) this.g.give(d.rare, 1)
     s.life!.gather += n.kind === 'fish' ? 5 : 3
+    dailyHook.fn?.('gather')
     s.life!.count++
     n.ready = this.g.time + (n.kind === 'fish' ? 20 : 90)
     n.mesh.visible = n.kind === 'fish'
