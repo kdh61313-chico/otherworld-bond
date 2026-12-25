@@ -6,6 +6,7 @@ import { WorldEvents, type FieldEventSave } from './events'
 import { Extras, dailyHook } from './extras'
 import { Gathering } from './gathering'
 import { Depth } from './depth'
+import { Festival, FEST_NPC, festivalOn } from './festival'
 import { lifeLevel } from '../content'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
@@ -24,7 +25,7 @@ import { ADV1, ADV2, ADV1_LEVEL, ADV2_LEVEL, ADV_CORE_DESC, adv1Of, adv1Options,
 import { Fog } from './fog'
 import { patchHtml, GIFT_CODES, isAdminCode } from '../patch'
 import { itemIcon } from '../ui/icons'
-import { ITEMS, addItem, weaponsFor } from '../items'
+import { ITEMS, addItem, removeItem, itemCount, weaponsFor } from '../items'
 import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
 import { TouchControls } from '../ui/touch'
@@ -168,6 +169,15 @@ export class Game implements EnemyHost, PlayerHost {
       caveLight: (c) => { const L = CAVE_LOOK[c.def.theme]; this.renderer.hemi.color.set(L.light); this.renderer.hemi.groundColor.set(new THREE.Color(L.floor).multiplyScalar(0.6)) },
       zone: () => this.setZoneLook(), persist: () => this.persist(), level: () => this.save.level, onFloor: () => this.extras.progress('depth'),
     })
+    this.fest = new Festival({
+      get save() { return g0.save }, scene: this.scene, groundAt: (x, z) => this.world.groundAt(x, z),
+      give: (id, n) => this.give(id, n), giveGold: (n) => this.giveGold(n), giveWeapon: (r) => this.giveWeapon(r),
+      count: (id) => itemCount(g0.save, id), take: (id, n) => removeItem(g0.save, id, n),
+      toast: (m) => this.toast(m), banner: (t, sub) => this.hud.banner(t, sub), talk: (l, d) => this.talk(l, d), choose: (t, n, r) => this.guilds.choose(t, n, r),
+      persist: () => this.persist(),
+    }, !!g0.save.festForce)
+    this.world.colliders.push(...this.fest.colliders())
+    if (this.fest.on) setTimeout(() => this.toast('겨울 축제가 열렸어요! 교역 도시 공원의 큰 트리를 찾아가 보세요 (1월 7일까지)'), 6000)
     this.gathering = new Gathering({
       get save() { return g0.save }, time: () => this.time, playerPos: () => this.player.pos, groundAt: (x, z) => this.world.groundAt(x, z),
       isNight: () => this.isNight(), inDungeon: () => this.world.inDungeon(this.player.pos.x) || this.sys.inHome,
@@ -341,6 +351,7 @@ export class Game implements EnemyHost, PlayerHost {
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     // 시즌 2: 설원 족장, 제국 조사관, 사막 정보상
     mk('depth', '균열 감시자 세라', { model: 1, body: 'f', style: 'peasant', hairStyle: 3, hair: '#d8d0e8', skin: '#f0dcd0', outfit: '#3a2a5a', height: 1.0, acc: { hood: true, belt: true }, colors: { top: '#3a2a5a', legs: '#2a2038', acc: '#9a7aff' } } as Look, 19, 17.5, -1.2, undefined, 'look')
+    if (festivalOn() || this.save?.festForce) mk('fest', '눈꽃 요정 루미', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#f4f0ff', skin: '#f8e4dc', outfit: '#c8283a', height: 0.94, acc: { hood: true, belt: true }, colors: { top: '#c8283a', bottom: '#f4f0e8' } } as Look, FEST_NPC.x, FEST_NPC.z, 2.2)
     mk('arena', '투기장 관리인 볼크', { model: 0, body: 'm', style: 'ranger', hairStyle: 0, beard: true, hair: '#2a1a14', skin: '#d8a888', outfit: '#6a2a22', height: 1.12, acc: { pauldron: true, bracer: true, belt: true } } as Look, 16, 10, -1.2, { name: '투기장 도끼', kind: 'heavy', range: 2.4, speed: 0.8, power: 1.3 }, 'fold')
     mk('harald', '하랄드 아이스베인', { model: 0, body: 'm', style: 'ranger', hairStyle: 4, beard: true, hair: '#c8b8a0', skin: '#f0d0b8', outfit: '#5a4a3a', height: 1.14, acc: { pauldron: true, belt: true, hat: 7 }, colors: { top: '#6a5440', legs: '#3a3028', acc: '#e8e0d0' } } as Look, -890, -6915, 0, { name: '얼음 도끼', kind: 'heavy', range: 2.6, speed: 0.8, power: 1.3 } as Parameters<Avatar['setWeapon']>[0], 'fold')
     mk('soha', '은소하', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#141218', skin: '#f6e0d0', outfit: '#1c1c28', height: 1.0, acc: { hat: 4, belt: true }, colors: { top: '#1c1c28', legs: '#2a2a3a', acc: '#b89a50' } } as Look, -210, -7870, 0, undefined, 'look')
@@ -521,6 +532,7 @@ export class Game implements EnemyHost, PlayerHost {
   extras!: Extras
   gathering!: Gathering
   depth!: Depth
+  fest!: Festival
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
     if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
@@ -939,6 +951,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (e.bounty) this.guilds.onBountyKill(e.bounty)
     this.arenaKill(e)
     this.depth?.onKill(e)
+    this.fest?.onKill(e.rank)
     this.extras?.progress('kill')
     if (e.rank === 'elite' || e.rank === 'rare') this.extras?.progress('elite')
     this.events?.onKill((sp) => (sp as { enemy?: unknown }).enemy === e, e.bounty)
@@ -1157,6 +1170,7 @@ export class Game implements EnemyHost, PlayerHost {
       return this.talk(DIALOG.cheong_idle)
     }
     if (npc.id === 'arena') return this.arenaTalk()
+    if (npc.id === 'fest') return this.fest.talk()
     if (npc.id === 'depth') return this.save.quest <= QI('boss') ? this.talk(['세라: 균열은 위험해요. 사냥꾼의 굴 우두머리를 쓰러뜨린 모험가만 들여보내요.']) : this.depth.talk('세라')
     if (npc.id === 'harald') {
       if (q?.id === 'c8_harald') return this.talk(DIALOG.c8_harald, () => this.advance2())
@@ -2134,6 +2148,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.extras?.update(rawDt)
     this.gathering?.update(rawDt)
     this.depth?.update(rawDt, this.time)
+    this.fest?.update(rawDt)
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

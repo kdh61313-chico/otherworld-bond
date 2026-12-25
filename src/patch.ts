@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.15.0', date: '2026-12', title: '겨울 축제', code: 'WINTER015',
+    notes: [
+      '12월 15일부터 1월 7일까지 겨울 축제가 열려요. 교역 도시 「물빛 공원」에 별과 전구가 반짝이는 큰 트리, 눈사람, 선물 상자가 생기고 눈이 내려요',
+      '축제 기간에는 몬스터가 가끔 「눈꽃 결정」을 떨어뜨려요 (정예·희귀 몬스터는 더 많이)',
+      '트리 옆 「눈꽃 요정 루미」에게 하루 한 번 축제 선물을 받고, 눈꽃 결정을 회복약·숫돌·영웅 무기·전설 무기로 바꿀 수 있어요',
+      '눈꽃 결정을 모두 합쳐 100개 교환하면 칭호 「눈꽃의 친구」를 받아요 (업적 「겨울 축제」)',
+    ]
+  },
+  {
     ver: '0.14.0', date: '2026-12', title: '물고기 요리와 새 업적', code: 'COOK014',
     notes: [
       '물고기 요리 9가지: 은갈치 조림, 얼음 연어 스테이크, 사막 매운탕, 가물치 보양탕, 비단잉어 찜, 달빛 메기탕, 아귀 등불찜, 황금 참치 뱃살, 용왕 수라상 (생활 → 요리)',
@@ -244,6 +253,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  WINTER015: { gold: 2500, items: [['snowflake', 20], ['potion', 10]], text: '0.15.0 겨울 축제 선물: 금화 2500, 눈꽃 결정 20개, 회복약 10개' },
   COOK014: { gold: 3000, items: [['potion', 10], ['moonleaf', 5], ['herb', 10]], text: '0.14.0 업데이트 선물: 금화 3000, 회복약 10개, 달빛잎 5개, 약초 10개' },
   ABYSS013: { gold: 4000, items: [['potion', 15], ['whetstone', 5], ['mutant_shard', 5]], text: '0.13.0 업데이트 선물: 금화 4000, 회복약 15개, 숫돌 5개, 변이 조각 5개' },
   FISHING012: { gold: 3000, items: [['potion', 10], ['whetstone', 5]], text: '0.12.0 업데이트 선물: 금화 3000, 회복약 10개, 숫돌 5개' },

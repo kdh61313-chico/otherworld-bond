@@ -27,6 +27,7 @@ for (const [id, slot, name, rarity, st] of GEAR) {
 // ───── 생활 재료, 음식, 물약 ─────
 const ADD = (it: ItemDef) => { ITEMS[it.id] = it }
 ADD({ id: 'herb', name: '들풀', type: 'material', rarity: '일반', desc: '길가에서 캔 약초. 물약의 재료예요', price: 3 })
+ADD({ id: 'snowflake', name: '눈꽃 결정', type: 'material', rarity: '희귀', desc: '겨울 축제 동안 몬스터가 떨어뜨리는 녹지 않는 눈송이. 공원의 눈꽃 요정 루미에게 가져가면 선물로 바꿔 줘요', price: 5 })
 ADD({ id: 'moonleaf', name: '달빛잎', type: 'material', rarity: '고급', desc: '숲 그늘에서만 자라는 약초', price: 12 })
 ADD({ id: 'ore', name: '철광석', type: 'material', rarity: '일반', desc: '바위에서 캔 쇳돌', price: 5 })
 ADD({ id: 'crystal', name: '보랏빛 수정', type: 'material', rarity: '희귀', desc: '유적 근처 바위에서 드물게 나와요', price: 40 })
@@ -173,6 +174,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_depth20', name: '끝없는 아래', desc: '심연의 균열 20층까지 내려가요', title: '심연의 주인', titleBonus: { atk: 5, def: 4 }, check: (s) => (s.depthBest ?? 0) >= 20, progress: (s) => [s.depthBest ?? 0, 20] },
   { id: 'a_enh7', name: '단련된 칼날', desc: '무기를 +7까지 강화해요', title: '대장장이의 단골', titleBonus: { crit: 1 }, check: (s) => enhMax(s) >= 7, progress: (s) => [enhMax(s), 7] },
   { id: 'a_enh10', name: '전설의 담금질', desc: '무기를 +10까지 강화해요', title: '불꽃을 다루는 자', titleBonus: { atk: 4, crit: 2 }, check: (s) => enhMax(s) >= 10, progress: (s) => [enhMax(s), 10] },
+  { id: 'a_winter', name: '겨울 축제', desc: '겨울 축제에서 눈꽃 결정을 100개 교환했어요', title: '눈꽃의 친구', titleBonus: { hp: 3, def: 2 }, check: (s) => !!s.fest?.title },
   { id: 'a_streak7', name: '꾸준한 발걸음', desc: '7일 연속으로 들어와요', title: '성실한 모험가', titleBonus: { hp: 2 }, check: (s) => (s.daily?.streak ?? 0) >= 7, progress: (s) => [s.daily?.streak ?? 0, 7] },
   { id: 'a_e_all', name: '비밀을 캐는 자', desc: '숨겨진 비밀을 모두 찾았어요. 몸에 별빛이 맴돌아요', secret: true, title: '비밀을 캐는 자', titleBonus: { atk: 5, hp: 5, crit: 3 }, check: (s) => (s.eggs?.length ?? 0) >= 8 },
 ]
