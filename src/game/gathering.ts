@@ -82,6 +82,7 @@ export interface GatherHost {
   onCatch(): void
   play(anim: 'interact' | 'idle'): void
   persist(): void
+  bobber(x: number, y: number, z: number): { update(t: number, state: 'wait' | 'bite' | 'reel', pull: number): void; remove(): void }
 }
 
 const CELL = 46
@@ -143,13 +144,14 @@ export class Gathering {
     for (const r of [2.5, 4.5, 6.5]) for (let k = 0; k < 8; k++) {
       const a = (k / 8) * Math.PI * 2, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r
       const w = waterAt(x, z, this.h.groundAt(x, z))
-      if (w) return { text: '물가에서 낚시하기', run: () => this.cast(w.kind, regionAt(x, z)) }
+      if (w) { const bx = p.x + Math.cos(a) * (r + 2.5), bz = p.z + Math.sin(a) * (r + 2.5), wb = waterAt(bx, bz, this.h.groundAt(bx, bz)); return { text: '물가에서 낚시하기', run: () => this.cast(w.kind, regionAt(x, z), wb ? bx : x, wb ? bz : z, w.y) } }
     }
     return null
   }
 
-  private cast(water: Water, region: Region) {
+  private cast(water: Water, region: Region, bx: number, bz: number, wy: number) {
     const h = this.h
+    const bob = h.bobber(bx, wy, bz)
     const lv = h.lifeLv()
     const fish = pickFish(water, region, h.isNight(), lv * 0.08)
     this.fishing = true
@@ -169,6 +171,7 @@ export class Gathering {
     const zoneH = Math.min(0.42, 0.26 + lv * 0.012) - fish.diff * 0.06
     let zone = 0.1, zv = 0, fy = 0.5, ft = 0.5, fv = 0, progress = 0.3, retarget = 0
     const end = (ok: boolean, why = '') => {
+      bob.remove()
       cancelAnimationFrame(raf); removeEventListener('keydown', kd, true); removeEventListener('keyup', ku, true)
       el.remove(); this.fishing = false; h.setDialog(false); h.play('idle')
       if (!ok) { if (why) h.toast(why); return }
@@ -203,6 +206,7 @@ export class Gathering {
     const step = (now: number) => {
       raf = requestAnimationFrame(step)
       const dt = Math.min(0.05, (now - last) / 1000); last = now
+      bob.update(now / 1000, phase, phase === 'reel' ? fy : 0)
       if (phase === 'wait') {
         t -= dt
         if (t <= 0) { phase = 'bite'; t = 0.95 - fish.diff * 0.25; msg.textContent = '입질! 지금이에요!'; el.classList.add('bite') }

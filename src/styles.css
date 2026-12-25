@@ -697,3 +697,8 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .fishing .fs-prog i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, #e0a030, #ffe080); }
 .fishing .fs-help { font-size: 12px; color: #b8ad95; line-height: 1.5; }
 @media (max-height: 520px) { .fishing { padding-bottom: 2vh; } .fishing .fs-bar, .fishing .fs-prog { height: 150px; } }
+/* 낚시 창은 오른쪽에 두어 가운데의 찌와 캐릭터가 보이게 */
+.fishing { align-items: center; justify-content: flex-end; padding: 0 4vw 0 0; }
+.fishing .fs-box { width: min(300px, 46vw); padding: 12px 14px; }
+.fishing .fs-help { font-size: 11px; }
+@media (max-height: 520px) { .fishing { padding: 0 2vw 0 0; } .fishing .fs-box { width: min(260px, 42vw); } }

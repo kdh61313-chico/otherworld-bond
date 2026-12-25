@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.14.0', date: '2026-12', title: '물고기 요리와 새 업적', code: 'COOK014',
+    notes: [
+      '물고기 요리 9가지: 은갈치 조림, 얼음 연어 스테이크, 사막 매운탕, 가물치 보양탕, 비단잉어 찜, 달빛 메기탕, 아귀 등불찜, 황금 참치 뱃살, 용왕 수라상 (생활 → 요리)',
+      '귀한 물고기일수록 요리 효과가 커요. 용왕 수라상은 10분 동안 공격력·체력 +22%',
+      '낚시할 때 물 위에 찌가 떠요. 입질이 오면 찌가 푹 잠기고, 끌어올릴 때는 이리저리 끌려다녀요. 낚싯줄도 보여요',
+      '새 업적 10개: 낚시(10마리·100마리·10종·전설의 물고기), 심연의 균열(5·10·20층), 강화(+7·+10), 7일 연속 출석. 칭호와 능력치 보너스가 붙어요',
+    ]
+  },
+  {
     ver: '0.13.0', date: '2026-12', title: '심연의 균열', code: 'ABYSS013',
     notes: [
       '교역 도시 광장의 「균열 감시자 세라」에게 말을 걸면 심연의 균열에 들어가요 (사냥꾼의 굴 우두머리를 쓰러뜨린 뒤부터)',
@@ -235,6 +244,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  COOK014: { gold: 3000, items: [['potion', 10], ['moonleaf', 5], ['herb', 10]], text: '0.14.0 업데이트 선물: 금화 3000, 회복약 10개, 달빛잎 5개, 약초 10개' },
   ABYSS013: { gold: 4000, items: [['potion', 15], ['whetstone', 5], ['mutant_shard', 5]], text: '0.13.0 업데이트 선물: 금화 4000, 회복약 15개, 숫돌 5개, 변이 조각 5개' },
   FISHING012: { gold: 3000, items: [['potion', 10], ['whetstone', 5]], text: '0.12.0 업데이트 선물: 금화 3000, 회복약 10개, 숫돌 5개' },
   TREASURE011: { gold: 5000, items: [['whetstone', 10], ['tmap', 2], ['potion', 10]], text: '0.11.0 업데이트 선물: 금화 5000, 숫돌 10개, 보물 지도 2장, 회복약 10개' },

@@ -37,6 +37,16 @@ ADD({ id: 'f_grill', name: '붕어 구이', type: 'food', rarity: '고급', desc
 ADD({ id: 'f_tea', name: '달빛잎 차', type: 'food', rarity: '고급', desc: '10분 동안 회복 속도 +30%, 마력·기 +10%', price: 30, buff: { regen: 30, mp: 10 } })
 ADD({ id: 'whetstone', name: '숫돌', type: 'material', rarity: '고급', desc: '무기를 갈아 강화할 때 써요', price: 30 })
 
+ADD({ id: 'f_cutlass', name: '은갈치 조림', type: 'food', rarity: '고급', desc: '10분 동안 공격력 +8%, 최대 체력 +6%', price: 60, buff: { atk: 8, hp: 6 } })
+ADD({ id: 'f_salmon', name: '얼음 연어 스테이크', type: 'food', rarity: '고급', desc: '10분 동안 최대 체력 +15%', price: 80, buff: { hp: 15 } })
+ADD({ id: 'f_spicyfish', name: '사막 매운탕', type: 'food', rarity: '고급', desc: '10분 동안 공격력 +10%', price: 80, buff: { atk: 10 } })
+ADD({ id: 'f_snakesoup', name: '가물치 보양탕', type: 'food', rarity: '고급', desc: '10분 동안 최대 체력 +12%, 회복 속도 +30%', price: 80, buff: { hp: 12, regen: 30 } })
+ADD({ id: 'f_koi', name: '비단잉어 찜', type: 'food', rarity: '고급', desc: '10분 동안 회복 속도 +50%, 마력·기 +15%', price: 90, buff: { regen: 50, mp: 15 } })
+ADD({ id: 'f_moonsoup', name: '달빛 메기탕', type: 'food', rarity: '희귀', desc: '10분 동안 최대 체력 +12%, 공격력 +8%, 회복 속도 +30%', price: 220, buff: { hp: 12, atk: 8, regen: 30 } })
+ADD({ id: 'f_angler', name: '아귀 등불찜', type: 'food', rarity: '희귀', desc: '10분 동안 공격력 +12%, 최대 체력 +6%', price: 260, buff: { atk: 12, hp: 6 } })
+ADD({ id: 'f_tuna', name: '황금 참치 뱃살', type: 'food', rarity: '영웅', desc: '10분 동안 공격력 +15%, 최대 체력 +15%, 회복 속도 +40%', price: 600, buff: { atk: 15, hp: 15, regen: 40 } })
+ADD({ id: 'f_dragon', name: '용왕 수라상', type: 'food', rarity: '전설', desc: '10분 동안 공격력 +22%, 최대 체력 +22%, 회복 속도 +60%, 마력·기 +25%', price: 2000, buff: { atk: 22, hp: 22, regen: 60, mp: 25 } })
+
 export interface Recipe { id: string; out: string; n?: number; need: [string, number][]; kind: 'craft' | 'cook'; lv: number }
 export const RECIPES: Recipe[] = [
   { id: 'r_potion', out: 'potion', n: 2, need: [['herb', 3]], kind: 'craft', lv: 1 },
@@ -49,6 +59,15 @@ export const RECIPES: Recipe[] = [
   { id: 'r_stew', out: 'f_stew', need: [['meat', 2], ['herb', 1]], kind: 'cook', lv: 1 },
   { id: 'r_grill', out: 'f_grill', need: [['fish', 2]], kind: 'cook', lv: 2 },
   { id: 'r_tea', out: 'f_tea', need: [['moonleaf', 2]], kind: 'cook', lv: 3 },
+  { id: 'r_cutlass', out: 'f_cutlass', need: [['fish_silver', 1], ['fish', 1]], kind: 'cook', lv: 3 },
+  { id: 'r_salmon', out: 'f_salmon', need: [['fish_ice', 2]], kind: 'cook', lv: 4 },
+  { id: 'r_spicyfish', out: 'f_spicyfish', need: [['fish_oasis', 2]], kind: 'cook', lv: 4 },
+  { id: 'r_snakesoup', out: 'f_snakesoup', need: [['fish_snake', 1], ['herb', 2]], kind: 'cook', lv: 4 },
+  { id: 'r_koi', out: 'f_koi', need: [['fish_koi', 1], ['moonleaf', 1]], kind: 'cook', lv: 4 },
+  { id: 'r_moonsoup', out: 'f_moonsoup', need: [['fish_moon', 1], ['herb', 2]], kind: 'cook', lv: 5 },
+  { id: 'r_angler', out: 'f_angler', need: [['fish_angler', 1], ['herb', 2]], kind: 'cook', lv: 5 },
+  { id: 'r_tuna', out: 'f_tuna', need: [['fish_tuna', 1]], kind: 'cook', lv: 6 },
+  { id: 'r_dragon', out: 'f_dragon', need: [['fish_dragon', 1], ['moonleaf', 3]], kind: 'cook', lv: 7 },
 ]
 
 // 채집 지점 (월드에 반짝이는 표시로 놓여요)
@@ -86,6 +105,8 @@ export const FURNITURE: Furniture[] = [
 
 // ───── 업적과 칭호 ─────
 export interface Achievement { id: string; name: string; desc: string; secret?: boolean; title?: string; titleBonus?: Partial<Record<'atk' | 'hp' | 'def' | 'crit', number>>; check(s: SaveData): boolean; progress?(s: SaveData): [number, number] }
+const fishN = (s: SaveData) => Object.values(s.fishDex ?? {}).reduce((a, f) => a + f.n, 0)
+const enhMax = (s: SaveData) => Math.max(0, ...Object.values(s.enh ?? {}))
 const kills = (s: SaveData, k?: string) => (k ? s.kills?.[k] ?? 0 : Object.values(s.kills ?? {}).reduce((a, b) => a + b, 0))
 const qDone = (s: SaveData, id: string) => s.quest > QUESTS.findIndex((q) => q.id === id)
 export const ACHIEVEMENTS: Achievement[] = [
@@ -143,6 +164,16 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_ch_story', name: '이야기 속 손님', desc: '서브 퀘스트 「설서인의 새 이야기」 완료', title: '서쪽에서 온 손님', titleBonus: { atk: 2, crit: 2 }, check: (s) => !!s.sideDone?.includes('s_ch_story') },
   { id: 'a_c5', name: '청하성의 그림자', desc: '5장을 끝냈어요', title: '청하성의 손님', check: (s) => s.quest > QUESTS.findIndex((q) => q.id === 'c5_end') },
   { id: 'a_villages', name: '방랑자', desc: '오르솔, 바람언덕, 갈매기 포구, 서리재를 모두 둘러봤어요', title: '방랑자', check: (s) => ['밀밭 마을 오르솔', '바람언덕 마을', '갈매기 포구', '산골 마을 서리재'].every((z) => s.zones?.includes(z)) },
+  { id: 'a_fish10', name: '물가의 사람', desc: '물고기 10마리를 낚아요', title: '낚시꾼', check: (s) => fishN(s) >= 10, progress: (s) => [fishN(s), 10] },
+  { id: 'a_fish100', name: '강태공', desc: '물고기 100마리를 낚아요', title: '강태공', titleBonus: { hp: 3 }, check: (s) => fishN(s) >= 100, progress: (s) => [fishN(s), 100] },
+  { id: 'a_fishdex', name: '어류학자', desc: '물고기 10종을 도감에 올려요', title: '어류학자', titleBonus: { hp: 2, def: 2 }, check: (s) => Object.keys(s.fishDex ?? {}).length >= 10, progress: (s) => [Object.keys(s.fishDex ?? {}).length, 10] },
+  { id: 'a_dragonkoi', name: '물의 왕의 보물', desc: '전설의 물고기를 낚았어요', secret: true, title: '용왕을 낚은 자', titleBonus: { atk: 3, hp: 3 }, check: (s) => !!s.fishDex?.dragonkoi },
+  { id: 'a_depth5', name: '균열 아래로', desc: '심연의 균열 5층까지 내려가요', title: '균열 탐사자', check: (s) => (s.depthBest ?? 0) >= 5, progress: (s) => [s.depthBest ?? 0, 5] },
+  { id: 'a_depth10', name: '빛이 닿지 않는 곳', desc: '심연의 균열 10층까지 내려가요', title: '심연을 걷는 자', titleBonus: { atk: 3 }, check: (s) => (s.depthBest ?? 0) >= 10, progress: (s) => [s.depthBest ?? 0, 10] },
+  { id: 'a_depth20', name: '끝없는 아래', desc: '심연의 균열 20층까지 내려가요', title: '심연의 주인', titleBonus: { atk: 5, def: 4 }, check: (s) => (s.depthBest ?? 0) >= 20, progress: (s) => [s.depthBest ?? 0, 20] },
+  { id: 'a_enh7', name: '단련된 칼날', desc: '무기를 +7까지 강화해요', title: '대장장이의 단골', titleBonus: { crit: 1 }, check: (s) => enhMax(s) >= 7, progress: (s) => [enhMax(s), 7] },
+  { id: 'a_enh10', name: '전설의 담금질', desc: '무기를 +10까지 강화해요', title: '불꽃을 다루는 자', titleBonus: { atk: 4, crit: 2 }, check: (s) => enhMax(s) >= 10, progress: (s) => [enhMax(s), 10] },
+  { id: 'a_streak7', name: '꾸준한 발걸음', desc: '7일 연속으로 들어와요', title: '성실한 모험가', titleBonus: { hp: 2 }, check: (s) => (s.daily?.streak ?? 0) >= 7, progress: (s) => [s.daily?.streak ?? 0, 7] },
   { id: 'a_e_all', name: '비밀을 캐는 자', desc: '숨겨진 비밀을 모두 찾았어요. 몸에 별빛이 맴돌아요', secret: true, title: '비밀을 캐는 자', titleBonus: { atk: 5, hp: 5, crit: 3 }, check: (s) => (s.eggs?.length ?? 0) >= 8 },
 ]
 

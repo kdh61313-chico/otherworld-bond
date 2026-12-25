@@ -173,6 +173,38 @@ export class Game implements EnemyHost, PlayerHost {
       isNight: () => this.isNight(), inDungeon: () => this.world.inDungeon(this.player.pos.x) || this.sys.inHome,
       addNode: (k, x, z, y) => this.sys.addNode(k, x, z, y), removeNode: (n) => this.sys.removeNode(n), setDialog: (on) => { this.dialogOpen = on },
       give: (id, n) => this.give(id, n), toast: (m) => this.toast(m), banner: (t, sub) => this.hud.banner(t, sub), lifeLv: () => lifeLevel(g0.save.life?.gather ?? 0),
+      bobber: (x, y, z) => {
+        const grp = new THREE.Group()
+        const top = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xd8302a, roughness: 0.5 }))
+        const bot = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.5 }))
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.3, 6), top.material); stick.position.y = 0.2
+        grp.add(top, bot, stick)
+        const ringM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false })
+        const ring = new THREE.Mesh(new THREE.RingGeometry(0.25, 0.32, 24), ringM); ring.rotation.x = -Math.PI / 2
+        const lineG = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()])
+        const line = new THREE.Line(lineG, new THREE.LineBasicMaterial({ color: 0xe8e4d8, transparent: true, opacity: 0.7 }))
+        grp.position.set(x, y, z); ring.position.set(x, y + 0.02, z)
+        this.scene.add(grp, ring, line)
+        const p = this.player
+        p.yaw = Math.atan2(x - p.pos.x, z - p.pos.z)
+        return {
+          update: (t, st, pull) => {
+            const dip = st === 'bite' ? -0.14 + Math.sin(t * 22) * 0.06 : st === 'reel' ? -0.08 + Math.sin(t * 14) * 0.05 + (pull - 0.5) * 0.1 : Math.sin(t * 2.2) * 0.03
+            grp.position.y = y + dip
+            grp.position.x = x + (st === 'reel' ? Math.sin(t * 3.1) * 0.35 : 0)
+            const k = (t * (st === 'wait' ? 0.6 : 1.6)) % 1
+            ring.scale.setScalar(1 + k * (st === 'wait' ? 2 : 4)); ringM.opacity = (1 - k) * (st === 'wait' ? 0.35 : 0.7)
+            ring.position.x = grp.position.x
+            const a = lineG.attributes.position as THREE.BufferAttribute
+            a.setXYZ(0, p.pos.x + Math.sin(p.yaw) * 0.6, p.pos.y + 1.6, p.pos.z + Math.cos(p.yaw) * 0.6); a.setXYZ(1, grp.position.x, grp.position.y + 0.3, grp.position.z); a.needsUpdate = true
+          },
+          remove: () => {
+            this.scene.remove(grp, ring, line)
+            for (const o of [top, bot, stick, ring, line] as THREE.Mesh[]) o.geometry.dispose()
+            ;(top.material as THREE.Material).dispose(); (bot.material as THREE.Material).dispose(); ringM.dispose(); (line.material as THREE.Material).dispose()
+          },
+        }
+      },
       onCatch: () => this.extras.progress('gather'), play: (a) => this.player.avatar.play(a, a === 'interact'), persist: () => this.persist(),
     })
     dailyHook.fn = (k) => this.extras.progress(k)
