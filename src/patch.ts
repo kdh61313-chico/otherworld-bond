@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.17.0', date: '2026-12', title: '호감도', code: 'FRIEND017',
+    notes: [
+      '주요 인물 12명(오르반, 레오나, 펠릭스, 실비아, 브람, 고든, 연무진, 백리환, 청운자, 하랄드, 은소하, 나디아)과 호감도를 쌓을 수 있어요',
+      '말을 걸면 「이야기하기 · 안부 묻기 · 선물하기」를 골라요. 안부와 선물은 하루에 한 번씩이에요. 퀘스트로 찾아갈 때는 바로 이야기가 시작돼요',
+      '사람마다 아주 좋아하는 것(♥♥), 좋아하는 것(♥), 싫어하는 것이 달라요. 한 번 준 물건은 반응이 기록돼요',
+      '♥가 오를 때마다 그 사람만의 새 이야기를 들려줘요. ♥3과 ♥5에는 선물을 받아요 (영웅 무기, 빛나는 알, 귀한 요리 등)',
+      '메뉴 → 호감도(情)에서 모두의 ♥와 알아낸 취향을 볼 수 있어요. 새 업적 「마음을 연 사이」, 「모두의 친구」',
+    ]
+  },
+  {
     ver: '0.16.0', date: '2026-12', title: '펫', code: 'PET016',
     notes: [
       '펫 8종이 생겼어요: 들여우, 얼룩 고양이, 이끼 거북, 말랑이, 눈부엉이, 설원 펭귄, 도깨비불, 아기 용 (전설)',
@@ -264,6 +274,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  FRIEND017: { gold: 1500, items: [['f_tea', 2], ['whetstone', 3], ['crystal', 2]], text: '0.17.0 호감도 업데이트 선물: 달빛잎 차 2개, 숫돌 3개, 보랏빛 수정 2개, 금화 1500' },
   PET016: { gold: 1000, items: [['pet_egg', 2], ['pet_egg_gold', 1]], text: '0.16.0 펫 업데이트 선물: 짐승 알 2개, 빛나는 알 1개, 금화 1000' },
   WINTER015: { gold: 2500, items: [['snowflake', 20], ['potion', 10]], text: '0.15.0 겨울 축제 선물: 금화 2500, 눈꽃 결정 20개, 회복약 10개' },
   COOK014: { gold: 3000, items: [['potion', 10], ['moonleaf', 5], ['herb', 10]], text: '0.14.0 업데이트 선물: 금화 3000, 회복약 10개, 달빛잎 5개, 약초 10개' },

@@ -177,6 +177,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_depth20', name: '끝없는 아래', desc: '심연의 균열 20층까지 내려가요', title: '심연의 주인', titleBonus: { atk: 5, def: 4 }, check: (s) => (s.depthBest ?? 0) >= 20, progress: (s) => [s.depthBest ?? 0, 20] },
   { id: 'a_enh7', name: '단련된 칼날', desc: '무기를 +7까지 강화해요', title: '대장장이의 단골', titleBonus: { crit: 1 }, check: (s) => enhMax(s) >= 7, progress: (s) => [enhMax(s), 7] },
   { id: 'a_enh10', name: '전설의 담금질', desc: '무기를 +10까지 강화해요', title: '불꽃을 다루는 자', titleBonus: { atk: 4, crit: 2 }, check: (s) => enhMax(s) >= 10, progress: (s) => [enhMax(s), 10] },
+  { id: 'a_aff1', name: '마음을 연 사이', desc: '한 사람과 호감도 ♥5가 돼요', title: '믿음직한 벗', titleBonus: { hp: 2 }, check: (s) => Object.values(s.aff ?? {}).some((r) => r.pts >= 40) },
+  { id: 'a_aff6', name: '모두의 친구', desc: '여섯 사람과 호감도 ♥5가 돼요', title: '대륙의 친구', titleBonus: { atk: 3, hp: 3, def: 2 }, check: (s) => Object.values(s.aff ?? {}).filter((r) => r.pts >= 40).length >= 6, progress: (s) => [Object.values(s.aff ?? {}).filter((r) => r.pts >= 40).length, 6] },
   { id: 'a_pet1', name: '첫 동료', desc: '알에서 펫을 깨워요', title: '짐승의 친구', check: (s) => Object.keys(s.pets?.own ?? {}).length >= 1 },
   { id: 'a_petall', name: '펫 수집가', desc: '펫 8종을 모두 만나요', title: '모든 짐승의 친구', titleBonus: { atk: 3, hp: 3 }, check: (s) => Object.keys(s.pets?.own ?? {}).length >= 8, progress: (s) => [Object.keys(s.pets?.own ?? {}).length, 8] },
   { id: 'a_dragonpet', name: '용의 보호자', desc: '아기 용을 깨웠어요', secret: true, title: '용을 기르는 자', titleBonus: { atk: 2, crit: 1 }, check: (s) => !!s.pets?.own.dragon },

@@ -77,6 +77,8 @@ export interface SaveData {
   fest?: { day?: string; days?: number; spent?: number; title?: boolean }
   festForce?: boolean
   pets?: { own: Record<string, number>; active?: string }
+  aff?: Record<string, { pts: number; chat?: string; gift?: string }>
+  affKnown?: Record<string, string[]>
   daily?: { day: string; tasks: { kind: 'kill' | 'elite' | 'gather' | 'trade' | 'event' | 'arena' | 'board' | 'craft' | 'bounty' | 'treasure' | 'depth'; need: number; text: string; got: number; done: boolean }[]; bonus: boolean; streak: number; login: boolean }
   treasure?: { x: number; z: number; cx: number; cz: number; hint: string }
   bounty?: { active?: string; done: string[]; week: number } // 모험가 길드 현상 수배

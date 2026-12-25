@@ -702,3 +702,5 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .fishing .fs-box { width: min(300px, 46vw); padding: 12px 14px; }
 .fishing .fs-help { font-size: 11px; }
 @media (max-height: 520px) { .fishing { padding: 0 2vw 0 0; } .fishing .fs-box { width: min(260px, 42vw); } }
+.affpage .srow > span.note { white-space: nowrap; margin-left: 10px; }
+.affpage .hearts { color: #ff8ab0; letter-spacing: 1px; }

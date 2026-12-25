@@ -8,6 +8,7 @@ import { Gathering } from './gathering'
 import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
+import { Affinity } from './affinity'
 import { lifeLevel } from '../content'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
@@ -178,6 +179,13 @@ export class Game implements EnemyHost, PlayerHost {
       persist: () => this.persist(),
     }, !!g0.save.festForce)
     this.world.colliders.push(...this.fest.colliders())
+    this.aff = new Affinity({
+      get save() { return g0.save }, talk: (l, d) => this.talk(l, d), choose: (t, n, r) => this.guilds.choose(t, n, r),
+      count: (id) => itemCount(g0.save, id), take: (id, n) => removeItem(g0.save, id, n), give: (id, n) => this.give(id, n),
+      giveGold: (n) => this.giveGold(n), giveWeapon: (r) => this.giveWeapon(r), banner: (t, sub) => this.hud.banner(t, sub), toast: (m) => this.toast(m),
+      heart: (id) => { const n = this.npcs.find((x) => x.id === id); if (n) { const v = n.pos.clone().setY(n.pos.y + 2); this.fx.embers(v, 0xff7aa8, 14, 0.5, 2.5, 1.2) } },
+      persist: () => this.persist(),
+    })
     this.pets = new Pets({
       get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
       count: (id) => itemCount(g0.save, id), take: (id, n) => removeItem(g0.save, id, n), giveGold: (n) => this.giveGold(n),
@@ -541,6 +549,8 @@ export class Game implements EnemyHost, PlayerHost {
   depth!: Depth
   fest!: Festival
   pets!: Pets
+  aff!: Affinity
+  private affBypass = false
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
     if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
@@ -1079,6 +1089,9 @@ export class Game implements EnemyHost, PlayerHost {
     ;(this.save.flags ??= {})['met_' + npc.id] = true
     npc.avatar.root.rotation.y = Math.atan2(this.player.pos.x - npc.pos.x, this.player.pos.z - npc.pos.z)
     const q = this.quest
+    if (!this.affBypass && this.aff?.has(npc.id) && !(q?.kind === 'talk' && q.target === npc.id)) {
+      return this.aff.menu(npc.id, () => { this.affBypass = true; try { this.talkTo(npc) } finally { this.affBypass = false } })
+    }
     if (npc.id === 'orban') {
       const hr = this.hour()
       if (hr >= 2 && hr < 4 && !this.save.eggs?.includes('e_owl') && !this.dialogOpen) {
@@ -1858,6 +1871,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'journal', label: '일지', icon: '誌' },
       { id: 'ach', label: '업적·칭호', icon: '功' },
       { id: 'codex', label: '도감', icon: '鑑' },
+      { id: 'aff', label: '호감도', icon: '情' },
       { id: 'pet', label: '펫', icon: '獸', badge: itemCount(s, 'pet_egg') + itemCount(s, 'pet_egg_gold') ? String(itemCount(s, 'pet_egg') + itemCount(s, 'pet_egg_gold')) : undefined },
       { id: 'mount', label: '탈것·집', icon: '馬' },
       { id: 'photo', label: '사진', icon: '影' },
@@ -1926,6 +1940,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'ach', label: '업적·칭호', html: () => achHtml(ctx) },
       { id: 'codex', label: '도감', html: () => codexHtml(ctx) },
       { id: 'pet', label: '펫', html: () => this.pets.html(esc) },
+      { id: 'aff', label: '호감도', html: () => this.aff.html(esc) },
       { id: 'mount', label: '탈것·집', html: () => mountHtml(ctx) },
       { id: 'patch', label: '패치 노트', html: () => patchHtml() },
       { id: 'adv', label: '전직', html: () => this.advHtml() },
