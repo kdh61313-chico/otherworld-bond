@@ -679,3 +679,21 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 }
 .dailypage .srow { display: grid; grid-template-columns: 1fr 70px 150px; align-items: center; gap: 10px; }
 .dailypage .srow .pbar { width: 100% !important; }
+
+/* 낚시 */
+.fishing { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12vh; touch-action: none; user-select: none; }
+.fishing .fs-box { background: rgba(14, 12, 10, 0.86); border: 1px solid rgba(227, 194, 122, 0.55); border-radius: 10px; padding: 14px 20px; width: min(460px, 92vw); text-align: center; box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+.fishing .fs-title { font-family: 'Song Myung', serif; font-size: 22px; color: #f0d79a; letter-spacing: .2em; }
+.fishing .fs-msg { margin: 8px 0; font-size: 16px; color: #e9e2d0; }
+.fishing.bite .fs-msg { color: #ffd23a; font-size: 22px; font-weight: 700; animation: fsBite .25s ease-in-out infinite alternate; }
+@keyframes fsBite { from { transform: translateY(0) } to { transform: translateY(-4px) } }
+.fishing .fs-game { display: flex; gap: 14px; justify-content: center; margin: 6px 0 10px; }
+.fishing .fs-game[hidden] { display: none; }
+.fishing .fs-bar { position: relative; width: 46px; height: 220px; background: linear-gradient(180deg, #123448, #0a1c28); border: 2px solid #c9a96a; border-radius: 8px; overflow: hidden; }
+.fishing .fs-zone { position: absolute; left: 2px; right: 2px; background: rgba(110, 220, 120, 0.55); border: 1px solid #b6f5a0; border-radius: 4px; }
+.fishing .fs-fish { position: absolute; left: 0; right: 0; text-align: center; font-size: 18px; color: #ffb35a; text-shadow: 0 0 6px #000; transition: color .1s; }
+.fishing .fs-fish.in { color: #fff27a; }
+.fishing .fs-prog { position: relative; width: 12px; height: 220px; background: #2a2520; border-radius: 6px; overflow: hidden; }
+.fishing .fs-prog i { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(0deg, #e0a030, #ffe080); }
+.fishing .fs-help { font-size: 12px; color: #b8ad95; line-height: 1.5; }
+@media (max-height: 520px) { .fishing { padding-bottom: 2vh; } .fishing .fs-bar, .fishing .fs-prog { height: 150px; } }

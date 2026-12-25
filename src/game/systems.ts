@@ -14,7 +14,9 @@ import type { Game } from './game'
 
 const BASE = import.meta.env.BASE_URL
 
-interface GatherNode { kind: NodeKind; pos: THREE.Vector3; mesh: THREE.Object3D; ready: number }
+const VEIN_G = new THREE.OctahedronGeometry(0.22), VEIN_M = new THREE.MeshStandardMaterial({ color: 0xc8a0ff, emissive: 0x5a2a90, roughness: 0.3 }), SPARK_G = new THREE.SphereGeometry(0.09, 8, 6)
+const SPARKLE = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.9, depthWrite: false })
+export interface GatherNode { kind: NodeKind; pos: THREE.Vector3; mesh: THREE.Object3D; ready: number; cell?: string }
 
 // 내 집: 도시와 멀리 떨어진 곳에 방 하나 (들어가면 그리로 옮겨요)
 export const HOME = { x: -60000, z: 0, w: 14, d: 12 } // 지도 밖 먼 곳
@@ -23,7 +25,7 @@ export const HOME_DOOR = SPOTS.home.clone()
 
 export class Systems {
   nodes: GatherNode[] = []
-  private nodeGroup = new THREE.Group()
+  nodeGroup = new THREE.Group()
   private mount: { id: string; root: THREE.Object3D; mixer: THREE.AnimationMixer | null; acts: Record<string, THREE.AnimationAction>; cur: string; height: number } | null = null
   private mountCache = new Map<string, Promise<{ obj: THREE.Object3D; clips: THREE.AnimationClip[] }>>()
   private achT = 0
@@ -47,32 +49,41 @@ export class Systems {
     addEventListener('keydown', (e) => { if (this.editing && !e.repeat && this.editKey(e.code)) { e.preventDefault(); e.stopImmediatePropagation() } }, true)
   }
 
-  // ───── 채집 ─────
-  private spawnNodes() {
-    let seed = 41
-    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-    const sparkle = new THREE.MeshBasicMaterial({ color: 0xfff2b0, transparent: true, opacity: 0.9, depthWrite: false })
-    const add = (kind: NodeKind, x: number, z: number) => {
-      const y = heightAt(x, z)
+  /** 채집 지점 하나를 만들어요 (들판 곳곳에 이어서 놓을 때도 써요) */
+  addNode(kind: NodeKind, x: number, z: number, y0?: number): GatherNode {
+    const sparkle = SPARKLE
+      const y = y0 ?? heightAt(x, z)
       const m = new THREE.Group()
       let body: THREE.Object3D
       if (kind === 'herb') body = src('nature.glb', 'Plant_1').clone()
       else if (kind === 'ore') {
         body = src('nature.glb', 'Rock_Medium_2').clone(); body.scale.setScalar(0.55)
-        const vein = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshStandardMaterial({ color: 0xc8a0ff, emissive: 0x5a2a90, roughness: 0.3 }))
+        const vein = new THREE.Mesh(VEIN_G, VEIN_M)
         vein.position.set(0.25, 0.55, 0.1); m.add(vein)
       } else {
         body = new THREE.Mesh(new THREE.CircleGeometry(1.6, 24), new THREE.MeshStandardMaterial({ color: 0x3f8fc0, transparent: true, opacity: 0.7, roughness: 0.1 }))
         body.rotation.x = -Math.PI / 2; body.position.y = 0.05
       }
       m.add(body)
-      const sp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), sparkle)
+      const sp = new THREE.Mesh(SPARK_G, sparkle)
       sp.position.y = 1.1; sp.name = 'spark'
       m.add(sp)
       m.position.set(x, y, z)
       this.nodeGroup.add(m)
-      this.nodes.push({ kind, pos: new THREE.Vector3(x, y, z), mesh: m, ready: 0 })
-    }
+      const node: GatherNode = { kind, pos: new THREE.Vector3(x, y, z), mesh: m, ready: 0 }
+      this.nodes.push(node)
+      return node
+      }
+
+  removeNode(n: GatherNode) {
+    this.nodeGroup.remove(n.mesh)
+    const i = this.nodes.indexOf(n); if (i >= 0) this.nodes.splice(i, 1)
+  }
+  // ───── 채집 ─────
+  private spawnNodes() {
+    let seed = 41
+    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    const add = (kind: NodeKind, x: number, z: number) => this.addNode(kind, x, z)
     const free = (x: number, z: number) => Math.hypot(x, z) > CITY_R + 10 && seaD(x, z) < -6 && pathDist(x, z) > 4 && Math.hypot(x - PLACES.portal.x, z - PLACES.portal.y) > 20
     for (let n = 0, t = 0; n < 70 && t < 3000; t++) {
       const x = BOUNDS.minX + 20 + rand() * (BOUNDS.maxX - BOUNDS.minX - 40), z = BOUNDS.minZ + 20 + rand() * (BOUNDS.maxZ - BOUNDS.minZ - 40)

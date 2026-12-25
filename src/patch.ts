@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.12.0', date: '2026-12', title: '물가와 들판', code: 'FISHING012',
+    notes: [
+      '낚시: 이제 바다·호수·강 어느 물가에서나 F로 낚시해요. 입질이 오면 재빨리 당기고, 꾹 눌러 초록 칸으로 물고기를 따라가요',
+      '물고기 15종: 물(바다·호수·강), 지역(설원·사막·늪·동쪽), 밤낮에 따라 잡히는 게 달라요. 아주 드물게 전설의 「용왕 잉어」도',
+      '도감에 물고기 칸이 생겼어요: 잡은 수와 최고 기록(cm)을 남겨요. 귀한 물고기는 비싸게 팔려요',
+      '약초·광석 채집 지점이 처음 지역뿐 아니라 대륙 어디에나 생겨요. 화산·설원·사막·높은 산은 광석이 많아요',
+      '버그: 게임을 불러올 때마다 탐험한 지도가 다시 까맣게 지워지던 문제를 고쳤어요',
+      '들판 사건이 저장돼요. 껐다 켜도 진행 중이던 사건이 다시 나타나요 (웨이브는 처음부터)',
+    ]
+  },
+  {
     ver: '0.11.0', date: '2026-12', title: '강화와 보물 지도', code: 'TREASURE011',
     notes: [
       '무기 강화: 마을 대장장이에게 말을 걸면 숫돌·금화로 무기를 +10까지 강화해요. +6부터는 실패하면 한 단계 내려가요 (무기가 부서지지는 않아요)',
@@ -213,6 +224,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  FISHING012: { gold: 3000, items: [['potion', 10], ['whetstone', 5]], text: '0.12.0 업데이트 선물: 금화 3000, 회복약 10개, 숫돌 5개' },
   TREASURE011: { gold: 5000, items: [['whetstone', 10], ['tmap', 2], ['potion', 10]], text: '0.11.0 업데이트 선물: 금화 5000, 숫돌 10개, 보물 지도 2장, 회복약 10개' },
   FIX0101: { gold: 2000, items: [['potion', 10]], text: '0.10.1 업데이트 선물: 금화 2000, 회복약 10개' },
   ARENA010: { gold: 6000, items: [['potion', 25], ['mutant_shard', 8]], text: '0.10.0 업데이트 선물: 금화 6000, 회복약 25개, 변이 조각 8개' },

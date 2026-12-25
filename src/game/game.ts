@@ -2,8 +2,10 @@ import { Guilds } from './guilds'
 import * as THREE from 'three'
 import { WATER_Y, safeZoneAt } from '../world/terrain'
 import type { Bounty } from './guilds'
-import { WorldEvents } from './events'
+import { WorldEvents, type FieldEventSave } from './events'
 import { Extras, dailyHook } from './extras'
+import { Gathering } from './gathering'
+import { lifeLevel } from '../content'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
@@ -145,6 +147,8 @@ export class Game implements EnemyHost, PlayerHost {
       giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), give: (id, n) => this.give(id, n),
       giveWeapon: (r) => this.giveWeapon(r), mark: () => {}, onSolved: () => this.extras?.progress('event'),
     })
+    this.events.pending = g0.save.fieldEvent as FieldEventSave | undefined
+    setTimeout(() => this.events.restore(), 3000)
     this.extras = new Extras({
       get save() { return g0.save }, toast: (m) => this.toast(m), banner: (t, sub) => this.hud.banner(t, sub),
       giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), give: (id, n) => this.give(id, n), giveWeapon: (r) => this.giveWeapon(r),
@@ -154,6 +158,13 @@ export class Game implements EnemyHost, PlayerHost {
       sparkle: (x, z) => { const v = new THREE.Vector3(x, this.world.groundAt(x, z) + 0.3, z); this.fx.embers(v, 0xffd76a, 10, 0.6, 2, 1.2); this.fx.ring(v, 0xffd76a, 1.6, 0.6) },
     })
     setTimeout(() => this.extras.login(), 4000)
+    this.gathering = new Gathering({
+      get save() { return g0.save }, time: () => this.time, playerPos: () => this.player.pos, groundAt: (x, z) => this.world.groundAt(x, z),
+      isNight: () => this.isNight(), inDungeon: () => this.world.inDungeon(this.player.pos.x) || this.sys.inHome,
+      addNode: (k, x, z, y) => this.sys.addNode(k, x, z, y), removeNode: (n) => this.sys.removeNode(n), setDialog: (on) => { this.dialogOpen = on },
+      give: (id, n) => this.give(id, n), toast: (m) => this.toast(m), banner: (t, sub) => this.hud.banner(t, sub), lifeLv: () => lifeLevel(g0.save.life?.gather ?? 0),
+      onCatch: () => this.extras.progress('gather'), play: (a) => this.player.avatar.play(a, a === 'interact'), persist: () => this.persist(),
+    })
     dailyHook.fn = (k) => this.extras.progress(k)
     this.side = new SideQuests({
       save: this.save,
@@ -465,6 +476,7 @@ export class Game implements EnemyHost, PlayerHost {
   // ═════ 길드: 현상 수배와 약탈자 ═════
   events!: WorldEvents
   extras!: Extras
+  gathering!: Gathering
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
     if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
@@ -1417,6 +1429,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (ri) cands.push({ d: 1, ...ri })
     const tv = this.travel?.interact(p)
     const dg = this.extras?.dig(); if (dg) cands.push({ d: 0.5, ...dg })
+    const fs = this.gathering?.shore(); if (fs) cands.push({ d: 3, ...fs })
     if (tv) cands.push(tv)
     const w = this.folk.near(p, 3.2)
     if (w) {
@@ -1994,7 +2007,8 @@ export class Game implements EnemyHost, PlayerHost {
     const p = this.player
     const pos = p.dead ? CITY_SPAWN : p.boat ? this.lastLand : p.pos
     this.save.pos = [pos.x, pos.y, pos.z]
-    this.save.fog = this.fog?.serialize()
+    if (this.fog) this.save.fog = this.fog.serialize()
+    if (this.events) this.save.fieldEvent = this.events.snapshot()
     writeSave(this.save)
   }
 
@@ -2068,6 +2082,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.events?.update(rawDt)
     this.arenaTick(rawDt)
     this.extras?.update(rawDt)
+    this.gathering?.update(rawDt)
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

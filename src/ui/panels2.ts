@@ -1,3 +1,4 @@
+import { fishDexHtml } from '../game/gathering'
 import { dailyHook } from '../game/extras'
 // 메뉴 판 (2): 장비, 업적·칭호, 도감, 일지, 친구·길드·우편, 생활, 탈것
 import { RARITY_COLOR, QUESTS, DIALOG, CHAPTERS } from '../data'
@@ -62,6 +63,7 @@ export function codexHtml(c: ExtraCtx) {
   const zones = new Set(s.zones)
   return `<div class="codex">
     <h4>몬스터</h4>${CODEX_ENEMIES.map((e) => k[e.kind] ? `<div class="cx"><b>${e.name}</b> <small class="note">처치 ${k[e.kind]}</small><p class="note">${e.desc}<br>사는 곳: ${e.where}</p></div>` : `<div class="cx un"><b>???</b><p class="note">아직 만나지 못했어요. 사는 곳: ${e.where}</p></div>`).join('')}
+    ${fishDexHtml(s)}
     <h4>인물</h4>${CODEX_PEOPLE.map((p) => s.flags?.['met_' + p.id] ? `<div class="cx"><b>${p.name}</b><p class="note">${p.desc}</p></div>` : `<div class="cx un"><b>???</b></div>`).join('')}
     <h4>비밀 <small class="note">${(s.eggs ?? []).length} / ${EGGS.length}</small></h4>${EGGS.filter((e) => s.eggs?.includes(e.id)).map((e) => `<div class="cx"><b>✦ ${e.name}</b><p class="note">${e.desc}</p></div>`).join('')}${EGGS.length > (s.eggs?.length ?? 0) ? `<div class="cx un"><b>??? × ${EGGS.length - (s.eggs?.length ?? 0)}</b><p class="note">아직 아무도 모르는 곳이 있어요.</p></div>` : ''}
     <h4>지역 <small class="note">${zones.size} / ${ZONES.length}</small></h4><div class="zl">${ZONES.map((z) => `<span class="${zones.has(z) ? 'on' : ''}">${zones.has(z) ? z : '???'}</span>`).join('')}</div>

@@ -27,7 +27,8 @@ export interface EventHost {
 }
 
 type Kind = 'rift' | 'caravan' | 'titan'
-interface Ev { kind: Kind; x: number; z: number; lv: number; name: string; t: number; wave: number; need: number; got: number; spawns: unknown[]; started: boolean }
+export interface FieldEventSave { kind: Kind; x: number; z: number; lv: number; name: string; t: number; tk?: EnemyKind }
+interface Ev { kind: Kind; x: number; z: number; lv: number; name: string; t: number; wave: number; need: number; got: number; spawns: unknown[]; started: boolean; tk?: EnemyKind }
 
 const TITANS: { kind: EnemyKind; name: string }[] = [
   { kind: 'golem', name: '떠도는 산맥 골렘' },
@@ -88,7 +89,7 @@ export class WorldEvents {
     this.n++
     const titan = TITANS[(Math.random() * TITANS.length) | 0]
     const name = kind === 'rift' ? '변이 균열' : kind === 'caravan' ? '습격당한 상단' : titan.name
-    this.cur = { kind, x: at.x, z: at.z, lv: kind === 'titan' ? lv + 4 : lv, name, t: EVENT_LIFE, wave: 0, need: 0, got: 0, spawns: [], started: false }
+    this.cur = { kind, x: at.x, z: at.z, lv: kind === 'titan' ? lv + 4 : lv, name, t: EVENT_LIFE, wave: 0, need: 0, got: 0, spawns: [], started: false, tk: titan.kind }
     const dir = this.dirName(at.x, at.z)
     const sub = kind === 'rift' ? `${dir}쪽 들판에 차원의 틈이 벌어졌어요. 변이체가 쏟아지기 전에 막으세요`
       : kind === 'caravan' ? `${dir}쪽 길에서 상단이 산적에게 습격당하고 있어요. 구해 주세요`
@@ -154,5 +155,20 @@ export class WorldEvents {
   }
 
   /** 시험용: 바로 하나 일으켜요 */
+  /** 저장용: 진행 중인 사건 (웨이브는 처음부터 다시) */
+  /** 불러오기 직후 아직 되살리기 전인 사건 (그사이 저장해도 잃지 않게) */
+  pending?: FieldEventSave
+  snapshot(): FieldEventSave | undefined {
+    const e = this.cur
+    if (!e) return this.pending
+    return e ? { kind: e.kind, x: e.x, z: e.z, lv: e.lv, name: e.name, t: Math.max(60, e.t), tk: e.tk } : undefined
+  }
+  restore(s = this.pending) {
+    this.pending = undefined
+    if (!s || this.cur) return
+    this.cur = { kind: s.kind, x: s.x, z: s.z, lv: s.lv, name: s.name, t: s.t, wave: 0, need: 0, got: 0, spawns: [], started: false, tk: s.tk }
+    this.h.mark(true)
+    if (s.kind === 'titan' && s.tk) { this.cur.started = true; this.cur.need = 1; this.cur.spawns.push(this.h.addNamed(s.tk, s.x, s.z, s.lv, { id: 'ev_titan', name: s.name, hp: 14, atk: 1.7, grow: 2.6 })) }
+  }
   force(kind?: Kind) { this.clear(); this.next = 0; this.forced = kind; this.update(0.01) }
 }
