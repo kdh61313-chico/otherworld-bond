@@ -7,6 +7,7 @@ import { Extras, dailyHook } from './extras'
 import { Gathering } from './gathering'
 import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
+import { Pets } from './pets'
 import { lifeLevel } from '../content'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
@@ -177,6 +178,12 @@ export class Game implements EnemyHost, PlayerHost {
       persist: () => this.persist(),
     }, !!g0.save.festForce)
     this.world.colliders.push(...this.fest.colliders())
+    this.pets = new Pets({
+      get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
+      count: (id) => itemCount(g0.save, id), take: (id, n) => removeItem(g0.save, id, n), giveGold: (n) => this.giveGold(n),
+      banner: (t, sub) => this.hud.banner(t, sub), toast: (m) => this.toast(m), recalc: () => this.player.recalc(),
+      sparkle: (p, c) => { this.fx.embers(p.clone().setY(p.y + 0.5), c, 24, 0.8, 4, 1.4); this.fx.ring(p, c, 3, 0.8); this.fx.pillar(p.clone(), c, 7, 1.4, 0.7) },
+    })
     if (this.fest.on) setTimeout(() => this.toast('겨울 축제가 열렸어요! 교역 도시 공원의 큰 트리를 찾아가 보세요 (1월 7일까지)'), 6000)
     this.gathering = new Gathering({
       get save() { return g0.save }, time: () => this.time, playerPos: () => this.player.pos, groundAt: (x, z) => this.world.groundAt(x, z),
@@ -533,6 +540,7 @@ export class Game implements EnemyHost, PlayerHost {
   gathering!: Gathering
   depth!: Depth
   fest!: Festival
+  pets!: Pets
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
     if (this.bountySpawn) this.enemies.removeSpawn(this.bountySpawn)
@@ -877,6 +885,8 @@ export class Game implements EnemyHost, PlayerHost {
     // 정예·희귀는 금화와 장비를 확실히 더 줘요
     if (r() < (e.rank === 'rare' ? 0.5 : e.rank === 'elite' ? 0.08 : 0.004)) this.give('tmap', 1)
     if (e.rank === 'elite') { this.giveGold(40 + e.lv * 6); this.giveWeapon(r() < 0.25 ? '영웅' : '희귀'); if (r() < 0.6) this.give('mutant_shard', 2) }
+    if (e.rank === 'rare' && r() < 0.4) this.give(r() < 0.3 ? 'pet_egg_gold' : 'pet_egg', 1)
+    if (e.rank === 'elite' && r() < 0.03) this.give('pet_egg', 1)
     if (e.rank === 'rare') { this.giveGold(200 + e.lv * 20); this.giveWeapon(r() < 0.35 ? '전설' : '영웅'); this.give('mutant_shard', 4); this.toast(`희귀 몬스터 「${e.def.name}」를 쓰러뜨렸어요!`) }
     if (k === 'wolf') {
       this.giveGold(3 + Math.floor(r() * 4))
@@ -1848,6 +1858,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'journal', label: '일지', icon: '誌' },
       { id: 'ach', label: '업적·칭호', icon: '功' },
       { id: 'codex', label: '도감', icon: '鑑' },
+      { id: 'pet', label: '펫', icon: '獸', badge: itemCount(s, 'pet_egg') + itemCount(s, 'pet_egg_gold') ? String(itemCount(s, 'pet_egg') + itemCount(s, 'pet_egg_gold')) : undefined },
       { id: 'mount', label: '탈것·집', icon: '馬' },
       { id: 'photo', label: '사진', icon: '影' },
       { id: 'set', label: '설정', icon: '設' },
@@ -1914,6 +1925,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'social', label: '친구·길드', html: () => socialHtml(ctx) },
       { id: 'ach', label: '업적·칭호', html: () => achHtml(ctx) },
       { id: 'codex', label: '도감', html: () => codexHtml(ctx) },
+      { id: 'pet', label: '펫', html: () => this.pets.html(esc) },
       { id: 'mount', label: '탈것·집', html: () => mountHtml(ctx) },
       { id: 'patch', label: '패치 노트', html: () => patchHtml() },
       { id: 'adv', label: '전직', html: () => this.advHtml() },
@@ -1926,7 +1938,7 @@ export class Game implements EnemyHost, PlayerHost {
       statsHtml: () => statsHtml(ctx),
       extra,
       start: shop ? 'shop' : start,
-      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a === 'tmap') { this.closeMenus(); this.extras.readMap(); return false } if (a === 'advpick') { const m = masterOf(v); this.toast(m ? `${m.name}을(를) 찾아가 시험을 통과해야 해요` : '스승을 찾아가세요'); return false } const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
+      act: (a, v) => { if (a.startsWith('adm_')) { this.adminAct(a, v); return true } if (a.startsWith('pet_')) { const r = this.pets.act(a, v); if (r) this.persist(); return r } if (a === 'tmap') { this.closeMenus(); this.extras.readMap(); return false } if (a === 'advpick') { const m = masterOf(v); this.toast(m ? `${m.name}을(를) 찾아가 시험을 통과해야 해요` : '스승을 찾아가세요'); return false } const r = panelAct(ctx, a, v, this.inTown, nearMerchant()) || extraAct(ctx, a, v, document.querySelector('.menu') as HTMLElement); if (r) this.persist(); return r },
       applySettings: (reload) => this.applySettings(reload),
       save: () => this.persist(),
       toTitle: () => { this.menuOpen = false; this.exit() },
@@ -2149,6 +2161,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.gathering?.update(rawDt)
     this.depth?.update(rawDt, this.time)
     this.fest?.update(rawDt)
+    this.pets?.update(rawDt)
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

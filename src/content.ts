@@ -1,4 +1,5 @@
 // 메뉴 콘텐츠 데이터: 방어구, 업적과 칭호, 도감, 생활(채집·제작·요리), 탈것, 가구
+import { petBonus } from './petdata'
 import { ITEMS, type ItemDef } from './items'
 import type { SaveData } from './save'
 import { QUESTS, type Rarity } from './data'
@@ -27,6 +28,8 @@ for (const [id, slot, name, rarity, st] of GEAR) {
 // ───── 생활 재료, 음식, 물약 ─────
 const ADD = (it: ItemDef) => { ITEMS[it.id] = it }
 ADD({ id: 'herb', name: '들풀', type: 'material', rarity: '일반', desc: '길가에서 캔 약초. 물약의 재료예요', price: 3 })
+ADD({ id: 'pet_egg', name: '짐승 알', type: 'material', rarity: '희귀', desc: '따뜻한 알. 메뉴 → 펫에서 부화하면 펫이 깨어나요', price: 50 })
+ADD({ id: 'pet_egg_gold', name: '빛나는 알', type: 'material', rarity: '영웅', desc: '금빛으로 빛나는 알. 희귀한 펫이 잘 나와요', price: 300 })
 ADD({ id: 'snowflake', name: '눈꽃 결정', type: 'material', rarity: '희귀', desc: '겨울 축제 동안 몬스터가 떨어뜨리는 녹지 않는 눈송이. 공원의 눈꽃 요정 루미에게 가져가면 선물로 바꿔 줘요', price: 5 })
 ADD({ id: 'moonleaf', name: '달빛잎', type: 'material', rarity: '고급', desc: '숲 그늘에서만 자라는 약초', price: 12 })
 ADD({ id: 'ore', name: '철광석', type: 'material', rarity: '일반', desc: '바위에서 캔 쇳돌', price: 5 })
@@ -174,6 +177,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_depth20', name: '끝없는 아래', desc: '심연의 균열 20층까지 내려가요', title: '심연의 주인', titleBonus: { atk: 5, def: 4 }, check: (s) => (s.depthBest ?? 0) >= 20, progress: (s) => [s.depthBest ?? 0, 20] },
   { id: 'a_enh7', name: '단련된 칼날', desc: '무기를 +7까지 강화해요', title: '대장장이의 단골', titleBonus: { crit: 1 }, check: (s) => enhMax(s) >= 7, progress: (s) => [enhMax(s), 7] },
   { id: 'a_enh10', name: '전설의 담금질', desc: '무기를 +10까지 강화해요', title: '불꽃을 다루는 자', titleBonus: { atk: 4, crit: 2 }, check: (s) => enhMax(s) >= 10, progress: (s) => [enhMax(s), 10] },
+  { id: 'a_pet1', name: '첫 동료', desc: '알에서 펫을 깨워요', title: '짐승의 친구', check: (s) => Object.keys(s.pets?.own ?? {}).length >= 1 },
+  { id: 'a_petall', name: '펫 수집가', desc: '펫 8종을 모두 만나요', title: '모든 짐승의 친구', titleBonus: { atk: 3, hp: 3 }, check: (s) => Object.keys(s.pets?.own ?? {}).length >= 8, progress: (s) => [Object.keys(s.pets?.own ?? {}).length, 8] },
+  { id: 'a_dragonpet', name: '용의 보호자', desc: '아기 용을 깨웠어요', secret: true, title: '용을 기르는 자', titleBonus: { atk: 2, crit: 1 }, check: (s) => !!s.pets?.own.dragon },
   { id: 'a_winter', name: '겨울 축제', desc: '겨울 축제에서 눈꽃 결정을 100개 교환했어요', title: '눈꽃의 친구', titleBonus: { hp: 3, def: 2 }, check: (s) => !!s.fest?.title },
   { id: 'a_streak7', name: '꾸준한 발걸음', desc: '7일 연속으로 들어와요', title: '성실한 모험가', titleBonus: { hp: 2 }, check: (s) => (s.daily?.streak ?? 0) >= 7, progress: (s) => [s.daily?.streak ?? 0, 7] },
   { id: 'a_e_all', name: '비밀을 캐는 자', desc: '숨겨진 비밀을 모두 찾았어요. 몸에 별빛이 맴돌아요', secret: true, title: '비밀을 캐는 자', titleBonus: { atk: 5, hp: 5, crit: 3 }, check: (s) => (s.eggs?.length ?? 0) >= 8 },
@@ -227,6 +233,8 @@ export function extraMods(s: SaveData) {
     const b = ITEMS[s.food.id]?.buff
     if (b) { m.hp += b.hp ?? 0; m.atk += b.atk ?? 0; m.regen += b.regen ?? 0; m.mp += b.mp ?? 0 }
   }
+  const pb = petBonus(s)
+  m.atk += pb.atk ?? 0; m.hp += pb.hp ?? 0; m.def += pb.def ?? 0; m.crit += pb.crit ?? 0; m.regen += pb.regen ?? 0; m.mp += pb.mp ?? 0
   const t = ACHIEVEMENTS.find((a) => a.id === s.title)?.titleBonus
   if (t) { m.atk += t.atk ?? 0; m.hp += t.hp ?? 0; m.def += t.def ?? 0; m.crit += t.crit ?? 0 }
   return m

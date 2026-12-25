@@ -122,6 +122,7 @@ export class Depth {
       this.h.giveWeapon(f >= 15 ? (Math.random() < 0.4 ? '전설' : '영웅') : f >= 10 ? '영웅' : Math.random() < 0.3 ? '영웅' : '희귀')
       this.h.give('whetstone', 2); this.h.give('mutant_shard', 3)
       if (Math.random() < 0.5) this.h.give('tmap', 1)
+      this.h.give(f >= 10 && Math.random() < 0.5 ? 'pet_egg_gold' : 'pet_egg', 1)
     } else if (Math.random() < 0.25) this.h.give('whetstone', 1)
     this.h.onFloor()
     if (f > (s.depthBest ?? 0)) { s.depthBest = f; this.h.toast(`새 기록! ${f}층`) }

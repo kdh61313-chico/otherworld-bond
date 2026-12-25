@@ -33,6 +33,7 @@ const EXCHANGE: { need: number; label: string; sub: string; run: (h: FestHost) =
   { need: 10, label: '회복약 5개', sub: '눈꽃 결정 10개', run: (h) => h.give('potion', 5) },
   { need: 25, label: '숫돌 5개 + 변이 조각 3개', sub: '눈꽃 결정 25개', run: (h) => { h.give('whetstone', 5); h.give('mutant_shard', 3) } },
   { need: 40, label: '용왕 수라상 재료 (달빛잎 3개 + 금화 1500)', sub: '눈꽃 결정 40개', run: (h) => { h.give('moonleaf', 3); h.giveGold(1500) } },
+  { need: 30, label: '빛나는 알 (희귀 펫이 잘 나와요)', sub: '눈꽃 결정 30개', run: (h) => h.give('pet_egg_gold', 1) },
   { need: 60, label: '영웅 무기 상자', sub: '눈꽃 결정 60개', run: (h) => h.giveWeapon('영웅') },
   { need: 150, label: '전설 무기 상자', sub: '눈꽃 결정 150개', run: (h) => h.giveWeapon('전설') },
 ]

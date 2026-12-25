@@ -3,6 +3,17 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.16.0', date: '2026-12', title: '펫', code: 'PET016',
+    notes: [
+      '펫 8종이 생겼어요: 들여우, 얼룩 고양이, 이끼 거북, 말랑이, 눈부엉이, 설원 펭귄, 도깨비불, 아기 용 (전설)',
+      '「짐승 알」과 「빛나는 알」을 메뉴 → 펫에서 부화해요. 빛나는 알은 희귀·전설 펫이 잘 나와요',
+      '알은 희귀 몬스터(자주), 정예 몬스터(가끔), 심연의 균열 5층마다의 우두머리, 겨울 축제 교환(빛나는 알)에서 얻어요',
+      '데리고 다니는 펫은 주인공 곁을 졸졸 따라다니고, 펫마다 공격력·체력·방어력·치명타 같은 보너스를 줘요',
+      '같은 펫이 또 나오면 레벨이 올라요 (최대 5레벨, 보너스 3배). 이미 5레벨이면 금화로 바꿔 줘요',
+      '새 업적: 첫 동료, 펫 수집가 (8종), 숨겨진 업적 하나',
+    ]
+  },
+  {
     ver: '0.15.0', date: '2026-12', title: '겨울 축제', code: 'WINTER015',
     notes: [
       '12월 15일부터 1월 7일까지 겨울 축제가 열려요. 교역 도시 「물빛 공원」에 별과 전구가 반짝이는 큰 트리, 눈사람, 선물 상자가 생기고 눈이 내려요',
@@ -253,6 +264,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  PET016: { gold: 1000, items: [['pet_egg', 2], ['pet_egg_gold', 1]], text: '0.16.0 펫 업데이트 선물: 짐승 알 2개, 빛나는 알 1개, 금화 1000' },
   WINTER015: { gold: 2500, items: [['snowflake', 20], ['potion', 10]], text: '0.15.0 겨울 축제 선물: 금화 2500, 눈꽃 결정 20개, 회복약 10개' },
   COOK014: { gold: 3000, items: [['potion', 10], ['moonleaf', 5], ['herb', 10]], text: '0.14.0 업데이트 선물: 금화 3000, 회복약 10개, 달빛잎 5개, 약초 10개' },
   ABYSS013: { gold: 4000, items: [['potion', 15], ['whetstone', 5], ['mutant_shard', 5]], text: '0.13.0 업데이트 선물: 금화 4000, 회복약 15개, 숫돌 5개, 변이 조각 5개' },
