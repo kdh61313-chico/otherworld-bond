@@ -9,6 +9,7 @@ import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
 import { Affinity } from './affinity'
+import { Race, RACE_NPC } from './race'
 import { lifeLevel } from '../content'
 import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
@@ -185,6 +186,12 @@ export class Game implements EnemyHost, PlayerHost {
       giveGold: (n) => this.giveGold(n), giveWeapon: (r) => this.giveWeapon(r), banner: (t, sub) => this.hud.banner(t, sub), toast: (m) => this.toast(m),
       heart: (id) => { const n = this.npcs.find((x) => x.id === id); if (n) { const v = n.pos.clone().setY(n.pos.y + 2); this.fx.embers(v, 0xff7aa8, 14, 0.5, 2.5, 1.2) } },
       persist: () => this.persist(),
+    })
+    this.race = new Race({
+      get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
+      riding: () => !!this.player.ride, toast: (m) => this.toast(m), banner: (t, sub) => this.hud.banner(t, sub), talk: (l, d) => this.talk(l, d),
+      choose: (t, n, r) => this.guilds.choose(t, n, r), giveGold: (n) => this.giveGold(n), give: (id, n) => this.give(id, n), giveWeapon: (r) => this.giveWeapon(r),
+      burst: (p, c) => { this.fx.burst(p, c, 2.6, 0.5); this.fx.ring(p, c, 4, 0.5) }, persist: () => this.persist(),
     })
     this.pets = new Pets({
       get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
@@ -366,6 +373,7 @@ export class Game implements EnemyHost, PlayerHost {
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     // 시즌 2: 설원 족장, 제국 조사관, 사막 정보상
     mk('depth', '균열 감시자 세라', { model: 1, body: 'f', style: 'peasant', hairStyle: 3, hair: '#d8d0e8', skin: '#f0dcd0', outfit: '#3a2a5a', height: 1.0, acc: { hood: true, belt: true }, colors: { top: '#3a2a5a', legs: '#2a2038', acc: '#9a7aff' } } as Look, 19, 17.5, -1.2, undefined, 'look')
+    mk('race', '경주 관리인 타냐', { model: 1, body: 'f', style: 'ranger', hairStyle: 1, hair: '#c86a2a', skin: '#f0d0b8', outfit: '#2a5a3a', height: 1.0, acc: { belt: true, bracer: true } } as Look, RACE_NPC.x, RACE_NPC.z, Math.PI)
     if (festivalOn() || this.save?.festForce) mk('fest', '눈꽃 요정 루미', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#f4f0ff', skin: '#f8e4dc', outfit: '#c8283a', height: 0.94, acc: { hood: true, belt: true }, colors: { top: '#c8283a', bottom: '#f4f0e8' } } as Look, FEST_NPC.x, FEST_NPC.z, 2.2)
     mk('arena', '투기장 관리인 볼크', { model: 0, body: 'm', style: 'ranger', hairStyle: 0, beard: true, hair: '#2a1a14', skin: '#d8a888', outfit: '#6a2a22', height: 1.12, acc: { pauldron: true, bracer: true, belt: true } } as Look, 16, 10, -1.2, { name: '투기장 도끼', kind: 'heavy', range: 2.4, speed: 0.8, power: 1.3 }, 'fold')
     mk('harald', '하랄드 아이스베인', { model: 0, body: 'm', style: 'ranger', hairStyle: 4, beard: true, hair: '#c8b8a0', skin: '#f0d0b8', outfit: '#5a4a3a', height: 1.14, acc: { pauldron: true, belt: true, hat: 7 }, colors: { top: '#6a5440', legs: '#3a3028', acc: '#e8e0d0' } } as Look, -890, -6915, 0, { name: '얼음 도끼', kind: 'heavy', range: 2.6, speed: 0.8, power: 1.3 } as Parameters<Avatar['setWeapon']>[0], 'fold')
@@ -550,6 +558,7 @@ export class Game implements EnemyHost, PlayerHost {
   fest!: Festival
   pets!: Pets
   aff!: Affinity
+  race!: Race
   private affBypass = false
   private bountySpawn: unknown = null
   private spawnBounty(b: Bounty) {
@@ -1064,6 +1073,8 @@ export class Game implements EnemyHost, PlayerHost {
   }
 
   questMarker(): THREE.Vector2 | null {
+    const rt = this.race?.target()
+    if (rt) return new THREE.Vector2(rt.x, rt.z)
     const q = this.quest
     if (!q) return null
     if (q.id === 'boss') return this.world.inDungeon(this.player.pos.x) ? null : PLACES.den.clone()
@@ -1194,6 +1205,7 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (npc.id === 'arena') return this.arenaTalk()
     if (npc.id === 'fest') return this.fest.talk()
+    if (npc.id === 'race') return this.race.talk()
     if (npc.id === 'depth') return this.save.quest <= QI('boss') ? this.talk(['세라: 균열은 위험해요. 사냥꾼의 굴 우두머리를 쓰러뜨린 모험가만 들여보내요.']) : this.depth.talk('세라')
     if (npc.id === 'harald') {
       if (q?.id === 'c8_harald') return this.talk(DIALOG.c8_harald, () => this.advance2())
@@ -2177,6 +2189,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.depth?.update(rawDt, this.time)
     this.fest?.update(rawDt)
     this.pets?.update(rawDt)
+    this.race?.update(rawDt)
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

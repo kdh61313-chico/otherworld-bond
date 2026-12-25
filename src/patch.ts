@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.18.0', date: '2026-12', title: '들판 경주', code: 'RACE018',
+    notes: [
+      '교역 도시 북문 밖에 「경주 관리인 타냐」가 생겼어요. 탈것을 타고 말을 걸면 들판 경주를 시작해요',
+      '도시 북쪽 들판을 크게 도는 코스에 빛나는 고리 12개가 떠요. 지금 가야 할 고리는 밝게 빛나고 하늘로 빛기둥이 솟아요. 나침반도 고리를 가리켜요',
+      '기록에 따라 금·은·동 메달. 처음 딴 메달마다 보상(금화 1500, 짐승 알, 영웅 무기와 칭호 「바람을 가르는 자」)을 받고, 하루 처음 완주하면 금화 400을 더 받아요',
+      '탈것에서 내리거나 제한 시간을 넘기면 경주가 끝나요. 최고 기록이 남아요',
+    ]
+  },
+  {
     ver: '0.17.0', date: '2026-12', title: '호감도', code: 'FRIEND017',
     notes: [
       '주요 인물 12명(오르반, 레오나, 펠릭스, 실비아, 브람, 고든, 연무진, 백리환, 청운자, 하랄드, 은소하, 나디아)과 호감도를 쌓을 수 있어요',
@@ -274,6 +283,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  RACE018: { gold: 2000, items: [['f_stew', 3], ['potion', 5]], text: '0.18.0 경주 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 회복약 5개' },
   FRIEND017: { gold: 1500, items: [['f_tea', 2], ['whetstone', 3], ['crystal', 2]], text: '0.17.0 호감도 업데이트 선물: 달빛잎 차 2개, 숫돌 3개, 보랏빛 수정 2개, 금화 1500' },
   PET016: { gold: 1000, items: [['pet_egg', 2], ['pet_egg_gold', 1]], text: '0.16.0 펫 업데이트 선물: 짐승 알 2개, 빛나는 알 1개, 금화 1000' },
   WINTER015: { gold: 2500, items: [['snowflake', 20], ['potion', 10]], text: '0.15.0 겨울 축제 선물: 금화 2500, 눈꽃 결정 20개, 회복약 10개' },
