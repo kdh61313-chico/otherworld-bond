@@ -30,7 +30,7 @@ import { ADV1, ADV2, ADV1_LEVEL, ADV2_LEVEL, ADV_CORE_DESC, adv1Of, adv1Options,
 import { Fog } from './fog'
 import { patchHtml, GIFT_CODES, isAdminCode } from '../patch'
 import { itemIcon } from '../ui/icons'
-import { ITEMS, addItem, removeItem, itemCount, weaponsFor } from '../items'
+import { ITEMS, addItem, removeItem, itemCount, weaponsFor, UNIQUES } from '../items'
 import { RARITY_COLOR, type Rarity } from '../data'
 import { Hud } from '../ui/hud'
 import { TouchControls } from '../ui/touch'
@@ -893,6 +893,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (!list.length) return
     const pick = list[Math.floor(Math.random() * list.length)]
     this.give(pick.id, 1, from)
+    if (pick.uniq) { this.hud.banner(`전설 무기 「${pick.name}」`, `고유 효과 「${UNIQUES[pick.uniq].name}」 — ${UNIQUES[pick.uniq].desc}`); this.fx.pillar(this.player.pos, 0xffb347, 8, 1.0, 0.4) }
     this.hint('inv', '새 무기를 얻었어요! 메뉴(Tab)의 인벤토리에서 바꿔 낄 수 있어요')
   }
 

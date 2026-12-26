@@ -1,7 +1,7 @@
 import { enhName, enhOf, enhBonus } from '../game/extras'
 // 게임 메뉴 안의 판: 가방, 능력치, 스킬 트리, 퀘스트, 상점
 import { JOBS, RACES, RARITY_COLOR, QUESTS, XP_TABLE, type JobId } from '../data'
-import { ITEMS, addItem, removeItem } from '../items'
+import { ITEMS, addItem, removeItem, UNIQUES } from '../items'
 import { advBranches, adv1Of, adv2Of, className, ultName, ADV1_LEVEL } from '../classes'
 import { STAT_INFO, JOB_TREES, COMMON_TREE, RACE_TREE, nodeById, type StatKey, type Branch, type TreeNode } from '../progress'
 import type { SaveData } from '../save'
@@ -49,6 +49,7 @@ export function bagHtml(c: PanelCtx) {
     detail = `<div class="dhead">${itemIcon(it.id, 'big')}<h3 style="color:${RARITY_COLOR[it.rarity]}">${esc(it.type === 'weapon' ? enhName(s, it.id) : it.name)}</h3>${it.type === 'weapon' && enhOf(s, it.id) ? `<p class="note">강화 +${enhOf(s, it.id)}: 공격력 +${enhBonus(enhOf(s, it.id)).atk}%${enhBonus(enhOf(s, it.id)).crit ? ` · 치명타 +${enhBonus(enhOf(s, it.id)).crit.toFixed(1)}%p` : ''}</p>` : ''}</div>
       <p class="note">${it.rarity} · ${it.type === 'weapon' ? `${job?.name} ${job?.weapons[it.slot!].name}` : it.type === 'material' ? '재료' : '소모품'}</p>
       <p>${esc(it.desc)}</p>
+      ${it.uniq ? `<p class="uniq">✦ 고유 효과 「${UNIQUES[it.uniq].name}」 — ${UNIQUES[it.uniq].desc}</p>` : ''}
       ${it.type === 'weapon' ? `<table class="cmp">${cmp('atk', '공격력')}${cmp('spd', '공격 속도')}${cmp('crit', '치명타')}${cmp('hp', '체력')}</table>
         ${it.job !== s.job ? '<p class="note">다른 직업의 무기예요. 상인에게 팔 수 있어요.</p>'
           : `<div class="row">${[0, 1].map((k) => s.equip[k] === it.id ? `<span class="note">무기 칸 ${k + 1}에 들고 있어요 </span>` : `<button class="btn ${k === s.weapon ? 'primary' : ''}" data-act="equip" data-v="${k}:${it.id}">칸 ${k + 1}에 착용</button>`).join(' ')}</div>

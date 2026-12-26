@@ -180,6 +180,9 @@ export class Player {
     const m = this.mods
     if (this.skillWin > 0) dmg *= 1 + m.skillDmg / 100
     if (m.cores.has('execute') && e.hp < e.maxHp * 0.3) dmg *= 1.6
+    const uq = this.item?.uniq
+    if (uq === 'execute' && e.hp < e.maxHp * 0.3) dmg *= 1.25
+    if (uq === 'giant' && (e.rank !== 'normal' || e.def.kind === 'boss')) dmg *= 1.2
     if (m.cores.has('bloodRage') && this.hp < this.maxHp / 2) dmg *= 1.25
     if (this.lastStandT > 0) dmg *= 1.5
     if (this.ultBoostT > 0) dmg *= ultPower(this.save.adv1, this.save.adv2)
@@ -199,6 +202,14 @@ export class Player {
     if (this.skillWin > 0 && m.cores.has('elemSword')) { const c = [0xff7a3a, 0x8fd8ff, 0xc8d8ff][Math.floor(Math.random() * 3)]; this.rawHit(e, 0.3, c) }
     if (this.skillWin > 0 && m.cores.has('holyThunder')) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.01)
     if (m.cores.has('lifesteal')) this.hp = Math.min(this.maxHp, this.hp + dmg * 0.06)
+    if (uq === 'vamp') this.hp = Math.min(this.maxHp, this.hp + dmg * 0.04)
+    if (uq === 'gale' && e.dead) { this.galeT = 4; this.host.fx.ring(this.pos, 0x9fe8c8, 2.2, 0.35) }
+    if (uq === 'burn' && Math.random() < 0.25) for (const k of [1, 2, 3]) this.later(k, () => this.rawHit(e, 0.1, 0xff7a3a, '업화'))
+    if (uq === 'chain' && crit) {
+      let best: Enemy | null = null, bd = 8
+      for (const o of this.host.enemies.enemies) { if (o === e || o.dead) continue; const d = Math.hypot(o.pos.x - e.pos.x, o.pos.z - e.pos.z); if (d < bd) { bd = d; best = o } }
+      if (best) { this.host.fx.pillar(best.pos, 0xbfd8ff, 5, 0.3, 0.2); this.rawHit(best, 0.6, 0xbfd8ff, '연쇄') }
+    }
     const at = e.pos.clone().setY(e.pos.y + 1.6 * e.def.scale)
     this.host.fx.number(at, String(dmg), crit ? 'crit' : 'dmg')
     // 맞은 자리: 적 몸에서 나를 향한 쪽에 불꽃
@@ -221,6 +232,7 @@ export class Player {
   private wolfT = 0; private heavenT = 0; private heavenTick = 0
   private lastSkill = -1; private lastSkillT = 0; private seq: number[] = []
   private basicHits = 0
+  galeT = 0
   // 직접 피해(핵심 능력에서 쓰는 추가 피해, 다시 핵심 능력을 부르지 않아요)
   private rawHit(e: Enemy, mult: number, color: number, label?: string) {
     if (e.dead) return
@@ -252,6 +264,7 @@ export class Player {
   private advUpdate(dt: number) {
     this.lastStandCd -= dt; this.lastStandT -= dt; this.shieldT -= dt; this.shieldCd -= dt
     this.absorbT -= dt; this.elixirT -= dt; this.ultBoostT -= dt; this.lastSkillT -= dt; this.sinceAtk += dt
+    if (this.galeT > 0) this.galeT -= dt
     this.stillT = this.moveSpeed < 0.3 && this.lockT <= 0 ? this.stillT + dt : 0
     if (this.has('meditate') && this.stillT > 2 && this.stillT - dt <= 2) this.host.fx.ring(this.pos, 0xffe8a0, 1.6, 0.6)
     if (this.has('whiteLotus') && this.inCombatT > 0) this.hp = Math.min(this.maxHp, this.hp + this.maxHp * 0.01 * dt)
@@ -1030,6 +1043,7 @@ export class Player {
     // 이동
     const move = control ? this.moveDir(input.move.x, input.move.y) : new THREE.Vector3()
     let speed = this.spd
+    if (this.galeT > 0) speed *= 1.25
     if (this.lockT > 0) speed *= 0.3
     if (this.guardT > 0) speed *= 0.6
     this.gliding = !this.onGround && this.doubleUsed && this.vy < 0 && control && input.isHeld('jump')

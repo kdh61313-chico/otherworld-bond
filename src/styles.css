@@ -711,3 +711,4 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .race-hud span { font-size: 13px; }
 .race-hud small { font-size: 11px; opacity: .75; }
 .codex .rs { color: #ffd76a; letter-spacing: 1px; }
+.uniq { color: #ffb347; font-weight: 600; margin: 4px 0; }

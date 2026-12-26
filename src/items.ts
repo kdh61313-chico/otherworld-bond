@@ -20,7 +20,20 @@ export interface ItemDef {
   crit?: number // 치명타 확률 +%p
   hp?: number // 체력 +%
   price?: number
+  uniq?: UniqId // 전설 무기의 고유 효과
 }
+
+// 전설 무기 고유 효과
+export type UniqId = 'vamp' | 'chain' | 'execute' | 'gale' | 'burn' | 'giant'
+export const UNIQUES: Record<UniqId, { name: string; desc: string }> = {
+  vamp: { name: '피의 갈증', desc: '준 피해의 4%만큼 체력을 회복해요' },
+  chain: { name: '연쇄 번개', desc: '치명타가 터지면 가까운 다른 적에게 번개가 튀어요 (공격력 60%)' },
+  execute: { name: '처단', desc: '체력이 30% 아래인 적에게 피해 +25%' },
+  gale: { name: '질풍', desc: '적을 쓰러뜨리면 4초 동안 이동 속도 +25%' },
+  burn: { name: '업화', desc: '때릴 때 25% 확률로 적을 3초 동안 불태워요' },
+  giant: { name: '거인 사냥', desc: '우두머리·정예·희귀 몬스터에게 피해 +20%' },
+}
+const UNIQ_ORDER: UniqId[] = ['vamp', 'chain', 'execute', 'gale', 'burn', 'giant']
 
 const TIERS: { rarity: Rarity; atk: number; spd: number; crit: number; hp: number; price: number }[] = [
   { rarity: '일반', atk: 0, spd: 0, crit: 0, hp: 0, price: 20 },
@@ -51,6 +64,7 @@ for (const job of JOB_ORDER) {
       ITEMS[id] = {
         id, name: pre + l.name, type: 'weapon', rarity: t.rarity, job, slot: slot as 0 | 1, look: li,
         atk: t.atk, spd: t.spd, crit: t.crit, hp: t.hp, price: t.price,
+        uniq: t.rarity === '전설' ? UNIQ_ORDER[(JOB_ORDER.indexOf(job) * 2 + slot * 3 + i) % UNIQ_ORDER.length] : undefined,
         desc: `${JOBS[job].name}의 ${w.name}${pre ? ' (명장이 다시 벼린 상위 무기)' : ''}`,
       }
     }
