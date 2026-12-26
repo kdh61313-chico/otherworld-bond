@@ -55,6 +55,20 @@ const DPOOL: { kind: DKind; need: number; text: string }[] = [
   { kind: 'treasure', need: 1, text: '보물 지도의 보물 하나 파내기' },
   { kind: 'depth', need: 3, text: '심연의 균열 3개 층 정리하기' },
 ]
+const WPOOL: { kind: DKind; need: number; text: string }[] = [
+  { kind: 'kill', need: 300, text: '몬스터 300마리 쓰러뜨리기' },
+  { kind: 'elite', need: 12, text: '정예·희귀 몬스터 12마리 쓰러뜨리기' },
+  { kind: 'gather', need: 60, text: '약초·광석·물고기 60번 얻기' },
+  { kind: 'trade', need: 5, text: '상인 길드 교역 5번 하기' },
+  { kind: 'event', need: 5, text: '들판 사건 5개 해결하기' },
+  { kind: 'arena', need: 10, text: '투기장에서 한 번에 10판 넘기기' },
+  { kind: 'board', need: 10, text: '의뢰 게시판 의뢰 10개 끝내기' },
+  { kind: 'craft', need: 12, text: '제작이나 요리 12번 하기' },
+  { kind: 'treasure', need: 3, text: '보물 지도의 보물 3개 파내기' },
+  { kind: 'depth', need: 15, text: '심연의 균열 15개 층 정리하기' },
+]
+// 이번 주 월요일 날짜가 주간 과제의 열쇠예요
+const weekKey = () => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` }
 const dayKey = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}` }
 function seeded(seed: string) { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296 }
 
@@ -119,9 +133,41 @@ export class Extras {
     this.h.toast(`출석 ${d.streak}일째! 금화 ${g}${d.streak % 7 === 0 ? ' · 숫돌 3개 · 보물 지도' : ''}`)
     this.h.persist()
   }
+  // ═════ 주간 과제 ═════
+  private weekly() {
+    const s = this.s, k = weekKey()
+    if (s.weekly?.week !== k) {
+      const r = seeded('w' + k + s.name), pool = WPOOL.slice(), picks: typeof WPOOL = []
+      while (picks.length < 4) picks.push(pool.splice((r() * pool.length) | 0, 1)[0])
+      s.weekly = { week: k, tasks: picks.map((p) => ({ kind: p.kind, need: p.need, text: p.text, got: 0, done: false })), bonus: false }
+    }
+    return s.weekly!
+  }
+  private weeklyProgress(kind: DKind, n: number): boolean {
+    const w = this.weekly()
+    let changed = false
+    for (const t of w.tasks) {
+      if (t.done || t.kind !== kind) continue
+      t.got = kind === 'arena' ? Math.max(t.got, n) : t.got + n
+      changed = true
+      if (t.got >= t.need) {
+        t.done = true
+        const lv = this.s.level
+        this.h.giveGold(1500 + lv * 80); this.h.gainXp(2500 + lv * 300); this.h.give('whetstone', 2)
+        this.h.banner('주간 과제 완료', `${t.text} · 금화 ${1500 + lv * 80} · 숫돌 2개`)
+      }
+    }
+    if (changed && !w.bonus && w.tasks.every((t) => t.done)) {
+      w.bonus = true
+      this.h.give('pet_egg_gold', 1); this.h.give('mutant_shard', 8); this.h.give('tmap', 2)
+      this.h.giveWeapon(Math.random() < 0.3 ? '전설' : '영웅')
+      this.h.banner('이번 주 과제 모두 완료', '빛나는 알 · 변이 조각 8개 · 보물 지도 2장 · 무기 하나')
+    }
+    return changed
+  }
   progress(kind: DKind, n = 1) {
     const d = this.daily()
-    let changed = false
+    let changed = this.weeklyProgress(kind, n)
     for (const t of d.tasks) {
       if (t.done || t.kind !== kind) continue
       t.got = kind === 'arena' ? Math.max(t.got, n) : t.got + n
@@ -144,6 +190,8 @@ export class Extras {
     const d = this.daily()
     return `<div class="dailypage"><h4>오늘의 과제 <small class="note">매일 0시에 바뀌어요 · 셋 다 끝내면 숫돌 3개, 보물 지도, 무기 하나</small></h4>
       ${d.tasks.map((t) => `<div class="srow"><span>${t.done ? '✔ ' : ''}<b>${esc(t.text)}</b></span><span class="note">${Math.min(t.got, t.need)} / ${t.need}</span><div class="pbar" style="width:140px"><i style="width:${Math.min(100, (t.got / t.need) * 100)}%"></i></div></div>`).join('')}
+      ${(() => { const w = this.weekly(); const left = 7 - ((new Date().getDay() + 6) % 7); return `<h4>이번 주 과제 <small class="note">월요일에 바뀌어요 (${left}일 남음) · 하나마다 금화와 숫돌 2개 · 넷 다 끝내면 빛나는 알, 변이 조각 8개, 보물 지도 2장, 무기 하나</small></h4>
+      ${w.tasks.map((t) => `<div class="srow"><span>${t.done ? '✔ ' : ''}<b>${esc(t.text)}</b></span><span class="note">${Math.min(t.got, t.need)} / ${t.need}</span><div class="pbar" style="width:140px"><i style="width:${Math.min(100, (t.got / t.need) * 100)}%"></i></div></div>`).join('')}${w.bonus ? '<p class="note">✔ 이번 주 보상을 받았어요</p>' : ''}` })()}
       <h4>출석</h4><p class="note">연속 ${d.streak}일째. 하루 처음 들어오면 금화를 받아요 (최대 7일치). 7일마다 숫돌 3개와 보물 지도도 받아요.</p>
       <h4>보물 지도 <small class="note">가진 것 ${itemCount(this.s, 'tmap')}장</small></h4>
       ${this.s.treasure ? `<p>찾는 중: <b>${esc(this.s.treasure.hint)}</b> <small class="note">지도의 금빛 원 안 어딘가. 가까이 가면 땅이 반짝여요</small></p>` : itemCount(this.s, 'tmap') ? `<div class="row"><button class="btn" data-act="tmap">보물 지도 펼치기</button></div>` : '<p class="note">보물 지도는 몬스터, 일일 과제, 출석 보상으로 얻어요.</p>'}

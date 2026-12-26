@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.21.0', date: '2026-12', title: '주간 과제', code: 'WEEK021',
+    notes: [
+      '주간 과제가 생겼어요. 매주 월요일에 네 가지가 정해져요 (몬스터 300마리, 정예 12마리, 균열 15개 층, 보물 3개 등)',
+      '과제 하나를 끝낼 때마다 금화, 경험치, 숫돌 2개를 받아요. 넷 다 끝내면 빛나는 알, 변이 조각 8개, 보물 지도 2장, 영웅 무기(30% 확률로 전설)를 받아요',
+      '일일 과제와 같은 일을 하면 둘 다 함께 채워져요. 메뉴 → 일일 과제 창에서 볼 수 있어요',
+    ]
+  },
+  {
     ver: '0.20.0', date: '2026-12', title: '전설 무기의 고유 효과', code: 'LEGEND020',
     notes: [
       '전설 무기마다 고유 효과가 하나씩 붙었어요: 피의 갈증(피해의 4% 회복), 연쇄 번개(치명타 때 옆 적에게 번개), 처단(체력 30% 아래 적에게 피해 +25%), 질풍(처치 후 4초 이동 속도 +25%), 업화(25% 확률로 3초 동안 불태우기), 거인 사냥(우두머리·정예·희귀에게 피해 +20%)',
@@ -299,6 +307,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  WEEK021: { gold: 2500, items: [['tmap', 2], ['potion', 10]], text: '0.21.0 업데이트 선물: 금화 2500, 보물 지도 2장, 회복약 10개' },
   LEGEND020: { gold: 3000, items: [['whetstone', 6], ['mutant_shard', 6]], text: '0.20.0 업데이트 선물: 금화 3000, 숫돌 6개, 변이 조각 6개' },
   HUNT019: { gold: 2000, items: [['whetstone', 4], ['potion', 8]], text: '0.19.0 업데이트 선물: 금화 2000, 숫돌 4개, 회복약 8개' },
   RACE018: { gold: 2000, items: [['f_stew', 3], ['potion', 5]], text: '0.18.0 경주 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 회복약 5개' },
