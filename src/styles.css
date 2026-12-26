@@ -712,3 +712,5 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .race-hud small { font-size: 11px; opacity: .75; }
 .codex .rs { color: #ffd76a; letter-spacing: 1px; }
 .uniq { color: #ffb347; font-weight: 600; margin: 4px 0; }
+.bar.xp i.awk { background: linear-gradient(90deg, #6a3fb0, #c8a0ff); }
+.statpage .stat { grid-template-columns: 112px 34px 1fr 34px; } .statpage .stat .sn { white-space: nowrap; }

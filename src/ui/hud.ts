@@ -5,7 +5,7 @@ import { CORE as BOUNDS, WORLD, CTOWNS, LANDMARKS } from '../world/continent'
 import { paintMap, MAP_W, MAP_H } from './mapart'
 import { paintWorld, drawTown, drawTownLabel, WW, WH, MapTiles, TILE } from './worldmap'
 import { masterOf, trialSpot } from '../game/masters'
-import { titleName } from '../content'
+import { titleName, awkNeed } from '../content'
 import type { Game } from '../game/game'
 import { caveAt } from '../world/caves'
 
@@ -299,7 +299,9 @@ export class Hud {
     this.el.mpbar.classList.toggle('ki', p.job.resource === '기')
     const lv = g.save.level
     const xpTable = g.xpTable
-    const k = lv >= xpTable.length ? 1 : (g.save.xp - xpTable[lv - 1]) / (xpTable[lv] - xpTable[lv - 1])
+    const aw = g.save.awk
+    const k = lv >= xpTable.length ? (aw ? aw.xp / awkNeed(aw.lv) : 0) : (g.save.xp - xpTable[lv - 1]) / (xpTable[lv] - xpTable[lv - 1])
+    this.el.xp.classList.toggle('awk', lv >= xpTable.length)
     this.el.xp.style.transform = `scaleX(${Math.max(0, Math.min(1, k))})`
 
     // 스킬 칸

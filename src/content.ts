@@ -229,6 +229,16 @@ export const CODEX_PEOPLE: { id: string; name: string; desc: string }[] = [
 export const ZONES = ['교역 도시', '교역 도시 · 중앙 광장', '교역 도시 · 서문 시장', '교역 도시 · 창고 거리', '교역 도시 · 항구', '교역 도시 · 물빛 공원', '서쪽 들판', '고요한 숲', '남쪽 해안', '어부 오두막', '밀수꾼 야영지', '검은 돛 은신처', '왕국 국경 관문', '서쪽 왕국', '기사단 초소', '서쪽 왕국 · 북쪽 구릉', '늑대 언덕', '고대 유적', '바위 굴 입구', '철갑 짐승의 굴', '북쪽 구릉', '국경 마을 하젤', '옛 전장 묘지', '설산 기슭', '용의 무덤', '고요한 숲 · 가면의 제단', '동쪽 큰길', '동쪽 구릉', '동쪽 해안', '동쪽 제국 · 국경', '밀밭 마을 오르솔', '바람언덕 마을', '갈매기 포구', '산골 마을 서리재', '안개 숲', '북쪽 산맥', '산문 골짜기', '붉은 협곡 어귀', '동쪽 바위섬', '실바레아', '카락 둠바르', '아르간', '코랄리스', '동쪽 제국 관문', '청하성', '청하성 · 향로 광장', '청하성 · 관아', '청하성 · 오층탑', '청하성 · 운래 객잔', '흑풍채', '청운 정자']
 
 // 방어구, 음식, 칭호에서 오는 능력치 (모두 +%)
+// ───── 각성: 최고 레벨 뒤에 얻는 경험치로 오르는 단계 ─────
+export const AWK_INFO = {
+  atk: { name: '힘의 각성', per: 1, unit: '%', desc: '공격력' },
+  hp: { name: '생명의 각성', per: 1.5, unit: '%', desc: '최대 체력' },
+  crit: { name: '예리함의 각성', per: 0.4, unit: '%p', desc: '치명타' },
+  def: { name: '철벽의 각성', per: 1.5, unit: '%', desc: '방어력' },
+} as const
+export type AwkKey = keyof typeof AWK_INFO
+export const AWK_CAP = 25
+export const awkNeed = (lv: number) => Math.round(30000 * (1 + lv * 0.06))
 export function extraMods(s: SaveData) {
   const m = { atk: 0, hp: 0, def: 0, crit: 0, spd: 0, regen: 0, mp: 0 }
   for (const id of Object.values(s.gear ?? {})) {
@@ -242,6 +252,8 @@ export function extraMods(s: SaveData) {
   }
   const pb = petBonus(s)
   m.atk += pb.atk ?? 0; m.hp += pb.hp ?? 0; m.def += pb.def ?? 0; m.crit += pb.crit ?? 0; m.regen += pb.regen ?? 0; m.mp += pb.mp ?? 0
+  const aw = s.awk?.a
+  if (aw) { m.atk += aw.atk * AWK_INFO.atk.per; m.hp += aw.hp * AWK_INFO.hp.per; m.crit += aw.crit * AWK_INFO.crit.per; m.def += aw.def * AWK_INFO.def.per }
   const t = ACHIEVEMENTS.find((a) => a.id === s.title)?.titleBonus
   if (t) { m.atk += t.atk ?? 0; m.hp += t.hp ?? 0; m.def += t.def ?? 0; m.crit += t.crit ?? 0 }
   return m

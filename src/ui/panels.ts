@@ -1,6 +1,7 @@
 import { enhName, enhOf, enhBonus } from '../game/extras'
 // 게임 메뉴 안의 판: 가방, 능력치, 스킬 트리, 퀘스트, 상점
-import { JOBS, RACES, RARITY_COLOR, QUESTS, XP_TABLE, type JobId } from '../data'
+import { JOBS, RACES, RARITY_COLOR, QUESTS, XP_TABLE, MAX_LEVEL, type JobId } from '../data'
+import { AWK_INFO, AWK_CAP, awkNeed, type AwkKey } from '../content'
 import { ITEMS, addItem, removeItem, UNIQUES } from '../items'
 import { advBranches, adv1Of, adv2Of, className, ultName, ADV1_LEVEL } from '../classes'
 import { STAT_INFO, JOB_TREES, COMMON_TREE, RACE_TREE, nodeById, type StatKey, type Branch, type TreeNode } from '../progress'
@@ -84,6 +85,8 @@ export function statsHtml(c: PanelCtx) {
     <h4>능력치 분배 <span class="pts">${pts ? `남은 점수 ${pts}` : ''}</span></h4>
     ${(['str', 'vit', 'agi', 'spi'] as StatKey[]).map(row).join('')}
     <div class="row"><button class="btn" data-act="statreset">능력치 다시 나누기</button><small class="note"> 마을에서는 무료예요</small></div>
+    ${s.level >= MAX_LEVEL ? (() => { const a = s.awk ?? { lv: 0, xp: 0, pts: 0, a: { atk: 0, hp: 0, crit: 0, def: 0 } }; return `<h4>각성 <span class="pts">${a.pts ? `남은 각성 점수 ${a.pts}` : ''}</span> <small class="note">최고 레벨 뒤 얻는 경험치로 각성 단계가 올라요 · ${a.lv}단계 · 다음까지 ${a.xp} / ${awkNeed(a.lv)}</small></h4>
+    ${(Object.keys(AWK_INFO) as AwkKey[]).map((k) => `<div class="stat"><span class="sn">${AWK_INFO[k].name}</span><b>${a.a[k]}</b><small class="note">${AWK_INFO[k].desc} +${+(a.a[k] * AWK_INFO[k].per).toFixed(1)}${AWK_INFO[k].unit} (한 점에 +${AWK_INFO[k].per}${AWK_INFO[k].unit}, 최대 ${AWK_CAP}점)</small><button class="pm" data-act="awk" data-v="${k}" ${a.pts && a.a[k] < AWK_CAP ? '' : 'disabled'}>+</button></div>`).join('')}` })() : ''}
     <h4>최종 능력</h4>
     <table class="kv">
       <tr><td>체력</td><td>${Math.ceil(p.hp)} / ${p.maxHp}</td><td>${p.job.resource}</td><td>${Math.floor(p.mp)} / ${p.maxMp}</td></tr>
@@ -228,6 +231,11 @@ export function panelAct(c: PanelCtx, a: string, v: string, inTown: boolean, nea
     case 'stat':
       if ((s.statPts ?? 0) <= 0) return false
       s.stats![v as StatKey]++; s.statPts!--; p.recalc(); return true
+    case 'awk': {
+      const a = s.awk, k = v as AwkKey
+      if (!a || a.pts <= 0 || !(k in AWK_INFO) || a.a[k] >= AWK_CAP) return false
+      a.a[k]++; a.pts--; p.recalc(); return true
+    }
     case 'statreset': {
       if (!inTown) { c.toast('능력치는 마을에서만 다시 나눌 수 있어요'); return false }
       const st = s.stats!

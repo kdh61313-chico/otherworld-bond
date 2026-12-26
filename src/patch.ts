@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.22.0', date: '2026-12', title: '각성', code: 'AWAKE022',
+    notes: [
+      '최고 레벨(30)이 되면 그 뒤 얻는 경험치로 「각성」 단계가 올라요. 경험치 바가 보랏빛으로 바뀌어요',
+      '각성 단계가 오를 때마다 각성 점수 1점을 받아요. 능력치 창에서 힘(공격력 +1%), 생명(체력 +1.5%), 예리함(치명타 +0.4%p), 철벽(방어력 +1.5%)에 나눠요. 갈래마다 최대 25점',
+      '각성 단계는 오를수록 필요한 경험치가 조금씩 늘어요',
+    ]
+  },
+  {
     ver: '0.21.0', date: '2026-12', title: '주간 과제', code: 'WEEK021',
     notes: [
       '주간 과제가 생겼어요. 매주 월요일에 네 가지가 정해져요 (몬스터 300마리, 정예 12마리, 균열 15개 층, 보물 3개 등)',
@@ -307,6 +315,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  AWAKE022: { gold: 2000, items: [['f_stew', 3], ['whetstone', 3]], text: '0.22.0 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 숫돌 3개' },
   WEEK021: { gold: 2500, items: [['tmap', 2], ['potion', 10]], text: '0.21.0 업데이트 선물: 금화 2500, 보물 지도 2장, 회복약 10개' },
   LEGEND020: { gold: 3000, items: [['whetstone', 6], ['mutant_shard', 6]], text: '0.20.0 업데이트 선물: 금화 3000, 숫돌 6개, 변이 조각 6개' },
   HUNT019: { gold: 2000, items: [['whetstone', 4], ['potion', 8]], text: '0.19.0 업데이트 선물: 금화 2000, 숫돌 4개, 회복약 8개' },

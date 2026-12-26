@@ -4,7 +4,7 @@ import { WATER_Y } from '../world/terrain'
 import { JOBS, RACES, XP_TABLE, MAX_LEVEL, RANGED_KINDS, type JobDef, type RaceDef, type SkillDef } from '../data'
 import type { SaveData } from '../save'
 import { ITEMS, ensureInventory, type ItemDef } from '../items'
-import { extraMods } from '../content'
+import { extraMods, awkNeed } from '../content'
 import { adv2Of, ultPower } from '../classes'
 import { totalMods, STAT_PER_LEVEL, SKILL_PER_LEVEL, type TotalMods } from '../progress'
 import { Avatar, type Anim } from '../char/avatar'
@@ -155,7 +155,17 @@ export class Player {
   }
 
   gainXp(n: number) {
-    if (this.save.level >= MAX_LEVEL) return
+    if (this.save.level >= MAX_LEVEL) {
+      // 각성: 최고 레벨 뒤 경험치
+      const a = (this.save.awk ??= { lv: 0, xp: 0, pts: 0, a: { atk: 0, hp: 0, crit: 0, def: 0 } })
+      a.xp += n
+      while (a.xp >= awkNeed(a.lv)) {
+        a.xp -= awkNeed(a.lv); a.lv++; a.pts++
+        this.host.fx.pillar(this.pos, 0xb98cff, 7, 1.0, 0.4)
+        this.host.toast(`각성 ${a.lv}단계! 능력치 창에서 각성 점수 1점을 쓸 수 있어요`)
+      }
+      return
+    }
     this.save.xp += n
     while (this.save.level < MAX_LEVEL && this.save.xp >= XP_TABLE[this.save.level]) {
       this.save.level++
