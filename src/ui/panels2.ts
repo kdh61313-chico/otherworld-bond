@@ -4,7 +4,7 @@ import { dailyHook } from '../game/extras'
 import { RARITY_COLOR, QUESTS, DIALOG, CHAPTERS } from '../data'
 import { itemIcon } from './icons'
 import { ITEMS, addItem, removeItem, itemCount } from '../items'
-import { GEAR_SLOT_NAME, ACHIEVEMENTS, CODEX_ENEMIES, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
+import { GEAR_SLOT_NAME, ACHIEVEMENTS, CODEX_ENEMIES, RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
 import { esc } from './screens'
 import type { PanelCtx } from './panels'
 import { EGGS } from '../game/secrets'
@@ -62,7 +62,7 @@ export function codexHtml(c: ExtraCtx) {
   const k = s.kills ?? {}
   const zones = new Set(s.zones)
   return `<div class="codex">
-    <h4>몬스터</h4>${CODEX_ENEMIES.map((e) => k[e.kind] ? `<div class="cx"><b>${e.name}</b> <small class="note">처치 ${k[e.kind]}</small><p class="note">${e.desc}<br>사는 곳: ${e.where}</p></div>` : `<div class="cx un"><b>???</b><p class="note">아직 만나지 못했어요. 사는 곳: ${e.where}</p></div>`).join('')}
+    <h4>몬스터 <small class="note">같은 몬스터를 10·50·200마리 쓰러뜨리면 연구가 올라 그 몬스터에게 주는 피해가 3·6·10% 늘어요</small></h4>${CODEX_ENEMIES.map((e) => k[e.kind] ? `<div class="cx"><b>${e.name}</b> <small class="note">처치 ${k[e.kind]} · 연구 <span class="rs">${'★'.repeat(researchLv(k[e.kind]))}${'☆'.repeat(3 - researchLv(k[e.kind]))}</span>${researchLv(k[e.kind]) ? ` 피해 +${RESEARCH_BONUS[researchLv(k[e.kind])]}%` : ''}${researchLv(k[e.kind]) < 3 ? ` · 다음 ${RESEARCH_AT[researchLv(k[e.kind])]}마리` : ''}</small><p class="note">${e.desc}<br>사는 곳: ${e.where}</p></div>` : `<div class="cx un"><b>???</b><p class="note">아직 만나지 못했어요. 사는 곳: ${e.where}</p></div>`).join('')}
     ${fishDexHtml(s)}
     <h4>인물</h4>${CODEX_PEOPLE.map((p) => s.flags?.['met_' + p.id] ? `<div class="cx"><b>${p.name}</b><p class="note">${p.desc}</p></div>` : `<div class="cx un"><b>???</b></div>`).join('')}
     <h4>비밀 <small class="note">${(s.eggs ?? []).length} / ${EGGS.length}</small></h4>${EGGS.filter((e) => s.eggs?.includes(e.id)).map((e) => `<div class="cx"><b>✦ ${e.name}</b><p class="note">${e.desc}</p></div>`).join('')}${EGGS.length > (s.eggs?.length ?? 0) ? `<div class="cx un"><b>??? × ${EGGS.length - (s.eggs?.length ?? 0)}</b><p class="note">아직 아무도 모르는 곳이 있어요.</p></div>` : ''}

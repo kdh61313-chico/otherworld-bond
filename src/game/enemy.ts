@@ -12,6 +12,9 @@ import { desertK, snowK, swampK, wasteK, volcanoK, jungleK, mushroomK, eastK } f
 import { PERF } from '../engine/perf'
 import { buildHuman, isHuman, HUMAN_HEIGHT } from './humans'
 
+/** 사냥 연구처럼 몬스터 종류에 따라 받는 피해를 바꾸는 곳 (game 이 채워요) */
+export const dmgHooks = { mod: (_kind: string) => 1 }
+
 export interface EnemyHost {
   bossEvent?(e: Enemy, kind: 'intro' | 'phase2' | 'phase3' | 'groggy' | 'perfect' | 'summon' | 'dead'): void
   bossCall?(text: string): void
@@ -583,6 +586,7 @@ export class Enemy {
 
   takeDamage(dmg: number, from: THREE.Vector3, knock = 1) {
     if (this.dead) return
+    dmg *= dmgHooks.mod(this.def.kind)
     if (this.groggyT > 0) dmg *= 1.6
     this.hp -= dmg
     if (isBoss(this.def.kind)) this.addStagger(1.2 + (dmg / this.maxHp) * 180)

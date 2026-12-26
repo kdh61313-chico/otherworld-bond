@@ -8,6 +8,8 @@ import { Gathering } from './gathering'
 import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
+import { dmgHooks } from './enemy'
+import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES } from '../content'
 import { Affinity } from './affinity'
 import { Race, RACE_NPC } from './race'
 import { lifeLevel } from '../content'
@@ -193,6 +195,7 @@ export class Game implements EnemyHost, PlayerHost {
       choose: (t, n, r) => this.guilds.choose(t, n, r), giveGold: (n) => this.giveGold(n), give: (id, n) => this.give(id, n), giveWeapon: (r) => this.giveWeapon(r),
       burst: (p, c) => { this.fx.burst(p, c, 2.6, 0.5); this.fx.ring(p, c, 4, 0.5) }, persist: () => this.persist(),
     })
+    dmgHooks.mod = (k) => 1 + RESEARCH_BONUS[researchLv(g0.save.kills?.[k] ?? 0)] / 100
     this.pets = new Pets({
       get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
       count: (id) => itemCount(g0.save, id), take: (id, n) => removeItem(g0.save, id, n), giveGold: (n) => this.giveGold(n),
@@ -976,6 +979,10 @@ export class Game implements EnemyHost, PlayerHost {
   }
   onKill(e: Enemy) {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
+    if (RESEARCH_AT.includes(kk[e.def.kind])) {
+      const lv = researchLv(kk[e.def.kind]), nm = CODEX_ENEMIES.find((c) => c.kind === e.def.kind)?.name ?? e.def.name
+      this.toast(`사냥 연구 「${nm}」 ${'★'.repeat(lv)}: 이 몬스터에게 주는 피해 +${RESEARCH_BONUS[lv]}%`)
+    }
     this.side.onKill(e.def.kind)
     if (e.bounty) this.guilds.onBountyKill(e.bounty)
     this.arenaKill(e)

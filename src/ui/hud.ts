@@ -7,6 +7,7 @@ import { paintWorld, drawTown, drawTownLabel, WW, WH, MapTiles, TILE } from './w
 import { masterOf, trialSpot } from '../game/masters'
 import { titleName } from '../content'
 import type { Game } from '../game/game'
+import { caveAt } from '../world/caves'
 
 const h = (html: string) => {
   const t = document.createElement('template')
@@ -401,7 +402,17 @@ export class Hud {
     x.fillStyle = '#1a1a22'
     x.fillRect(0, 0, S, S)
     x.translate(S / 2, S / 2)
-    if (g.world.inDungeon(p.pos.x)) {
+    const cave = g.world.inDungeon(p.pos.x) ? caveAt(p.pos.x) : null
+    if (cave) {
+      // 굴 안: 방과 통로를 그려요
+      const X = (v: number) => (v - p.pos.x) * scale, Z = (v: number) => (v - p.pos.z) * scale
+      x.strokeStyle = '#5c5248'; x.lineCap = 'round'
+      for (const hl of cave.halls) { x.lineWidth = hl.w * scale; x.beginPath(); x.moveTo(X(hl.ax), Z(hl.az)); x.lineTo(X(hl.bx), Z(hl.bz)); x.stroke() }
+      x.fillStyle = '#5c5248'
+      for (const r of cave.rooms) { x.beginPath(); x.arc(X(r.x), Z(r.z), r.r * scale, 0, Math.PI * 2); x.fill() }
+      x.fillStyle = '#7ad88a'; x.beginPath(); x.arc(X(cave.exit.x), Z(cave.exit.z), 6, 0, Math.PI * 2); x.fill()
+      x.fillStyle = '#ffd76a'; x.font = 'bold 16px sans-serif'; x.textAlign = 'center'; x.fillText('★', X(cave.chest.x), Z(cave.chest.z) + 5)
+    } else if (g.world.inDungeon(p.pos.x)) {
       x.fillStyle = '#4a443e'
       x.beginPath(); x.arc((g.world.dungeonCenter.x - p.pos.x) * scale, (g.world.dungeonCenter.z - p.pos.z) * scale, 30 * scale, 0, Math.PI * 2); x.fill()
     } else {

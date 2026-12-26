@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.19.0', date: '2026-12', title: '사냥 연구와 굴 지도', code: 'HUNT019',
+    notes: [
+      '사냥 연구: 같은 몬스터를 10 · 50 · 200마리 쓰러뜨리면 연구 단계(★)가 올라 그 몬스터에게 주는 피해가 3 · 6 · 10% 늘어요. 단계가 오르면 알림이 떠요',
+      '도감 → 몬스터에서 몬스터마다 연구 단계와 다음 단계까지 남은 수를 볼 수 있어요',
+      '굴과 심연의 균열 안에서 미니맵이 거의 까맣던 문제를 고쳤어요. 이제 방과 통로, 출구(초록 점), 보물·문 자리(★)가 보여요',
+    ]
+  },
+  {
     ver: '0.18.0', date: '2026-12', title: '들판 경주', code: 'RACE018',
     notes: [
       '교역 도시 북문 밖에 「경주 관리인 타냐」가 생겼어요. 탈것을 타고 말을 걸면 들판 경주를 시작해요',
@@ -283,6 +291,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  HUNT019: { gold: 2000, items: [['whetstone', 4], ['potion', 8]], text: '0.19.0 업데이트 선물: 금화 2000, 숫돌 4개, 회복약 8개' },
   RACE018: { gold: 2000, items: [['f_stew', 3], ['potion', 5]], text: '0.18.0 경주 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 회복약 5개' },
   FRIEND017: { gold: 1500, items: [['f_tea', 2], ['whetstone', 3], ['crystal', 2]], text: '0.17.0 호감도 업데이트 선물: 달빛잎 차 2개, 숫돌 3개, 보랏빛 수정 2개, 금화 1500' },
   PET016: { gold: 1000, items: [['pet_egg', 2], ['pet_egg_gold', 1]], text: '0.16.0 펫 업데이트 선물: 짐승 알 2개, 빛나는 알 1개, 금화 1000' },

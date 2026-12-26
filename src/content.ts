@@ -189,6 +189,10 @@ export const ACHIEVEMENTS: Achievement[] = [
 ]
 
 // ───── 도감 ─────
+// 사냥 연구: 같은 몬스터를 많이 쓰러뜨릴수록 그 몬스터에게 주는 피해가 늘어요
+export const RESEARCH_AT = [10, 50, 200]
+export const RESEARCH_BONUS = [0, 3, 6, 10]
+export const researchLv = (n: number) => RESEARCH_AT.filter((t) => n >= t).length
 export const CODEX_ENEMIES: { kind: string; name: string; desc: string; where: string }[] = [
   { kind: 'wolf', name: '사나운 늑대', desc: '서쪽 들판의 늑대. 요즘 눈에 보랏빛이 어려 있어요.', where: '늑대 언덕, 서쪽 들판' },
   { kind: 'mutant', name: '변이체', desc: '차원문에서 기어 나온 존재. 몸 곳곳에 수정이 돋아 있어요.', where: '고대 유적' },
