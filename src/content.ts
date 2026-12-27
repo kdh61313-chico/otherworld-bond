@@ -20,9 +20,32 @@ const GEAR: [string, GearSlot, string, Rarity, Partial<ItemDef>][] = [
   ['g_shard_ring', 'trinket', '변이 조각 반지', '희귀', { atk: 6, crit: 3 }],
   ['g_jade', 'trinket', '옥 노리개', '고급', { hp: 5, spd: 3 }],
 ]
+// ───── 방어구 세트: 같은 세트를 2개, 3개 끼면 보너스 ─────
+type SetBonus = { atk?: number; hp?: number; def?: number; crit?: number; spd?: number; regen?: number }
+export const GEAR_SETS: Record<string, { name: string; where: string; pieces: [string, GearSlot, string, Rarity, Partial<ItemDef>][]; b2: SetBonus; b3: SetBonus }> = {
+  frost: { name: '서리 파수꾼', where: '북방 설원의 정예 몬스터, 희귀 몬스터', b2: { def: 10 }, b3: { hp: 12, regen: 25 },
+    pieces: [['s_frost_head', 'head', '서리 파수꾼의 투구', '희귀', { hp: 6, def: 10 }], ['s_frost_body', 'body', '서리 파수꾼의 털갑옷', '희귀', { hp: 10, def: 12 }], ['s_frost_trk', 'trinket', '서리 파수꾼의 뿔피리', '희귀', { hp: 6, def: 4 }]] },
+  wind: { name: '사막 바람', where: '사막 왕국의 정예 몬스터, 희귀 몬스터', b2: { spd: 6 }, b3: { crit: 6, atk: 4 },
+    pieces: [['s_wind_head', 'head', '사막 바람의 터번', '희귀', { crit: 3, spd: 3, def: 4 }], ['s_wind_body', 'body', '사막 바람의 겉옷', '희귀', { hp: 6, def: 6, spd: 3 }], ['s_wind_trk', 'trinket', '사막 바람의 모래시계', '희귀', { atk: 4, crit: 3 }]] },
+  abyss: { name: '심연 추적자', where: '심연의 균열 5층마다의 우두머리', b2: { atk: 6 }, b3: { atk: 8, crit: 4 },
+    pieces: [['s_abyss_head', 'head', '심연 추적자의 가면', '영웅', { atk: 4, crit: 3, def: 6 }], ['s_abyss_body', 'body', '심연 추적자의 망토', '영웅', { hp: 10, def: 10, atk: 4 }], ['s_abyss_trk', 'trinket', '심연 추적자의 눈', '영웅', { atk: 7, crit: 3 }]] },
+  dragon: { name: '용비늘', where: '희귀 몬스터(드물게), 심연의 균열 15층 이상 우두머리', b2: { hp: 8, atk: 5 }, b3: { atk: 10, hp: 10, def: 10 },
+    pieces: [['s_dragon_head', 'head', '용비늘 투구', '전설', { hp: 10, def: 14, crit: 2 }], ['s_dragon_body', 'body', '용비늘 갑옷', '전설', { hp: 16, def: 20 }], ['s_dragon_trk', 'trinket', '용의 심장석', '전설', { atk: 9, crit: 4 }]] },
+}
+export const setPieces = (id: string) => GEAR_SETS[id].pieces.map((p) => p[0])
+export const randomSetPiece = (id: string) => { const p = setPieces(id); return p[Math.floor(Math.random() * p.length)] }
+/** 지금 낀 세트와 개수 */
+export function wornSets(s: SaveData) {
+  const n: Record<string, number> = {}
+  for (const id of Object.values(s.gear ?? {})) { const st = id ? ITEMS[id]?.set : undefined; if (st) n[st] = (n[st] ?? 0) + 1 }
+  return n
+}
 const GEAR_PRICE: Record<Rarity, number> = { 일반: 30, 고급: 140, 희귀: 360, 영웅: 800, 전설: 1600 }
 for (const [id, slot, name, rarity, st] of GEAR) {
   ITEMS[id] = { id, name, type: 'armor', gear: slot, rarity, desc: `${GEAR_SLOT_NAME[slot]}`, price: GEAR_PRICE[rarity], ...st }
+}
+for (const [sid, set] of Object.entries(GEAR_SETS)) for (const [id, slot, name, rarity, st] of set.pieces) {
+  ITEMS[id] = { id, name, type: 'armor', gear: slot, rarity, set: sid, desc: `${GEAR_SLOT_NAME[slot]} · 「${set.name}」 세트`, price: GEAR_PRICE[rarity], ...st }
 }
 
 // ───── 생활 재료, 음식, 물약 ─────
@@ -252,6 +275,10 @@ export function extraMods(s: SaveData) {
   }
   const pb = petBonus(s)
   m.atk += pb.atk ?? 0; m.hp += pb.hp ?? 0; m.def += pb.def ?? 0; m.crit += pb.crit ?? 0; m.regen += pb.regen ?? 0; m.mp += pb.mp ?? 0
+  for (const [sid, n] of Object.entries(wornSets(s))) {
+    const st = GEAR_SETS[sid]
+    for (const b of [n >= 2 ? st.b2 : null, n >= 3 ? st.b3 : null]) if (b) { m.atk += b.atk ?? 0; m.hp += b.hp ?? 0; m.def += b.def ?? 0; m.crit += b.crit ?? 0; m.spd += b.spd ?? 0; m.regen += b.regen ?? 0 }
+  }
   const aw = s.awk?.a
   if (aw) { m.atk += aw.atk * AWK_INFO.atk.per; m.hp += aw.hp * AWK_INFO.hp.per; m.crit += aw.crit * AWK_INFO.crit.per; m.def += aw.def * AWK_INFO.def.per }
   const t = ACHIEVEMENTS.find((a) => a.id === s.title)?.titleBonus

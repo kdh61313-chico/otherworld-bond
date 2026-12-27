@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.23.0', date: '2026-12', title: '방어구 세트', code: 'SET023',
+    notes: [
+      '방어구 세트 4종이 생겼어요: 서리 파수꾼, 사막 바람, 심연 추적자, 용비늘. 세트마다 투구·갑옷·장신구 세 부위예요',
+      '같은 세트를 2개 끼면 첫 보너스, 3개 다 끼면 더 큰 보너스가 붙어요 (예: 용비늘 3세트는 공격력·체력·방어력 +10%)',
+      '얻는 곳: 서리 파수꾼은 북방 설원, 사막 바람은 사막 왕국의 정예·희귀 몬스터. 심연 추적자는 심연의 균열 5층마다의 우두머리. 용비늘은 희귀 몬스터에게서 드물게, 그리고 균열 15층 이상 우두머리',
+      '장비 창에서 세트마다 낀 수, 모은 수, 보너스와 얻는 곳을 볼 수 있어요',
+    ]
+  },
+  {
     ver: '0.22.0', date: '2026-12', title: '각성', code: 'AWAKE022',
     notes: [
       '최고 레벨(30)이 되면 그 뒤 얻는 경험치로 「각성」 단계가 올라요. 경험치 바가 보랏빛으로 바뀌어요',
@@ -315,6 +324,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  SET023: { gold: 2500, items: [['s_wind_head', 1], ['potion', 8]], text: '0.23.0 업데이트 선물: 금화 2500, 사막 바람의 터번, 회복약 8개' },
   AWAKE022: { gold: 2000, items: [['f_stew', 3], ['whetstone', 3]], text: '0.22.0 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 숫돌 3개' },
   WEEK021: { gold: 2500, items: [['tmap', 2], ['potion', 10]], text: '0.21.0 업데이트 선물: 금화 2500, 보물 지도 2장, 회복약 10개' },
   LEGEND020: { gold: 3000, items: [['whetstone', 6], ['mutant_shard', 6]], text: '0.20.0 업데이트 선물: 금화 3000, 숫돌 6개, 변이 조각 6개' },

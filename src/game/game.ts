@@ -9,11 +9,11 @@ import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
 import { dmgHooks } from './enemy'
-import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES } from '../content'
+import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES, randomSetPiece } from '../content'
 import { Affinity } from './affinity'
 import { Race, RACE_NPC } from './race'
 import { lifeLevel } from '../content'
-import { levelAt as levelAtC, townAt as townAtC } from '../world/continent'
+import { levelAt as levelAtC, townAt as townAtC, nationAt } from '../world/continent'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
 import type { Renderer } from '../engine/renderer'
@@ -907,6 +907,12 @@ export class Game implements EnemyHost, PlayerHost {
     const k = e.def.kind
     // 정예·희귀는 금화와 장비를 확실히 더 줘요
     if (r() < (e.rank === 'rare' ? 0.5 : e.rank === 'elite' ? 0.08 : 0.004)) this.give('tmap', 1)
+    if (e.rank !== 'normal') {
+      const nat = nationAt(e.pos.x, e.pos.z).biome
+      const local = nat === 'snow' ? 'frost' : nat === 'desert' ? 'wind' : null
+      if (e.rank === 'rare') { if (r() < 0.06) this.give(randomSetPiece('dragon')); else if (r() < 0.3) this.give(randomSetPiece(local ?? (r() < 0.5 ? 'frost' : 'wind'))) }
+      else if (local && r() < 0.06) this.give(randomSetPiece(local))
+    }
     if (e.rank === 'elite') { this.giveGold(40 + e.lv * 6); this.giveWeapon(r() < 0.25 ? '영웅' : '희귀'); if (r() < 0.6) this.give('mutant_shard', 2) }
     if (e.rank === 'rare' && r() < 0.4) this.give(r() < 0.3 ? 'pet_egg_gold' : 'pet_egg', 1)
     if (e.rank === 'elite' && r() < 0.03) this.give('pet_egg', 1)

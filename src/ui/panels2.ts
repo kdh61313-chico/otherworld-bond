@@ -4,7 +4,7 @@ import { dailyHook } from '../game/extras'
 import { RARITY_COLOR, QUESTS, DIALOG, CHAPTERS } from '../data'
 import { itemIcon } from './icons'
 import { ITEMS, addItem, removeItem, itemCount } from '../items'
-import { GEAR_SLOT_NAME, ACHIEVEMENTS, CODEX_ENEMIES, RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
+import { GEAR_SLOT_NAME, GEAR_SETS, wornSets, setPieces, ACHIEVEMENTS, CODEX_ENEMIES, RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
 import { esc } from './screens'
 import type { PanelCtx } from './panels'
 import { EGGS } from '../game/secrets'
@@ -34,6 +34,10 @@ export function gearHtml(c: ExtraCtx) {
       ${slot('무기 칸 1', s.equip[0], '')}${slot('무기 칸 2', s.equip[1], '')}
       ${(['head', 'body', 'trinket'] as GearSlot[]).map((g) => slot(GEAR_SLOT_NAME[g], s.gear?.[g], g)).join('')}
     </div>
+    <h4>방어구 세트 <small class="note">같은 세트를 2개, 3개 끼면 보너스가 붙어요</small></h4>
+    ${Object.entries(GEAR_SETS).map(([sid, st]) => { const n = wornSets(s)[sid] ?? 0, have = setPieces(sid).filter((id) => s.inv[id] || Object.values(s.gear ?? {}).includes(id)).length
+      const bt = (b: Record<string, number | undefined>) => Object.entries(b).map(([k, v]) => `${({ atk: '공격력', hp: '체력', def: '방어력', crit: '치명타', spd: '공격 속도', regen: '회복 속도' } as Record<string, string>)[k]} +${v}${k === 'crit' ? '%p' : '%'}`).join(', ')
+      return `<div class="setrow ${n ? 'on' : ''}"><b>${esc(st.name)}</b> <small class="note">낀 것 ${n}/3 · 모은 것 ${have}/3 · 얻는 곳: ${esc(st.where)}</small><br><small class="${n >= 2 ? 'son' : 'note'}">2세트: ${bt(st.b2)}</small> · <small class="${n >= 3 ? 'son' : 'note'}">3세트: ${bt(st.b3)}</small></div>` }).join('')}
     <h4>가진 방어구와 장신구</h4>
     ${own.map((id) => { const it = ITEMS[id]; const on = Object.values(s.gear ?? {}).includes(id); return `<div class="srow"><span class="inm" style="color:${RARITY_COLOR[it.rarity]}">${itemIcon(id, 'sm')}${esc(it.name)} <small class="note">${GEAR_SLOT_NAME[it.gear!]}</small></span><span>${statsOf(id)}</span>${on ? '<small class="note">착용 중</small>' : `<button class="btn sm" data-act="wear" data-v="${id}">착용</button>`}</div>` }).join('') || '<p class="note">아직 없어요. 몬스터가 떨어뜨리거나, 생활 → 제작으로 만들 수 있어요.</p>'}
     <p class="note">무기는 가방에서 칸 1·2에 넣어요.</p></div>`

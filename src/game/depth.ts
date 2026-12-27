@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { randomSetPiece } from '../content'
 import type { SaveData } from '../save'
 import type { EnemyKind, Rarity } from '../data'
 import { CAVE_LOOK, makeDepthLayout, buildCaveInterior, type CaveLayout } from '../world/caves'
@@ -123,6 +124,8 @@ export class Depth {
       this.h.give('whetstone', 2); this.h.give('mutant_shard', 3)
       if (Math.random() < 0.5) this.h.give('tmap', 1)
       this.h.give(f >= 10 && Math.random() < 0.5 ? 'pet_egg_gold' : 'pet_egg', 1)
+      if (f >= 15 && Math.random() < 0.2) this.h.give(randomSetPiece('dragon'), 1)
+      else if (Math.random() < 0.45) this.h.give(randomSetPiece('abyss'), 1)
     } else if (Math.random() < 0.25) this.h.give('whetstone', 1)
     this.h.onFloor()
     if (f > (s.depthBest ?? 0)) { s.depthBest = f; this.h.toast(`새 기록! ${f}층`) }

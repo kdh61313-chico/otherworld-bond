@@ -21,6 +21,7 @@ export interface ItemDef {
   hp?: number // 체력 +%
   price?: number
   uniq?: UniqId // 전설 무기의 고유 효과
+  set?: string // 방어구 세트
 }
 
 // 전설 무기 고유 효과

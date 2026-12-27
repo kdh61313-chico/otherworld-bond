@@ -714,3 +714,4 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .uniq { color: #ffb347; font-weight: 600; margin: 4px 0; }
 .bar.xp i.awk { background: linear-gradient(90deg, #6a3fb0, #c8a0ff); }
 .statpage .stat { grid-template-columns: 112px 34px 1fr 34px; } .statpage .stat .sn { white-space: nowrap; }
+.setrow { padding: 6px 0; border-bottom: 1px dashed rgba(227,194,122,.12); } .setrow.on b { color: #ffd76a; } .setrow .son { color: #8fe0a0; font-weight: 600; }
