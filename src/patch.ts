@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.24.0', date: '2026-12', title: '장비 분해', code: 'SALV024',
+    notes: [
+      '안 쓰는 무기와 방어구를 어디서나 분해할 수 있어요. 가방에서 무기를 고르거나, 장비 창의 방어구 옆 「분해」 버튼을 눌러요',
+      '분해하면 등급에 따라 철광석, 숫돌, 변이 조각이 나와요 (전설: 숫돌 4개, 변이 조각 3개). 강화한 무기는 강화 수치만큼 숫돌을 더 돌려줘요',
+      '가방 맨 위 「일반·고급 장비 모두 분해」 버튼으로 한 번에 정리해요. 끼고 있는 것, 강화한 무기, 세트 방어구는 건드리지 않아요',
+    ]
+  },
+  {
     ver: '0.23.0', date: '2026-12', title: '방어구 세트', code: 'SET023',
     notes: [
       '방어구 세트 4종이 생겼어요: 서리 파수꾼, 사막 바람, 심연 추적자, 용비늘. 세트마다 투구·갑옷·장신구 세 부위예요',
@@ -324,6 +332,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  SALV024: { gold: 2000, items: [['whetstone', 5], ['potion', 6]], text: '0.24.0 업데이트 선물: 금화 2000, 숫돌 5개, 회복약 6개' },
   SET023: { gold: 2500, items: [['s_wind_head', 1], ['potion', 8]], text: '0.23.0 업데이트 선물: 금화 2500, 사막 바람의 터번, 회복약 8개' },
   AWAKE022: { gold: 2000, items: [['f_stew', 3], ['whetstone', 3]], text: '0.22.0 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 숫돌 3개' },
   WEEK021: { gold: 2500, items: [['tmap', 2], ['potion', 10]], text: '0.21.0 업데이트 선물: 금화 2500, 보물 지도 2장, 회복약 10개' },

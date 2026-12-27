@@ -19,6 +19,12 @@ export interface PanelCtx {
 }
 
 const RANK: Record<string, number> = { 일반: 0, 고급: 1, 희귀: 2, 영웅: 3, 전설: 4 }
+// 분해: 무기와 방어구를 재료로
+const SALV: Record<string, [string, number][]> = { 일반: [['ore', 1]], 고급: [['ore', 2]], 희귀: [['whetstone', 1]], 영웅: [['whetstone', 2], ['mutant_shard', 1]], 전설: [['whetstone', 4], ['mutant_shard', 3]] }
+const salvOut = (s: PanelCtx['save'], id: string) => { const it = ITEMS[id], out = new Map<string, number>(SALV[it.rarity] ?? []); const e = it.type === 'weapon' ? enhOf(s, id) : 0; if (e) out.set('whetstone', (out.get('whetstone') ?? 0) + e); return out }
+let armedSalv = ''
+const isGear = (id: string) => { const t = ITEMS[id]?.type; return t === 'weapon' || t === 'armor' }
+const bulkList = (s: PanelCtx['save']) => Object.keys(s.inv).filter((id) => isGear(id) && RANK[ITEMS[id].rarity] <= 1 && !s.equip.includes(id) && !Object.values(s.gear ?? {}).includes(id) && !(ITEMS[id].type === 'weapon' && enhOf(s, id)) && !ITEMS[id].set)
 const pct = (v?: number) => (v ? `+${v}%` : '기본')
 
 // ───── 가방 ─────
@@ -55,11 +61,12 @@ export function bagHtml(c: PanelCtx) {
         ${it.job !== s.job ? '<p class="note">다른 직업의 무기예요. 상인에게 팔 수 있어요.</p>'
           : `<div class="row">${[0, 1].map((k) => s.equip[k] === it.id ? `<span class="note">무기 칸 ${k + 1}에 들고 있어요 </span>` : `<button class="btn ${k === s.weapon ? 'primary' : ''}" data-act="equip" data-v="${k}:${it.id}">칸 ${k + 1}에 착용</button>`).join(' ')}</div>
           <p class="note">무기 칸 두 개에 넣은 무기는 싸우는 중에 Tab(패드 Y)으로 바꿔 들 수 있어요. 교체 대기시간 3초.</p>`}` : ''}
-      ${!s.equip.includes(it.id) && it.price ? `<button class="btn" data-act="sell" data-v="${it.id}">팔기 (${Math.round(it.price / 2)} 금화)</button><small class="note"> 상인 근처에서만</small>` : ''}`
+      ${!s.equip.includes(it.id) && it.price ? `<button class="btn" data-act="sell" data-v="${it.id}">팔기 (${Math.round(it.price / 2)} 금화)</button><small class="note"> 상인 근처에서만</small>` : ''}
+      ${isGear(it.id) && !s.equip.includes(it.id) && !Object.values(s.gear ?? {}).includes(it.id) ? `<button class="btn" data-act="salvage" data-v="${it.id}">분해</button><small class="note"> → ${[...salvOut(s, it.id)].map(([k, n]) => `${ITEMS[k]?.name} ${n}`).join(', ')} · 어디서나</small>` : ''}`
   }
   return `<div class="bag">
     <div class="bag-l">
-      <div class="gold">금화 <b>${s.gold}</b> · 회복약 <b>${s.potions}</b>개</div>
+      <div class="gold">금화 <b>${s.gold}</b> · 회복약 <b>${s.potions}</b>개 ${bulkList(s).length ? `<button class="btn sm" data-act="salvall">일반·고급 장비 ${bulkList(s).reduce((n, id) => n + (s.inv[id] ?? 0), 0)}개 모두 분해</button>` : ''}</div>
       <h4>무기 칸</h4><div class="wslots">${[0, 1].map((k) => { const e = ITEMS[s.equip[k]]; return `<div class="wslot ${k === s.weapon ? 'on' : ''}" ${e ? `style="--rc:${RARITY_COLOR[e.rarity]}"` : ''}>${e ? itemIcon(e.id, 'sm') : ''}<small>칸 ${k + 1}${k === s.weapon ? ' · 손에 듦' : ''}</small><b>${e ? esc(e.name) : '비어 있음'}</b>${e ? `<small class="note">${JOBS[e.job!].weapons[e.slot!].name} · 공격력 ${pct(e.atk)} · 공속 ${pct(e.spd)}</small>` : ''}</div>` }).join('')}</div>
       <h4>무기</h4><div class="grid">${weapons.map(cell).join('') || '<p class="note">없음</p>'}</div>
       <h4>재료</h4><div class="grid">${mats.map(cell).join('') || '<p class="note">아직 모은 재료가 없어요.</p>'}</div>
@@ -221,6 +228,28 @@ export function panelAct(c: PanelCtx, a: string, v: string, inTown: boolean, nea
       p.refreshWeapon()
       c.toast(`${it.name}을(를) 무기 칸 ${k + 1}에 넣었어요`)
       return true
+    }
+    case 'salvage': {
+      const it = ITEMS[v]
+      if (!it || !isGear(v) || !s.inv[v] || s.equip.includes(v) || Object.values(s.gear ?? {}).includes(v)) return false
+      if (RANK[it.rarity] >= 3 && armedSalv !== v) { armedSalv = v; c.toast(`${it.rarity} 장비예요. 한 번 더 누르면 분해해요`); return false }
+      armedSalv = ''
+      const out = salvOut(s, v)
+      removeItem(s, v); if (s.enh?.[v] && !s.inv[v]) delete s.enh[v]
+      for (const [k, n] of out) addItem(s, k, n)
+      c.toast(`「${it.name}」 분해: ${[...out].map(([k, n]) => `${ITEMS[k]?.name} ${n}`).join(', ')}`)
+      return true
+    }
+    case 'salvall': {
+      const tot = new Map<string, number>(); let cnt = 0
+      for (const id of bulkList(s)) {
+        const n = s.inv[id] ?? 0
+        for (let i = 0; i < n; i++) { for (const [k, q] of salvOut(s, id)) tot.set(k, (tot.get(k) ?? 0) + q); cnt++ }
+        removeItem(s, id, n)
+      }
+      for (const [k, n] of tot) addItem(s, k, n)
+      if (cnt) c.toast(`장비 ${cnt}개 분해: ${[...tot].map(([k, n]) => `${ITEMS[k]?.name} ${n}`).join(', ')}`)
+      return cnt > 0
     }
     case 'sell': {
       const it = ITEMS[v]
