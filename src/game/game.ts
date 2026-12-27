@@ -903,6 +903,7 @@ export class Game implements EnemyHost, PlayerHost {
     try { this.dropInner(e) } finally { this.lootAt = null }
   }
   private dropInner(e: Enemy) {
+    if (e.bounty === 'hall_boss') return // 기억의 전당 보상은 전당에서 따로 줘요
     const r = Math.random
     const k = e.def.kind
     // 정예·희귀는 금화와 장비를 확실히 더 줘요

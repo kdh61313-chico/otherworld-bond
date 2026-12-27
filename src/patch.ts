@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.25.0', date: '2026-12', title: '기억의 전당', code: 'HALL025',
+    notes: [
+      '교역 도시 균열 감시자 세라에게 「기억의 전당」이 생겼어요. 이미 쓰러뜨린 이야기 우두머리(철갑 짐승, 수호자, 해적 선장, 모르그, 거상, 이미르 등)의 기억과 다시 싸워요',
+      '난이도는 보통 · 어려움 · 악몽 세 가지. 어려울수록 우두머리가 단단하고 아프지만, 보상이 커요 (악몽은 전설 무기 50%, 용비늘 조각도 나와요)',
+      '우두머리 · 난이도마다 한 주에 한 번 큰 보상을 받아요 (월요일에 다시). 그 뒤에도 경험치와 금화 조금은 받아요. 가장 빨리 쓰러뜨린 기록(초)도 남아요',
+    ]
+  },
+  {
     ver: '0.24.0', date: '2026-12', title: '장비 분해', code: 'SALV024',
     notes: [
       '안 쓰는 무기와 방어구를 어디서나 분해할 수 있어요. 가방에서 무기를 고르거나, 장비 창의 방어구 옆 「분해」 버튼을 눌러요',
@@ -332,6 +340,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  HALL025: { gold: 2500, items: [['potion', 12], ['f_stew', 2]], text: '0.25.0 업데이트 선물: 금화 2500, 회복약 12개, 들판 고기 스튜 2개' },
   SALV024: { gold: 2000, items: [['whetstone', 5], ['potion', 6]], text: '0.24.0 업데이트 선물: 금화 2000, 숫돌 5개, 회복약 6개' },
   SET023: { gold: 2500, items: [['s_wind_head', 1], ['potion', 8]], text: '0.23.0 업데이트 선물: 금화 2500, 사막 바람의 터번, 회복약 8개' },
   AWAKE022: { gold: 2000, items: [['f_stew', 3], ['whetstone', 3]], text: '0.22.0 업데이트 선물: 금화 2000, 들판 고기 스튜 3개, 숫돌 3개' },
