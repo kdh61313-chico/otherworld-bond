@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.26.0', date: '2026-12', title: '여관의 카드 놀이', code: 'CARD026',
+    notes: [
+      '교역 도시 여관 「푸른 닻」 앞에 노름꾼 루크가 생겼어요. 금화를 걸고 「높다 · 낮다」 카드 놀이를 해요',
+      '다음 카드가 지금 카드보다 높을지 낮을지 맞히면 판돈이 불어나요. 맞히기 어려운 쪽일수록 배수가 커요. 같은 숫자면 무승부로 계속해요',
+      '언제든 그만두고 판돈을 챙길 수 있어요. 여섯 번 연속으로 맞히면 자동으로 챙겨요. 하루 20판까지',
+      '새 업적 「여섯 번의 예감」 (칭호: 예감의 노름꾼, 치명타 +2%)',
+      '버그 점검: 선물 코드·제작법·업적·아이콘의 아이템이 모두 있는지, 예전 저장으로 불러와도 새 기능들이 잘 되는지 확인했어요',
+    ]
+  },
+  {
     ver: '0.25.0', date: '2026-12', title: '기억의 전당', code: 'HALL025',
     notes: [
       '교역 도시 균열 감시자 세라에게 「기억의 전당」이 생겼어요. 이미 쓰러뜨린 이야기 우두머리(철갑 짐승, 수호자, 해적 선장, 모르그, 거상, 이미르 등)의 기억과 다시 싸워요',
@@ -340,6 +350,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  CARD026: { gold: 1500, items: [['potion', 5], ['whetstone', 2]], text: '0.26.0 업데이트 선물: 금화 1500, 회복약 5개, 숫돌 2개' },
   HALL025: { gold: 2500, items: [['potion', 12], ['f_stew', 2]], text: '0.25.0 업데이트 선물: 금화 2500, 회복약 12개, 들판 고기 스튜 2개' },
   SALV024: { gold: 2000, items: [['whetstone', 5], ['potion', 6]], text: '0.24.0 업데이트 선물: 금화 2000, 숫돌 5개, 회복약 6개' },
   SET023: { gold: 2500, items: [['s_wind_head', 1], ['potion', 8]], text: '0.23.0 업데이트 선물: 금화 2500, 사막 바람의 터번, 회복약 8개' },

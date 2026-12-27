@@ -8,6 +8,7 @@ import { Gathering } from './gathering'
 import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
+import { Cards, CARD_NPC } from './cards'
 import { dmgHooks } from './enemy'
 import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES, randomSetPiece } from '../content'
 import { Affinity } from './affinity'
@@ -196,6 +197,7 @@ export class Game implements EnemyHost, PlayerHost {
       burst: (p, c) => { this.fx.burst(p, c, 2.6, 0.5); this.fx.ring(p, c, 4, 0.5) }, persist: () => this.persist(),
     })
     dmgHooks.mod = (k) => 1 + RESEARCH_BONUS[researchLv(g0.save.kills?.[k] ?? 0)] / 100
+    this.cards = new Cards({ get save() { return g0.save }, choose: (t, n, r) => g0.guilds.choose(t, n, r), talk: (l, d) => g0.talk(l, d), toast: (m) => g0.toast(m), banner: (t, sub) => g0.hud.banner(t, sub), persist: () => g0.persist() })
     this.pets = new Pets({
       get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
       count: (id) => itemCount(g0.save, id), take: (id, n) => removeItem(g0.save, id, n), giveGold: (n) => this.giveGold(n),
@@ -376,6 +378,7 @@ export class Game implements EnemyHost, PlayerHost {
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     // 시즌 2: 설원 족장, 제국 조사관, 사막 정보상
     mk('depth', '균열 감시자 세라', { model: 1, body: 'f', style: 'peasant', hairStyle: 3, hair: '#d8d0e8', skin: '#f0dcd0', outfit: '#3a2a5a', height: 1.0, acc: { hood: true, belt: true }, colors: { top: '#3a2a5a', legs: '#2a2038', acc: '#9a7aff' } } as Look, 19, 17.5, -1.2, undefined, 'look')
+    mk('cards', '노름꾼 루크', { model: 1, body: 'm', style: 'peasant', hairStyle: 2, hair: '#3a2a1a', skin: '#e8c8a8', outfit: '#5a2a2a', height: 1.0, acc: { belt: true } } as Look, CARD_NPC.x, CARD_NPC.z, Math.PI * 0.8)
     mk('race', '경주 관리인 타냐', { model: 1, body: 'f', style: 'ranger', hairStyle: 1, hair: '#c86a2a', skin: '#f0d0b8', outfit: '#2a5a3a', height: 1.0, acc: { belt: true, bracer: true } } as Look, RACE_NPC.x, RACE_NPC.z, Math.PI)
     if (festivalOn() || this.save?.festForce) mk('fest', '눈꽃 요정 루미', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#f4f0ff', skin: '#f8e4dc', outfit: '#c8283a', height: 0.94, acc: { hood: true, belt: true }, colors: { top: '#c8283a', bottom: '#f4f0e8' } } as Look, FEST_NPC.x, FEST_NPC.z, 2.2)
     mk('arena', '투기장 관리인 볼크', { model: 0, body: 'm', style: 'ranger', hairStyle: 0, beard: true, hair: '#2a1a14', skin: '#d8a888', outfit: '#6a2a22', height: 1.12, acc: { pauldron: true, bracer: true, belt: true } } as Look, 16, 10, -1.2, { name: '투기장 도끼', kind: 'heavy', range: 2.4, speed: 0.8, power: 1.3 }, 'fold')
@@ -556,6 +559,7 @@ export class Game implements EnemyHost, PlayerHost {
   // ═════ 길드: 현상 수배와 약탈자 ═════
   events!: WorldEvents
   extras!: Extras
+  cards!: Cards
   gathering!: Gathering
   depth!: Depth
   fest!: Festival
@@ -1221,6 +1225,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (npc.id === 'arena') return this.arenaTalk()
     if (npc.id === 'fest') return this.fest.talk()
     if (npc.id === 'race') return this.race.talk()
+    if (npc.id === 'cards') return this.cards.talk('루크')
     if (npc.id === 'depth') return this.save.quest <= QI('boss') ? this.talk(['세라: 균열은 위험해요. 사냥꾼의 굴 우두머리를 쓰러뜨린 모험가만 들여보내요.']) : this.depth.talk('세라')
     if (npc.id === 'harald') {
       if (q?.id === 'c8_harald') return this.talk(DIALOG.c8_harald, () => this.advance2())

@@ -83,6 +83,7 @@ export interface SaveData {
   weekly?: { week: string; tasks: { kind: 'kill' | 'elite' | 'gather' | 'trade' | 'event' | 'arena' | 'board' | 'craft' | 'bounty' | 'treasure' | 'depth'; need: number; text: string; got: number; done: boolean }[]; bonus: boolean }
   awk?: { lv: number; xp: number; pts: number; a: { atk: number; hp: number; crit: number; def: number } }
   hall?: { week: string; done: string[]; best: Record<string, number> }
+  cards?: { day: string; plays: number; best: number; won?: number }
   daily?: { day: string; tasks: { kind: 'kill' | 'elite' | 'gather' | 'trade' | 'event' | 'arena' | 'board' | 'craft' | 'bounty' | 'treasure' | 'depth'; need: number; text: string; got: number; done: boolean }[]; bonus: boolean; streak: number; login: boolean }
   treasure?: { x: number; z: number; cx: number; cz: number; hint: string }
   bounty?: { active?: string; done: string[]; week: number } // 모험가 길드 현상 수배
