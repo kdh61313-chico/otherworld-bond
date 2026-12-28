@@ -74,6 +74,7 @@ export interface SaveData {
   fieldEvent?: { kind: 'rift' | 'caravan' | 'titan'; x: number; z: number; lv: number; name: string; t: number; tk?: string }
   depthBest?: number
   fishDex?: Record<string, { n: number; best: number }>
+  codexClaim?: number[]
   fest?: { day?: string; days?: number; spent?: number; title?: boolean }
   festForce?: boolean
   pets?: { own: Record<string, number>; active?: string }

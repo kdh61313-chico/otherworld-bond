@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.31.0', date: '2026-12', title: '도감 완성 보상', code: 'CODEX031',
+    notes: [
+      '도감 맨 위에 완성도가 생겼어요. 만난 몬스터, 낚은 물고기, 만난 인물, 찾은 비밀, 가 본 지역을 모두 합쳐서 몇 %를 모았는지 보여 줘요.',
+      '완성도 10·25·40·60·80·100%마다 보상을 받아요. 금화, 숫돌, 보물 지도, 변이 조각, 빛나는 알이 나와요. 도감 창에서 「받기」를 눌러요.',
+      '새 업적 「대륙의 기록자」: 도감 완성도 60%를 넘기면 받아요. 칭호를 달면 체력 +3%, 방어력 +2%예요.',
+      '고친 것: 일지에서 5장부터는 제목만 보이고 이야기가 안 나오던 문제를 고쳤어요. 이제 9장까지 지나온 이야기를 다시 읽을 수 있어요.',
+    ],
+  },
+  {
     ver: '0.30.0', date: '2026-12', title: '자동 해상도', code: 'SMOOTH030',
     notes: [
       '자동 해상도가 생겼어요. 게임이 버벅이면 화면 해상도를 조금씩 낮춰서 부드럽게 맞추고, 여유가 생기면 다시 올려요. 해상도를 끝까지 낮춰도 버벅이면 물 반사를 잠깐 쉬어요.',
@@ -390,6 +399,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  CODEX031: { gold: 2000, items: [['tmap', 1], ['potion', 6]], text: '0.31.0 업데이트 선물: 금화 2000, 보물 지도 1장, 회복약 6개' },
   SMOOTH030: { gold: 1500, items: [['potion', 8], ['whetstone', 2]], text: '0.30.0 업데이트 선물: 금화 1500, 회복약 8개, 숫돌 2개' },
   LIGHT029: { gold: 2000, items: [['whetstone', 3], ['potion', 6]], text: '0.29.0 업데이트 선물: 금화 2000, 숫돌 3개, 회복약 6개' },
   WANDER028: { gold: 3000, items: [['tmap', 1], ['potion', 6]], text: '0.28.0 업데이트 선물: 금화 3000, 보물 지도 1장, 회복약 6개' },

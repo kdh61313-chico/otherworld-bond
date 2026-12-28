@@ -715,3 +715,16 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .bar.xp i.awk { background: linear-gradient(90deg, #6a3fb0, #c8a0ff); }
 .statpage .stat { grid-template-columns: 112px 34px 1fr 34px; } .statpage .stat .sn { white-space: nowrap; }
 .setrow { padding: 6px 0; border-bottom: 1px dashed rgba(227,194,122,.12); } .setrow.on b { color: #ffd76a; } .setrow .son { color: #8fe0a0; font-weight: 600; }
+/* 도감 완성도 */
+.cxhead { margin-bottom: 10px; padding: 10px; border: 1px solid rgba(227, 194, 122, .25); border-radius: 8px; background: rgba(227, 194, 122, .05); }
+.cxbar { position: relative; height: 22px; border-radius: 11px; background: rgba(0, 0, 0, .35); overflow: hidden; }
+.cxbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #8a6a2e, #e3c27a); }
+.cxbar b { position: relative; display: block; text-align: center; line-height: 22px; font-size: 13px; color: #fff6dc; text-shadow: 0 1px 2px #000; }
+.cxsteps { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; margin-top: 8px; }
+.cxs { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: rgba(0, 0, 0, .25); opacity: .6; }
+.cxs b { color: var(--accent); }
+.cxs small { font-size: 11px; }
+.cxs.ok { opacity: 1; box-shadow: 0 0 0 1px var(--accent) inset; }
+.cxs.done { opacity: .85; }
+.cxs span { font-size: 11px; color: #9fd38a; }
+.cxs button { align-self: flex-start; margin-top: 2px; }

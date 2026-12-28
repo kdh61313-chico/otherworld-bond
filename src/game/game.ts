@@ -1965,6 +1965,7 @@ export class Game implements EnemyHost, PlayerHost {
     const net = this.net
     const ctx: ExtraCtx & PanelCtx = {
       save: this.save, player: this.player, toast: (t) => this.toast(t),
+      reward: (g, items) => { this.giveGold(g); for (const [id, n] of items) this.give(id, n); this.persist() },
       sideHtml: () => this.side.listHtml(esc),
       stock: shop ? this.shopStock : undefined,
       social: net ? {

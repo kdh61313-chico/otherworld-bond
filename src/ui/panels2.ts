@@ -1,12 +1,13 @@
-import { fishDexHtml } from '../game/gathering'
+import { fishDexHtml, FISH } from '../game/gathering'
 import { dailyHook } from '../game/extras'
 // 메뉴 판 (2): 장비, 업적·칭호, 도감, 일지, 친구·길드·우편, 생활, 탈것
 import { RARITY_COLOR, QUESTS, DIALOG, CHAPTERS } from '../data'
 import { itemIcon } from './icons'
 import { ITEMS, addItem, removeItem, itemCount } from '../items'
-import { GEAR_SLOT_NAME, GEAR_SETS, wornSets, setPieces, ACHIEVEMENTS, CODEX_ENEMIES, RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
+import { CONTENT_HOOKS, GEAR_SLOT_NAME, GEAR_SETS, wornSets, setPieces, ACHIEVEMENTS, CODEX_ENEMIES, RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_PEOPLE, ZONES, RECIPES, LIFE_NAMES, lifeLevel, MOUNTS, FURNITURE, type GearSlot, type LifeKey } from '../content'
 import { esc } from './screens'
 import type { PanelCtx } from './panels'
+import type { SaveData } from '../save'
 import { EGGS } from '../game/secrets'
 
 export interface SocialHooks {
@@ -16,7 +17,7 @@ export interface SocialHooks {
   guildInvite(id: string): void
   partyInvite(id: string): void
 }
-export interface ExtraCtx extends PanelCtx { social?: SocialHooks; goHome(): void; summon(id: string): void; photo(): void; mounted(): boolean }
+export interface ExtraCtx extends PanelCtx { reward?(gold: number, items: [string, number][]): void; social?: SocialHooks; goHome(): void; summon(id: string): void; photo(): void; mounted(): boolean }
 
 const stat = (k: string, v?: number) => (v ? `<span class="tag">${k} +${v}%</span>` : '')
 const statsOf = (id: string) => { const it = ITEMS[id]; return it ? stat('공격력', it.atk) + stat('방어력', it.def) + stat('체력', it.hp) + stat('치명타', it.crit) + stat('공속', it.spd) : '' }
@@ -61,11 +62,44 @@ export function achHtml(c: ExtraCtx) {
 }
 
 // ───── 도감 ─────
+// ───── 도감 완성도: 모은 만큼 보상 ─────
+export const CODEX_STEPS: { pct: number; gold: number; items: [string, number][]; text: string }[] = [
+  { pct: 10, gold: 800, items: [['potion', 5]], text: '금화 800, 회복약 5개' },
+  { pct: 25, gold: 2000, items: [['whetstone', 3], ['tmap', 1]], text: '금화 2000, 숫돌 3개, 보물 지도 1장' },
+  { pct: 40, gold: 4000, items: [['mutant_shard', 5], ['whetstone', 4]], text: '금화 4000, 변이 조각 5개, 숫돌 4개' },
+  { pct: 60, gold: 7000, items: [['pet_egg_gold', 1], ['tmap', 2]], text: '금화 7000, 빛나는 알, 보물 지도 2장' },
+  { pct: 80, gold: 12000, items: [['mutant_shard', 12], ['whetstone', 8]], text: '금화 12000, 변이 조각 12개, 숫돌 8개' },
+  { pct: 100, gold: 30000, items: [['pet_egg_gold', 2], ['mutant_shard', 25]], text: '금화 30000, 빛나는 알 2개, 변이 조각 25개' },
+]
+export function codexProgress(s: SaveData) {
+  const k = s.kills ?? {}, dex = s.fishDex ?? {}, zones = new Set(s.zones)
+  const parts = {
+    '몬스터': [CODEX_ENEMIES.filter((e) => k[e.kind]).length, CODEX_ENEMIES.length],
+    '물고기': [FISH.filter((f) => dex[f.dex]).length, FISH.length],
+    '인물': [CODEX_PEOPLE.filter((p) => s.flags?.['met_' + p.id]).length, CODEX_PEOPLE.length],
+    '비밀': [EGGS.filter((e) => s.eggs?.includes(e.id)).length, EGGS.length],
+    '지역': [ZONES.filter((z) => zones.has(z)).length, ZONES.length],
+  } as Record<string, [number, number]>
+  let got = 0, all = 0
+  for (const [g, n] of Object.values(parts)) { got += g; all += n }
+  return { parts, got, all, pct: all ? Math.floor((got / all) * 1000) / 10 : 0 }
+}
+CONTENT_HOOKS.codexPct = (s) => codexProgress(s).pct
+function codexHead(s: SaveData) {
+  const p = codexProgress(s), claimed = s.codexClaim ?? []
+  return `<div class="cxhead"><div class="cxbar"><i style="width:${Math.min(100, p.pct)}%"></i><b>도감 완성도 ${p.pct}% <small>(${p.got} / ${p.all})</small></b></div>
+    <p class="note">${Object.entries(p.parts).map(([n, [g, a]]) => `${n} ${g}/${a}`).join(' · ')}</p>
+    <div class="cxsteps">${CODEX_STEPS.map((st) => {
+      const done = claimed.includes(st.pct), ok = p.pct >= st.pct
+      return `<div class="cxs ${done ? 'done' : ok ? 'ok' : ''}"><b>${st.pct}%</b><small>${st.text}</small>${done ? '<span>받음</span>' : ok ? `<button class="btn sm" data-act="codexClaim" data-v="${st.pct}">받기</button>` : ''}</div>`
+    }).join('')}</div></div>`
+}
+
 export function codexHtml(c: ExtraCtx) {
   const s = c.save
   const k = s.kills ?? {}
   const zones = new Set(s.zones)
-  return `<div class="codex">
+  return `<div class="codex">${codexHead(s)}
     <h4>몬스터 <small class="note">같은 몬스터를 10·50·200마리 쓰러뜨리면 연구가 올라 그 몬스터에게 주는 피해가 3·6·10% 늘어요</small></h4>${CODEX_ENEMIES.map((e) => k[e.kind] ? `<div class="cx"><b>${e.name}</b> <small class="note">처치 ${k[e.kind]} · 연구 <span class="rs">${'★'.repeat(researchLv(k[e.kind]))}${'☆'.repeat(3 - researchLv(k[e.kind]))}</span>${researchLv(k[e.kind]) ? ` 피해 +${RESEARCH_BONUS[researchLv(k[e.kind])]}%` : ''}${researchLv(k[e.kind]) < 3 ? ` · 다음 ${RESEARCH_AT[researchLv(k[e.kind])]}마리` : ''}</small><p class="note">${e.desc}<br>사는 곳: ${e.where}</p></div>` : `<div class="cx un"><b>???</b><p class="note">아직 만나지 못했어요. 사는 곳: ${e.where}</p></div>`).join('')}
     ${fishDexHtml(s)}
     <h4>인물</h4>${CODEX_PEOPLE.map((p) => s.flags?.['met_' + p.id] ? `<div class="cx"><b>${p.name}</b><p class="note">${p.desc}</p></div>` : `<div class="cx un"><b>???</b></div>`).join('')}
@@ -85,12 +119,20 @@ const JOURNAL: Record<string, string[]> = {
   c4_ruin: DIALOG.c4_ruin, c4_hold: DIALOG.c4_hold_done, c4_colossus: DIALOG.c4_colossus_done, c4_after: DIALOG.c4_after, c4_end: DIALOG.c4_end,
 }
 let openEntry = ''
+/** 일지 글: 따로 정한 게 없으면 그 퀘스트 이름으로 시작하는 대사들을 모아요 (5장부터도 다시 읽을 수 있게) */
+function journalLines(id: string): string[] | undefined {
+  if (JOURNAL[id]) return JOURNAL[id]
+  const keys = Object.keys(DIALOG).filter((k) => k === id || k.startsWith(id + '_'))
+  const out: string[] = []
+  for (const k of keys) { const v = DIALOG[k]; if (Array.isArray(v)) out.push(...v) }
+  return out.length ? out : undefined
+}
 export function journalHtml(c: ExtraCtx) {
   const s = c.save
   const done = QUESTS.slice(0, s.quest)
   const byCh = new Map<number, typeof done>()
   for (const q of done) byCh.set(q.chapter ?? 1, [...(byCh.get(q.chapter ?? 1) ?? []), q])
-  return `<div class="journal">${[...byCh].map(([ch, qs]) => `<h4>${CHAPTERS[ch] ?? ch + '장'}</h4>${qs.map((q) => `<div class="je"><button class="jt" data-act="journal" data-v="${q.id}">${openEntry === q.id ? '▾' : '▸'} ${esc(q.title)}</button>${openEntry === q.id && JOURNAL[q.id] ? `<div class="jx">${JOURNAL[q.id].map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>`).join('')}`).join('') || '<p class="note">아직 쓴 일지가 없어요.</p>'}</div>`
+  return `<div class="journal">${[...byCh].map(([ch, qs]) => `<h4>${CHAPTERS[ch] ?? ch + '장'}</h4>${qs.map((q) => `<div class="je"><button class="jt" data-act="journal" data-v="${q.id}">${openEntry === q.id ? '▾' : '▸'} ${esc(q.title)}</button>${openEntry === q.id && journalLines(q.id) ? `<div class="jx">${journalLines(q.id)!.map((l) => `<p>${esc(l)}</p>`).join('')}</div>` : ''}</div>`).join('')}`).join('') || '<p class="note">아직 쓴 일지가 없어요.</p>'}</div>`
 }
 
 // ───── 친구 · 길드 · 우편 ─────
@@ -156,6 +198,11 @@ export function extraAct(c: ExtraCtx, a: string, v: string, root: HTMLElement): 
     case 'unequip': delete s.gear![v as GearSlot]; p.recalc(); return true
     case 'title': s.title = v || undefined; p.recalc(); c.toast(v ? `칭호 「${ACHIEVEMENTS.find((x) => x.id === v)?.title}」` : '칭호를 뗐어요'); return true
     case 'journal': openEntry = openEntry === v ? '' : v; return true
+    case 'codexClaim': {
+      const st = CODEX_STEPS.find((x) => x.pct === Number(v)), cl = (s.codexClaim ??= [])
+      if (!st || cl.includes(st.pct) || codexProgress(s).pct < st.pct) return false
+      cl.push(st.pct); c.reward?.(st.gold, st.items); c.toast(`도감 ${st.pct}% 보상: ${st.text}`); return true
+    }
     case 'friend': if (!s.friends!.includes(v)) s.friends!.push(v); c.toast(`${v}님을 친구로 추가했어요`); return true
     case 'unfriend': s.friends = s.friends!.filter((f) => f !== v); return true
     case 'pinvite': c.social?.partyInvite(v); c.toast('파티 초대를 보냈어요'); return false
