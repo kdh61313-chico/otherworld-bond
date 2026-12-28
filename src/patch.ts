@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.27.0', date: '2026-12', title: '나라 평판', code: 'REP027',
+    notes: [
+      '열두 나라마다 평판이 생겼어요. 그 나라 땅에서 몬스터를 쓰러뜨리면(정예 6, 희귀 20) 들판 사건을 해결하면(60) 서브 퀘스트를 끝내면(80) 올라요',
+      '평판 단계: 낯선 이 → 아는 사이(300) → 친근한 이웃(1200) → 존경받는 이(3000) → 나라의 영웅(6000)',
+      '단계마다 보상: 금화·숫돌 → 영웅 무기 → 빛나는 알·변이 조각 → 전설 무기. 「존경받는 이」부터는 그 나라에서 사냥할 때 경험치 +10%',
+      '메뉴에 「평판(名)」 창이 생겼어요. 나라마다 지금 단계와 다음 보상이 보여요',
+      '새 업적: 「나라의 영웅」(공격력 +3%), 「대륙의 이웃」(다섯 나라 친근한 이웃 이상, 체력 +4%)',
+    ]
+  },
+  {
     ver: '0.26.0', date: '2026-12', title: '여관의 카드 놀이', code: 'CARD026',
     notes: [
       '교역 도시 여관 「푸른 닻」 앞에 노름꾼 루크가 생겼어요. 금화를 걸고 「높다 · 낮다」 카드 놀이를 해요',
@@ -350,6 +360,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  REP027: { gold: 2000, items: [['whetstone', 3], ['potion', 8]], text: '0.27.0 업데이트 선물: 금화 2000, 숫돌 3개, 회복약 8개' },
   CARD026: { gold: 1500, items: [['potion', 5], ['whetstone', 2]], text: '0.26.0 업데이트 선물: 금화 1500, 회복약 5개, 숫돌 2개' },
   HALL025: { gold: 2500, items: [['potion', 12], ['f_stew', 2]], text: '0.25.0 업데이트 선물: 금화 2500, 회복약 12개, 들판 고기 스튜 2개' },
   SALV024: { gold: 2000, items: [['whetstone', 5], ['potion', 6]], text: '0.24.0 업데이트 선물: 금화 2000, 숫돌 5개, 회복약 6개' },

@@ -1,4 +1,5 @@
 // 메뉴 콘텐츠 데이터: 방어구, 업적과 칭호, 도감, 생활(채집·제작·요리), 탈것, 가구
+import { repTiers } from './game/rep'
 import { petBonus } from './petdata'
 import { ITEMS, type ItemDef } from './items'
 import type { SaveData } from './save'
@@ -202,6 +203,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_enh10', name: '전설의 담금질', desc: '무기를 +10까지 강화해요', title: '불꽃을 다루는 자', titleBonus: { atk: 4, crit: 2 }, check: (s) => enhMax(s) >= 10, progress: (s) => [enhMax(s), 10] },
   { id: 'a_aff1', name: '마음을 연 사이', desc: '한 사람과 호감도 ♥5가 돼요', title: '믿음직한 벗', titleBonus: { hp: 2 }, check: (s) => Object.values(s.aff ?? {}).some((r) => r.pts >= 40) },
   { id: 'a_aff6', name: '모두의 친구', desc: '여섯 사람과 호감도 ♥5가 돼요', title: '대륙의 친구', titleBonus: { atk: 3, hp: 3, def: 2 }, check: (s) => Object.values(s.aff ?? {}).filter((r) => r.pts >= 40).length >= 6, progress: (s) => [Object.values(s.aff ?? {}).filter((r) => r.pts >= 40).length, 6] },
+  { id: 'a_rep_hero', name: '나라의 영웅', desc: '한 나라에서 「나라의 영웅」 평판을 얻어요', title: '나라의 영웅', titleBonus: { atk: 3 }, check: (s) => repTiers(s).some((t) => t >= 4) },
+  { id: 'a_rep_five', name: '대륙의 이웃', desc: '다섯 나라에서 「친근한 이웃」 평판 이상을 얻어요', title: '대륙의 이웃', titleBonus: { hp: 4 }, check: (s) => repTiers(s).filter((t) => t >= 2).length >= 5, progress: (s) => [Math.min(5, repTiers(s).filter((t) => t >= 2).length), 5] },
   { id: 'a_cards', name: '여섯 번의 예감', desc: '카드 놀이에서 여섯 번 연속으로 맞혀요', title: '예감의 노름꾼', titleBonus: { crit: 2 }, check: (s) => (s.cards?.best ?? 0) >= 6 },
   { id: 'a_race', name: '바람을 가르는 자', desc: '들판 경주에서 금메달을 따요', title: '바람을 가르는 자', titleBonus: { crit: 1, atk: 1 }, check: (s) => (s.racing?.medal ?? 0) >= 3 },
   { id: 'a_pet1', name: '첫 동료', desc: '알에서 펫을 깨워요', title: '짐승의 친구', check: (s) => Object.keys(s.pets?.own ?? {}).length >= 1 },

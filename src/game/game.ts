@@ -9,6 +9,7 @@ import { Depth } from './depth'
 import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
 import { Cards, CARD_NPC } from './cards'
+import { Rep } from './rep'
 import { dmgHooks } from './enemy'
 import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES, randomSetPiece } from '../content'
 import { Affinity } from './affinity'
@@ -153,7 +154,7 @@ export class Game implements EnemyHost, PlayerHost {
       removeSpawn: (sp) => this.enemies.removeSpawn(sp),
       banner: (t, sub) => this.hud.banner(t, sub), toast: (m) => this.toast(m), log: (m) => this.hud.log(m, 'sys'),
       giveGold: (n) => this.giveGold(n), gainXp: (n) => this.player.gainXp(n), give: (id, n) => this.give(id, n),
-      giveWeapon: (r) => this.giveWeapon(r), mark: () => {}, onSolved: () => this.extras?.progress('event'),
+      giveWeapon: (r) => this.giveWeapon(r), mark: () => {}, onSolved: () => { this.extras?.progress('event'); this.repHere(60) },
     })
     this.events.pending = g0.save.fieldEvent as FieldEventSave | undefined
     setTimeout(() => this.events.restore(), 3000)
@@ -197,6 +198,7 @@ export class Game implements EnemyHost, PlayerHost {
       burst: (p, c) => { this.fx.burst(p, c, 2.6, 0.5); this.fx.ring(p, c, 4, 0.5) }, persist: () => this.persist(),
     })
     dmgHooks.mod = (k) => 1 + RESEARCH_BONUS[researchLv(g0.save.kills?.[k] ?? 0)] / 100
+    this.rep = new Rep({ get save() { return g0.save }, giveGold: (n) => g0.giveGold(n), give: (id, n) => g0.give(id, n), giveWeapon: (r) => g0.giveWeapon(r), banner: (t, sub) => g0.hud.banner(t, sub), toast: (m) => g0.toast(m), persist: () => g0.persist() })
     this.cards = new Cards({ get save() { return g0.save }, choose: (t, n, r) => g0.guilds.choose(t, n, r), talk: (l, d) => g0.talk(l, d), toast: (m) => g0.toast(m), banner: (t, sub) => g0.hud.banner(t, sub), persist: () => g0.persist() })
     this.pets = new Pets({
       get save() { return g0.save }, scene: this.scene, player: () => this.player, groundAt: (x, z) => this.world.groundAt(x, z),
@@ -246,6 +248,7 @@ export class Game implements EnemyHost, PlayerHost {
     })
     dailyHook.fn = (k) => this.extras.progress(k)
     this.side = new SideQuests({
+      onSideDone: () => this.repHere(80),
       save: this.save,
       talk: (l, d) => this.talk(l, d),
       toast: (m) => this.toast(m),
@@ -560,6 +563,7 @@ export class Game implements EnemyHost, PlayerHost {
   events!: WorldEvents
   extras!: Extras
   cards!: Cards
+  rep!: Rep
   gathering!: Gathering
   depth!: Depth
   fest!: Festival
@@ -901,6 +905,7 @@ export class Game implements EnemyHost, PlayerHost {
     this.hint('inv', '새 무기를 얻었어요! 메뉴(Tab)의 인벤토리에서 바꿔 낄 수 있어요')
   }
 
+  private repHere(n: number) { const p = this.player.pos; if (!this.world.inDungeon(p.x)) this.rep?.add(nationAt(p.x, p.z).id, n) }
   private lootAt: THREE.Vector3 | null = null
   private drop(e: Enemy) {
     this.lootAt = e.pos.clone()
@@ -1004,6 +1009,11 @@ export class Game implements EnemyHost, PlayerHost {
     if (e.rank === 'elite' || e.rank === 'rare') this.extras?.progress('elite')
     this.events?.onKill((sp) => (sp as { enemy?: unknown }).enemy === e, e.bounty)
     this.player.gainXp(e.def.xp)
+    if (e.bounty !== 'hall_boss' && !this.world.inDungeon(e.pos.x)) {
+      const nid = nationAt(e.pos.x, e.pos.z).id
+      this.rep?.add(nid, e.rank === 'rare' ? 20 : e.rank === 'elite' ? 6 : 1)
+      if ((this.rep?.tier(nid) ?? 0) >= 3) this.player.gainXp(Math.round(e.def.xp * 0.1))
+    }
     this.drop(e)
     this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
     const q = this.quest
@@ -1904,6 +1914,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'ach', label: '업적·칭호', icon: '功' },
       { id: 'codex', label: '도감', icon: '鑑' },
       { id: 'aff', label: '호감도', icon: '情' },
+      { id: 'rep', label: '평판', icon: '名' },
       { id: 'pet', label: '펫', icon: '獸', badge: itemCount(s, 'pet_egg') + itemCount(s, 'pet_egg_gold') ? String(itemCount(s, 'pet_egg') + itemCount(s, 'pet_egg_gold')) : undefined },
       { id: 'mount', label: '탈것·집', icon: '馬' },
       { id: 'photo', label: '사진', icon: '影' },
@@ -1973,6 +1984,7 @@ export class Game implements EnemyHost, PlayerHost {
       { id: 'codex', label: '도감', html: () => codexHtml(ctx) },
       { id: 'pet', label: '펫', html: () => this.pets.html(esc) },
       { id: 'aff', label: '호감도', html: () => this.aff.html(esc) },
+      { id: 'rep', label: '평판', html: () => this.rep.html(esc) },
       { id: 'mount', label: '탈것·집', html: () => mountHtml(ctx) },
       { id: 'patch', label: '패치 노트', html: () => patchHtml() },
       { id: 'adv', label: '전직', html: () => this.advHtml() },

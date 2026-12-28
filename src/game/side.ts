@@ -222,6 +222,7 @@ ITEMS.g_dawnbell = { id: 'g_dawnbell', name: '새벽 종 노리개', type: 'armo
 
 export interface SideHost {
   save: SaveData
+  onSideDone?(): void
   talk(lines: string[], done?: () => void): void
   toast(msg: string): void
   give(id: string, n?: number, from?: string): void
@@ -306,6 +307,7 @@ export class SideQuests {
     if (cur.step >= d.steps.length) {
       delete s.side![d.id]
       s.sideDone!.push(d.id)
+      this.g.onSideDone?.()
       const r = d.reward
       this.g.toast(`${d.type === 'hidden' ? '숨은 이야기' : d.type === 'trial' ? '전직 시험' : '서브 퀘스트'} 「${d.title}」 완료!`)
       if (r.gold) this.g.giveGold(r.gold)
