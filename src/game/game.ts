@@ -10,6 +10,7 @@ import { Festival, FEST_NPC, festivalOn } from './festival'
 import { Pets } from './pets'
 import { Cards, CARD_NPC } from './cards'
 import { Rep } from './rep'
+import { Wander } from './wander'
 import { dmgHooks } from './enemy'
 import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES, randomSetPiece } from '../content'
 import { Affinity } from './affinity'
@@ -132,6 +133,9 @@ export class Game implements EnemyHost, PlayerHost {
       if (save.flags?.qv2 && save.quest > QI('c4_morg')) save.quest = Math.min(QUESTS.length, save.quest + 3)
       ;(save.flags ??= {}).qv3 = true
     }
+    const gw = this
+    this.wander = new Wander({ get save() { return gw.save }, groundAt: (x, z) => gw.world.groundAt(x, z), choose: (t, n, r) => gw.guilds.choose(t, n, r), talk: (l, d) => gw.talk(l, d), give: (id, n) => gw.give(id, n), giveWeapon: (r) => gw.giveWeapon(r), toast: (m) => gw.toast(m), log: (m) => gw.hud.log(m, 'sys'), rep: (id, n) => gw.rep.add(id, n), persist: () => gw.persist() })
+    this.wander.refresh()
     this.buildNpcs()
     const gq = save.settings.quality === 'high' ? 'high' : 'low'
     this.folk = new Townsfolk(this.scene, this.world, this.npcLayer, gq)
@@ -381,6 +385,7 @@ export class Game implements EnemyHost, PlayerHost {
     mk('cheong', '청운자', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#d8d4cc', skin: '#e8ccb4', outfit: '#d8d0b8', height: 0.98, acc: { hat: 2 } } as Look, PLACES.cpav.x, PLACES.cpav.y + 1.4, 0.4, undefined, 'sit')
     // 시즌 2: 설원 족장, 제국 조사관, 사막 정보상
     mk('depth', '균열 감시자 세라', { model: 1, body: 'f', style: 'peasant', hairStyle: 3, hair: '#d8d0e8', skin: '#f0dcd0', outfit: '#3a2a5a', height: 1.0, acc: { hood: true, belt: true }, colors: { top: '#3a2a5a', legs: '#2a2038', acc: '#9a7aff' } } as Look, 19, 17.5, -1.2, undefined, 'look')
+    mk('wander', '떠돌이 상인 마르코', { model: 0, body: 'm', style: 'peasant', hairStyle: 4, beard: true, hair: '#6a4a2a', skin: '#e0b894', outfit: '#3a5a7a', height: 1.0, acc: { hat: 2, belt: true } } as Look, this.wander.pos.x, this.wander.pos.z, 0)
     mk('cards', '노름꾼 루크', { model: 1, body: 'm', style: 'peasant', hairStyle: 2, hair: '#3a2a1a', skin: '#e8c8a8', outfit: '#5a2a2a', height: 1.0, acc: { belt: true } } as Look, CARD_NPC.x, CARD_NPC.z, Math.PI * 0.8)
     mk('race', '경주 관리인 타냐', { model: 1, body: 'f', style: 'ranger', hairStyle: 1, hair: '#c86a2a', skin: '#f0d0b8', outfit: '#2a5a3a', height: 1.0, acc: { belt: true, bracer: true } } as Look, RACE_NPC.x, RACE_NPC.z, Math.PI)
     if (festivalOn() || this.save?.festForce) mk('fest', '눈꽃 요정 루미', { model: 1, body: 'f', style: 'peasant', hairStyle: 2, hair: '#f4f0ff', skin: '#f8e4dc', outfit: '#c8283a', height: 0.94, acc: { hood: true, belt: true }, colors: { top: '#c8283a', bottom: '#f4f0e8' } } as Look, FEST_NPC.x, FEST_NPC.z, 2.2)
@@ -564,6 +569,8 @@ export class Game implements EnemyHost, PlayerHost {
   extras!: Extras
   cards!: Cards
   rep!: Rep
+  wander!: Wander
+  private wanderT = 0
   gathering!: Gathering
   depth!: Depth
   fest!: Festival
@@ -587,6 +594,7 @@ export class Game implements EnemyHost, PlayerHost {
     const b = this.guilds.activeBounty(); if (b) out.push({ x: b.x, z: b.z, c: '#ff5a4a' })
     const ev = this.events?.marker(); if (ev) out.push(ev)
     const tm = this.extras?.marker(); if (tm) out.push(tm)
+    if (this.wander) out.push({ x: this.wander.pos.x, z: this.wander.pos.z, c: '#c07aff' })
     const t = this.guilds.cargoDest(this.player.pos.x, this.player.pos.z); if (t) out.push({ x: t.x, z: t.z, c: '#7ae08a' })
     return out
   }
@@ -1235,6 +1243,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (npc.id === 'arena') return this.arenaTalk()
     if (npc.id === 'fest') return this.fest.talk()
     if (npc.id === 'race') return this.race.talk()
+    if (npc.id === 'wander') return this.wander.talk()
     if (npc.id === 'cards') return this.cards.talk('루크')
     if (npc.id === 'depth') return this.save.quest <= QI('boss') ? this.talk(['세라: 균열은 위험해요. 사냥꾼의 굴 우두머리를 쓰러뜨린 모험가만 들여보내요.']) : this.depth.talk('세라')
     if (npc.id === 'harald') {
@@ -2222,6 +2231,14 @@ export class Game implements EnemyHost, PlayerHost {
     this.fest?.update(rawDt)
     this.pets?.update(rawDt)
     this.race?.update(rawDt)
+    if (performance.now() > this.wanderT) {
+      this.wanderT = performance.now() + 5000
+      if (this.wander?.refresh()) {
+        const n = this.npcs.find((x) => x.id === 'wander')
+        if (n) { n.pos.set(this.wander.pos.x, this.world.groundAt(this.wander.pos.x, this.wander.pos.z), this.wander.pos.z); n.avatar.root.position.copy(n.pos) }
+        this.hud.log(`떠돌이 상인 마르코가 ${this.wander.where()} 어귀에 자리를 폈어요 (지도에 보랏빛 ◆)`, 'sys')
+      }
+    }
     if (!this.world.inDungeon(this.player.pos.x)) this.guilds.tick(rawDt, this.player.pos.x, this.player.pos.z, !!safeZoneAt(this.player.pos.x, this.player.pos.z) || !!townAtC(this.player.pos.x, this.player.pos.z))
     this.setZoneLook()
     this.side.update(rawDt, this.dialogOpen || !this.canControl())

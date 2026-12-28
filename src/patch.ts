@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.28.0', date: '2026-12', title: '떠돌이 상인', code: 'WANDER028',
+    notes: [
+      '떠돌이 상인 마르코가 대륙을 떠돌아요. 세 시간마다 다른 마을 어귀로 옮겨 가고, 큰 지도에 보랏빛 ◆로 보여요. 옮겨 가면 채팅창에 알려 줘요',
+      '마르코는 다른 데서 못 구하는 물건 네 가지를 팔아요: 빛나는 알, 방어구 세트 조각, 영웅·전설 무기, 숫돌·변이 조각 묶음, 보물 지도 등. 물건은 자리를 옮길 때마다 바뀌고, 하나씩만 살 수 있어요',
+      '자리마다 처음 찾아가면 그 나라 평판 +30',
+      '새 업적 「길 위의 단골」 (마르코를 다섯 번 찾아가기, 방어력 +3%)',
+    ]
+  },
+  {
     ver: '0.27.0', date: '2026-12', title: '나라 평판', code: 'REP027',
     notes: [
       '열두 나라마다 평판이 생겼어요. 그 나라 땅에서 몬스터를 쓰러뜨리면(정예 6, 희귀 20) 들판 사건을 해결하면(60) 서브 퀘스트를 끝내면(80) 올라요',
@@ -360,6 +369,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  WANDER028: { gold: 3000, items: [['tmap', 1], ['potion', 6]], text: '0.28.0 업데이트 선물: 금화 3000, 보물 지도 1장, 회복약 6개' },
   REP027: { gold: 2000, items: [['whetstone', 3], ['potion', 8]], text: '0.27.0 업데이트 선물: 금화 2000, 숫돌 3개, 회복약 8개' },
   CARD026: { gold: 1500, items: [['potion', 5], ['whetstone', 2]], text: '0.26.0 업데이트 선물: 금화 1500, 회복약 5개, 숫돌 2개' },
   HALL025: { gold: 2500, items: [['potion', 12], ['f_stew', 2]], text: '0.25.0 업데이트 선물: 금화 2500, 회복약 12개, 들판 고기 스튜 2개' },
