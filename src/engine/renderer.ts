@@ -56,13 +56,26 @@ export class Renderer {
   private reflRT: THREE.WebGLRenderTarget | null = null
   private reflCam = new THREE.PerspectiveCamera()
   private reflFrame = 0
+  /** 자동 해상도: 버벅이면 화면 해상도를 조금씩 낮추고, 여유가 생기면 다시 올려요 */
+  autoRes = true
+  fps = 60
+  resScale = 1
+  private baseRatio = 1
+  private fpsT = 0
+  private fpsN = 0
+  private lastT = 0
+  private reflAuto = true
+  private warmT = 0
+  /** 순간이동처럼 한꺼번에 불러올 때 잠깐 재지 않게 */
+  pauseMeasure(ms = 5000) { this.warmT = performance.now() + ms; this.fpsT = 0; this.fpsN = 0 }
 
   constructor(container: HTMLElement, quality: 'low' | 'high') {
     this.quality = quality
     // 높음 품질: 고급 재질 효과를 켜요 (재질이 처음 그려지기 전에 정해야 해요)
     if (quality === 'high' && !PERF.potato) { PERF.hq = true; installRim() }
     this.renderer = new THREE.WebGLRenderer({ antialias: quality === 'high', powerPreference: 'high-performance' })
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.25) * PERF.scale)
+    this.baseRatio = Math.min(devicePixelRatio, quality === 'high' ? 2 : 1.25) * PERF.scale
+    this.renderer.setPixelRatio(this.baseRatio)
     this.renderer.setSize(innerWidth, innerHeight)
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
@@ -332,7 +345,38 @@ export class Renderer {
     this.sky.position.copy(this.camera.position)
   }
 
+  private measure() {
+    const now = performance.now()
+    // 처음 몇 초는 불러오느라 원래 끊기니까 재지 않아요
+    if (this.warmT === 0) this.warmT = now + 8000
+    if (this.lastT && now > this.warmT) {
+      const dt = Math.min(now - this.lastT, 250)
+      this.fpsT += dt; this.fpsN++
+      if (this.fpsT >= 2000) {
+        this.fps = Math.round(this.fpsN * 1000 / this.fpsT)
+        this.fpsT = 0; this.fpsN = 0
+        if (this.autoRes && !document.hidden) {
+          let s = this.resScale
+          if (this.fps < 40 && s > 0.55) s = Math.max(0.55, s - (this.fps < 26 ? 0.15 : 0.08))
+          else if (this.fps > 56 && s < 1) s = Math.min(1, s + 0.05)
+          // 해상도를 끝까지 낮춰도 버벅이면 물 반사를 쉬어요
+          this.reflAuto = !(s <= 0.56 && this.fps < 34)
+          if (s !== this.resScale) {
+            this.resScale = s
+            this.renderer.setPixelRatio(this.baseRatio * s)
+            this.composer?.setPixelRatio(this.baseRatio * s)
+          }
+        } else if (!this.autoRes && this.resScale !== 1) {
+          this.resScale = 1; this.reflAuto = true
+          this.renderer.setPixelRatio(this.baseRatio); this.composer?.setPixelRatio(this.baseRatio)
+        }
+      }
+    }
+    this.lastT = now
+  }
+
   render() {
+    this.measure()
     this.clock += 1 / 60
     ;(this.sky.material as THREE.ShaderMaterial).uniforms.time.value = this.clock
     if (this.rays) {
@@ -353,7 +397,8 @@ export class Renderer {
       u.uCamPos.value.copy(this.camera.position); u.uTime.value = this.clock
       u.uFogCol.value.copy((this.scene.fog as THREE.Fog).color)
     }
-    if (this.reflRT && (this.reflFrame++ & 1) === 0) this.renderReflection()
+    if (this.reflRT && this.reflAuto && (this.reflFrame++ & 1) === 0) this.renderReflection()
+    else if (!this.reflAuto) atmos.reflOn.value = 0
     if (this.composer) this.composer.render()
     else this.renderer.render(this.scene, this.camera)
   }

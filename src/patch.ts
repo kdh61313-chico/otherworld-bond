@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.30.0', date: '2026-12', title: '자동 해상도', code: 'SMOOTH030',
+    notes: [
+      '자동 해상도가 생겼어요. 게임이 버벅이면 화면 해상도를 조금씩 낮춰서 부드럽게 맞추고, 여유가 생기면 다시 올려요. 해상도를 끝까지 낮춰도 버벅이면 물 반사를 잠깐 쉬어요.',
+      '설정에서 자동 해상도를 끄거나 켤 수 있어요(처음엔 켜져 있어요).',
+      '설정의 「FPS 보기」를 켜면 화면 위쪽 시계 옆에 초당 장면 수(FPS)와 지금 화질 비율이 보여요.',
+      '게임을 막 켰을 때와 순간이동 직후에는 불러오느라 잠깐 끊기는 게 정상이라, 그때는 화질을 바꾸지 않아요.',
+    ],
+  },
+  {
     ver: '0.29.0', date: '2026-12', title: '빛과 물의 그래픽', code: 'LIGHT029',
     notes: [
       '그래픽 품질 「높음」에서 땅과 바위가 새로워졌어요. 흙에 얼룩과 결이 생기고, 바위는 틈새까지 울퉁불퉁하며 위쪽엔 이끼가 껴요. 젖은 곳은 반들거리고 마른 곳은 거칠어요.',
@@ -381,6 +390,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  SMOOTH030: { gold: 1500, items: [['potion', 8], ['whetstone', 2]], text: '0.30.0 업데이트 선물: 금화 1500, 회복약 8개, 숫돌 2개' },
   LIGHT029: { gold: 2000, items: [['whetstone', 3], ['potion', 6]], text: '0.29.0 업데이트 선물: 금화 2000, 숫돌 3개, 회복약 6개' },
   WANDER028: { gold: 3000, items: [['tmap', 1], ['potion', 6]], text: '0.28.0 업데이트 선물: 금화 3000, 보물 지도 1장, 회복약 6개' },
   REP027: { gold: 2000, items: [['whetstone', 3], ['potion', 8]], text: '0.27.0 업데이트 선물: 금화 2000, 숫돌 3개, 회복약 8개' },

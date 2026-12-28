@@ -346,6 +346,7 @@ export class Game implements EnemyHost, PlayerHost {
   }
   /** 순간이동 (석판, 배, 관리자) */
   teleport(x: number, z: number, yaw?: number) {
+    this.renderer.pauseMeasure()
     const p = this.player
     this.sys.dismount()
     if (p.boat) { if (this.boatMesh) this.scene.remove(this.boatMesh); p.boat = null }
@@ -2135,6 +2136,7 @@ export class Game implements EnemyHost, PlayerHost {
     const s = this.save.settings
     this.input.sensitivity = s.sensitivity
     this.fx.calm = s.hitFx === 'calm'
+    this.renderer.autoRes = s.autoRes !== false
     this.hud.applyHudSettings()
     if (this.net) {
       const vc = this.net.voice
@@ -2255,7 +2257,7 @@ export class Game implements EnemyHost, PlayerHost {
       this.applyDaylight()
       this.weather?.set(this.pickWeather())
       const h = this.hour()
-      this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`)
+      this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}${this.save.settings.showFps ? ` · ${this.renderer.fps} FPS${this.renderer.resScale < 0.99 ? ` · 화질 ${Math.round(this.renderer.resScale * 100)}%` : ''}` : ''}`)
       if (this.canControl() && !this.dialogOpen) checkSecrets({ save: this.save, hour: () => h, playerPos: () => this.player.pos, emote: () => this.player.emote, found: (e) => this.findEgg(e.id) })
       for (const n of this.npcs) n.label.dataset.mark = this.side.mark(n.id)
       this.folk.setMarks((name) => this.side.mark(name))

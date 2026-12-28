@@ -100,6 +100,8 @@ export interface Settings {
   tutorial: boolean
   online: boolean
   hitFx: 'full' | 'calm'
+  autoRes?: boolean
+  showFps?: boolean
   sensitivity: number
   voice: boolean
   voiceMode: 'ptt' | 'vad'

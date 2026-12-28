@@ -375,6 +375,8 @@ export function menuScreen(hooks: MenuHooks) {
     set: () => `
       <div class="opt"><span>그래픽 품질 <small class="note">(바꾸면 다시 불러와요)</small></span><select data-sel="quality"><option value="high" ${s.quality === 'high' ? 'selected' : ''}>높음</option><option value="low" ${s.quality === 'low' ? 'selected' : ''}>낮음 (폰 추천)</option><option value="potato" ${s.quality === 'potato' ? 'selected' : ''}>감자 (렉 심할 때)</option></select></div>
       <div class="opt"><span>타격 연출</span><select data-sel="hitFx"><option value="full" ${s.hitFx === 'full' ? 'selected' : ''}>화려하게</option><option value="calm" ${s.hitFx === 'calm' ? 'selected' : ''}>절제되게</option></select></div>
+      <div class="opt"><span>자동 해상도</span><select data-sel="autoRes"><option value="on" ${s.autoRes !== false ? 'selected' : ''}>켜기 (버벅이면 화질을 낮춰요)</option><option value="off" ${s.autoRes === false ? 'selected' : ''}>끄기</option></select></div>
+      <div class="opt"><span>FPS 보기</span><select data-sel="showFps"><option value="off" ${!s.showFps ? 'selected' : ''}>숨기기</option><option value="on" ${s.showFps ? 'selected' : ''}>보이기</option></select></div>
       <div class="opt"><span>도움말 팝업</span>${tog('tutorial', s.tutorial)}</div>
       <div class="opt"><span>온라인 (주변 플레이어 보기) <small class="note">(바꾸면 다시 불러와요)</small></span>${tog('online', s.online)}</div>
       <h3>음성 채팅</h3>
@@ -454,6 +456,8 @@ export function menuScreen(hooks: MenuHooks) {
     const t = e.target as HTMLSelectElement
     if (t.dataset.sel === 'quality') { s.quality = t.value as Settings['quality']; reload = true }
     if (t.dataset.sel === 'hitFx') s.hitFx = t.value as Settings['hitFx']
+    if (t.dataset.sel === 'autoRes') s.autoRes = t.value === 'on'
+    if (t.dataset.sel === 'showFps') s.showFps = t.value === 'on'
     if (t.dataset.sel === 'voiceMode') s.voiceMode = t.value as Settings['voiceMode']
     hooks.applySettings(false)
   })
