@@ -1,3 +1,4 @@
+import { stony } from '../engine/atmos'
 // 손으로 짠 소품: 천막, 지휘 천막, 모닥불 (뿔 하나로 때우지 않고 부품을 맞춰 만들어요)
 import * as THREE from 'three'
 
@@ -133,6 +134,7 @@ export function makeCampfire(scale = 1, lit = true) {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2
+    stony(stoneMat, false)
     const s = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2 + rnd() * 0.08, 0), stoneMat)
     s.position.set(Math.cos(a) * 0.68, 0.1, Math.sin(a) * 0.68); s.scale.y = 0.7; s.rotation.set(rnd() * 3, rnd() * 3, 0); g.add(s)
   }

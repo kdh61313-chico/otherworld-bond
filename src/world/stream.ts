@@ -12,7 +12,7 @@ import { RIVERS, BRIDGES, riverAt, jungleK, savannaK, mushroomK, volcanoK, birch
 import { CORE, WORLD, coreDist, CTOWNS, LAKES, LANDMARKS, lakeAt, lakeN, roadDist, townAt, desertK, snowK, swampK, wasteK, eastK, marchK, forestK, mountainAmt, levelAt, nationAt, type CTown, type Landmark } from './continent'
 import { rng, fbm, smooth, clamp01 } from './noise'
 import { Scatter, Batcher, buildHouse, buildTower, INTERIORS, WINDOW_PANES, type Chunk, type Box } from './kit'
-import { watery, windy, interiors, windowPanes, LAMP_MAT } from '../engine/atmos'
+import { watery, windy, interiors, windowPanes, LAMP_MAT, stony } from '../engine/atmos'
 import { makeTent, makeCampfire } from './props'
 import type { EnemyKind } from '../data'
 import { PERF } from '../engine/perf'
@@ -108,7 +108,8 @@ function procKind(name: string): Proc {
     p = { parts: [{ geo: merge(c), mat: std(0x9a5ad8, { emissive: 0x6a2ab0, emissiveIntensity: 0.9, roughness: 0.3, flatShading: true }) }] }
   } else if (name === 'snowrock') {
     const g = new THREE.DodecahedronGeometry(1.2, 0); g.scale(1.3, 0.7, 1)
-    p = { parts: [{ geo: g, mat: std(0xe8eef4, { flatShading: true }) }] }
+    const sm = std(0xe8eef4, { flatShading: true }); stony(sm, false)
+    p = { parts: [{ geo: g, mat: sm }] }
   } else if (name === 'giantshroom' || name === 'shroomlet') {
     // 큰 버섯: 굵은 줄기, 넓은 갓, 갓 밑의 주름, 갓 위의 흰 점
     const big = name === 'giantshroom'
@@ -165,7 +166,8 @@ function procKind(name: string): Proc {
     const g = new THREE.DodecahedronGeometry(1.2, 0); g.scale(1.3, 0.8, 1.1)
     const cr: THREE.BufferGeometry[] = []
     for (let k = 0; k < 4; k++) { const a = k * 1.6; cr.push(T(new THREE.BoxGeometry(0.06, 0.9, 1.3), Math.cos(a) * 0.95, 0.15, Math.sin(a) * 0.95, 0.2, a, 0.15)) }
-    p = { parts: [{ geo: g, mat: std(0x2a2624, { flatShading: true, roughness: 1 }) }, { geo: merge(cr), mat: std(0xff6a1a, { emissive: 0xff4a0a, emissiveIntensity: 2.2 }) }] }
+    const lm = std(0x2a2624, { flatShading: true, roughness: 1 }); stony(lm, false)
+    p = { parts: [{ geo: g, mat: lm }, { geo: merge(cr), mat: std(0xff6a1a, { emissive: 0xff4a0a, emissiveIntensity: 2.2 }) }] }
   } else if (name === 'charred') {
     const tr: THREE.BufferGeometry[] = [T(new THREE.CylinderGeometry(0.12, 0.3, 5, 6), 0, 2.5, 0, 0.05)]
     for (let k = 0; k < 3; k++) { const a = k * 2.1; tr.push(T(new THREE.CylinderGeometry(0.05, 0.1, 1.8, 5), Math.cos(a) * 0.5, 3.3 + k * 0.5, Math.sin(a) * 0.5, Math.sin(a) * 0.9, 0, -Math.cos(a) * 0.9)) }

@@ -1,4 +1,4 @@
-import { LAMP_MAT, LAMPS, beamMaterial, watery } from '../engine/atmos'
+import { LAMP_MAT, LAMPS, beamMaterial, watery, glowSign } from '../engine/atmos'
 // 교역 도시: 반듯한 거리와 구역(시장, 여관, 길드 회관, 신전, 대장간, 공원, 마구간, 창고, 부두)을 지어요
 import * as THREE from 'three'
 import { Batcher, buildHouse, buildTower, houseSizes, src, type Box } from './kit'
@@ -143,6 +143,7 @@ export function signBoard(text: string, sub?: string, w = 2.6) {
   drawSign(s)
   const h = (w * cv.height) / cv.width
   const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8 })
+  glowSign(face)
   const wood = new THREE.MeshStandardMaterial({ color: 0x4a2e18, roughness: 0.9 })
   const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.1), [wood, wood, wood, wood, face, face])
   m.castShadow = true

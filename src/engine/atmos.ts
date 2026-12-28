@@ -1,7 +1,16 @@
 // 날씨·빛의 공용 상태: 바람에 흔들리는 풀잎, 물결, 밤에 켜지는 창문과 가로등
 import * as THREE from 'three'
+import { PERF } from './perf'
 
-export const atmos = { time: { value: 0 }, night: { value: 0 }, wind: { value: 1 } }
+export const atmos = {
+  time: { value: 0 }, night: { value: 0 }, wind: { value: 1 },
+  sunDir: { value: new THREE.Vector3(0.45, 0.8, 0.3).normalize() }, sunCol: { value: new THREE.Color(0xfff1d6) },
+  /** 가까운 물 높이 (바다면 바다, 호수 옆이면 호수) */
+  waterY: { value: -0.55 },
+  seaY: { value: -0.55 },
+  refl: { value: null as THREE.Texture | null }, reflMat: { value: new THREE.Matrix4() }, reflOn: { value: 0 },
+}
+export const WATER_MATS: THREE.Material[] = []
 
 /** 가로등 머리 (모든 가로등이 같이 써요) */
 export const LAMP_MAT = new THREE.MeshStandardMaterial({ color: 0xffe2a0, emissive: 0xffb44a, emissiveIntensity: 0.9 })
@@ -12,6 +21,15 @@ export function setNightGlow(n: number) {
   atmos.night.value = n
   LAMP_MAT.emissiveIntensity = 0.35 + n * 4.2
   for (const m of glass) m.emissiveIntensity = n * 2.4
+  for (const m of SIGNS) m.emissiveIntensity = n * 1.7
+}
+
+/** 간판 글씨: 밤이면 은은하게 빛나서 불빛이 번져요 */
+const SIGNS: THREE.MeshStandardMaterial[] = []
+export function glowSign(m: THREE.MeshStandardMaterial) {
+  if (!PERF.hq) return
+  m.emissive = new THREE.Color(0xffd9a0); m.emissiveMap = m.map; m.emissiveIntensity = atmos.night.value * 1.7
+  SIGNS.push(m)
 }
 
 export function tickAtmos(dt: number) { atmos.time.value += dt }
@@ -30,6 +48,15 @@ const NOISE = `
 float a_h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float a_n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
   return mix(mix(a_h21(i), a_h21(i+vec2(1,0)), f.x), mix(a_h21(i+vec2(0,1)), a_h21(i+vec2(1,1)), f.x), f.y); }
+float a_fbm(vec2 p){ return a_n2(p) * 0.55 + a_n2(p * 2.07 + 5.3) * 0.28 + a_n2(p * 4.31 + 1.7) * 0.17; }
+// 삼면 투영 잡음: 바위처럼 모든 방향 면에 고르게 무늬를 입혀요
+float a_tri(vec3 p, vec3 w){ return a_fbm(p.yz) * w.x + a_fbm(p.xz) * w.y + a_fbm(p.xy) * w.z; }
+// 물결 빛무늬: 두 겹의 흐르는 무늬가 겹치는 곳이 밝아요
+float a_caus(vec2 p, float t){
+  float c1 = a_n2(p * 0.85 + vec2(t * 0.42, t * 0.31)) + a_n2(p * 1.9 - vec2(t * 0.25, -t * 0.4)) * 0.5;
+  float c2 = a_n2(p * 0.85 * 1.21 + vec2(-t * 0.33, t * 0.27) + 9.0) + a_n2(p * 2.3 + vec2(t * 0.3, t * 0.2) + 3.0) * 0.5;
+  return pow(clamp(1.0 - abs(c1 - c2) * 2.2, 0.0, 1.0), 6.0);
+}
 `
 
 /** 풀·잎·꽃: 바람에 흔들려요 (높이가 높은 꼭짓점일수록 많이) */
@@ -56,40 +83,119 @@ export function windy(m: THREE.Material, amount = 1) {
           vec2 off = vec2(0.85, 0.45) * (s * 0.09 + gust * 0.16) * k * uWind;
           transformed.xz += off;
         }`)
+    if (PERF.hq) {
+      sh.uniforms.uSunDir = atmos.sunDir; sh.uniforms.uSunCol = atmos.sunCol; sh.uniforms.uNight = atmos.night
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir; uniform vec3 uSunCol; uniform float uNight;')
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          {
+            // 잎 속으로 비쳐 드는 햇빛: 해를 등진 잎이 연둣빛으로 밝아져요
+            vec3 sv = normalize((viewMatrix * vec4(uSunDir, 0.0)).xyz);
+            float back = pow(max(dot(-geometryViewDir, sv), 0.0), 3.0);
+            float thru = max(-dot(geometryNormal, sv), 0.0) * 0.35;
+            totalEmissiveRadiance += diffuseColor.rgb * vec3(1.05, 1.1, 0.7) * uSunCol * (back * 0.75 + thru) * (1.0 - uNight) * 0.35;
+          }`)
+    }
   }
   m.needsUpdate = true
 }
 
 /** 바다: 반짝이는 물결, 비스듬히 보면 하늘빛으로 (프레넬) */
 export function watery(m: THREE.MeshStandardMaterial) {
+  const hq = PERF.hq
+  if (hq) { m.defines = { ...(m.defines ?? {}), NO_RIM: '' }; WATER_MATS.push(m) }
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = atmos.time
     sh.uniforms.uNight = atmos.night
+    Object.assign(sh.uniforms, { tRefl: atmos.refl, uReflMat: atmos.reflMat, uReflOn: atmos.reflOn, uWaterY: atmos.waterY })
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform float uNight; varying vec3 vWPos;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nuniform float uTime; uniform float uNight; varying vec3 vWPos;\nuniform sampler2D tRefl; uniform mat4 uReflMat; uniform float uReflOn; uniform float uWaterY;\n${NOISE}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        vec3 gWN = vec3(0.0, 1.0, 0.0);
         {
           vec2 p = vWPos.xz;
           float e = 0.35;
           float h0 = a_n2(p * 0.45 + vec2(uTime * 0.35, uTime * 0.2)) + 0.5 * a_n2(p * 1.3 - vec2(uTime * 0.5, -uTime * 0.3));
           float hx = a_n2((p + vec2(e, 0.0)) * 0.45 + vec2(uTime * 0.35, uTime * 0.2)) + 0.5 * a_n2((p + vec2(e, 0.0)) * 1.3 - vec2(uTime * 0.5, -uTime * 0.3));
           float hz = a_n2((p + vec2(0.0, e)) * 0.45 + vec2(uTime * 0.35, uTime * 0.2)) + 0.5 * a_n2((p + vec2(0.0, e)) * 1.3 - vec2(uTime * 0.5, -uTime * 0.3));
-          vec3 wn = normalize(vec3(-(hx - h0) * 1.6, 1.0, -(hz - h0) * 1.6));
-          normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          gWN = normalize(vec3(-(hx - h0) * 1.6, 1.0, -(hz - h0) * 1.6));
+          normal = normalize((viewMatrix * vec4(gWN, 0.0)).xyz);
         }`)
       .replace('#include <opaque_fragment>', `
         {
           vec3 vdir = normalize(cameraPosition - vWPos);
           float fres = pow(1.0 - max(dot(vdir, vec3(0.0, 1.0, 0.0)), 0.0), 4.0);
           vec3 skyC = mix(vec3(0.62, 0.8, 0.95), vec3(0.08, 0.12, 0.24), uNight);
-          outgoingLight = mix(outgoingLight, skyC, fres * 0.55);
+          ${hq ? `
+          // 물 위에 비친 풍경: 물결 따라 살짝 일그러져요
+          float onP = uReflOn * (1.0 - smoothstep(0.25, 1.0, abs(vWPos.y - uWaterY)));
+          vec4 rc = uReflMat * vec4(vWPos + vec3(gWN.x, 0.0, gWN.z) * 0.9, 1.0);
+          vec3 refl = texture2DProj(tRefl, rc).rgb;
+          vec3 envC = mix(skyC, refl, onP);
+          float fr = mix(fres * 0.55, 0.22 + fres * 0.7, onP);
+          outgoingLight = mix(outgoingLight, envC, fr);` : 'outgoingLight = mix(outgoingLight, skyC, fres * 0.55);'}
         }
         #include <opaque_fragment>`)
   }
   m.needsUpdate = true
+}
+
+/** 바위: 울퉁불퉁한 면, 반짝이는 결정, 틈새 그늘 (높음 품질) */
+export function stony(m: THREE.MeshStandardMaterial, moss = true) {
+  if (!PERF.hq || m.userData.stony) return
+  m.userData.stony = true
+  const prev = m.onBeforeCompile
+  m.onBeforeCompile = (sh, r) => {
+    prev?.call(m, sh, r)
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vSPos; varying vec3 vSNorm;')
+      .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+        { vec4 wp = vec4(transformed, 1.0); vec3 wn = objectNormal;
+          #ifdef USE_INSTANCING
+            wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;
+          #endif
+          vSPos = (modelMatrix * wp).xyz; vSNorm = normalize(mat3(modelMatrix) * wn); }`)
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vSPos; varying vec3 vSNorm;\n${NOISE}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+        vec3 sW = pow(abs(vSNorm), vec3(4.0)); sW /= (sW.x + sW.y + sW.z);
+        float sH = a_tri(vSPos * 1.1, sW) * 0.65 + a_tri(vSPos * 3.7 + 2.0, sW) * 0.35;
+        float sDist = length(cameraPosition - vSPos);
+        diffuseColor.rgb *= mix(0.6, 1.08, smoothstep(0.2, 0.62, sH));
+        diffuseColor.rgb *= 0.92 + a_tri(vSPos * 0.35, sW) * 0.16;
+        ${moss ? "diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.42, 0.2), smoothstep(0.55, 0.85, vSNorm.y) * smoothstep(0.45, 0.7, a_tri(vSPos * 0.8 + 7.0, sW)) * 0.55);" : ''}`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float k = smoothstep(70.0, 10.0, sDist);
+          if (k > 0.01) {
+            float e = 0.08, h0 = a_tri(vSPos * 1.1, sW);
+            vec3 gr = vec3(a_tri((vSPos + vec3(e, 0, 0)) * 1.1, sW) - h0, a_tri((vSPos + vec3(0, e, 0)) * 1.1, sW) - h0, a_tri((vSPos + vec3(0, 0, e)) * 1.1, sW) - h0) / e;
+            gr -= vSNorm * dot(gr, vSNorm);
+            normal = normalize(normal - (viewMatrix * vec4(gr, 0.0)).xyz * 0.32 * k);
+          }
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(mix(0.97, 0.38, smoothstep(0.78, 0.92, a_tri(vSPos * 7.0, sW))) * (0.85 + sH * 0.25), 0.25, 1.0);`)
+  }
+  m.needsUpdate = true
+}
+
+let rimDone = false
+/** 가장자리 빛 테두리: 물체 윤곽이 은은하게 빛나서 배경에서 또렷하게 떠올라요 */
+export function installRim() {
+  if (rimDone) return
+  rimDone = true
+  THREE.ShaderChunk.lights_fragment_end += `
+#ifndef NO_RIM
+{
+  float rimF = pow(1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), 3.0) * smoothstep(70.0, 6.0, length(vViewPosition));
+  totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.94, 0.86) * rimF * 0.18;
+}
+#endif
+`
 }
 
 /** 가로등 불빛: 밤에 가장 가까운 가로등 몇 개에만 실제 빛을 켜요 (가벼워요) */
@@ -135,13 +241,19 @@ export function beamMaterial() {
 
 /** 땅: 큰 얼룩 색 변화 + 비탈은 바위빛 + 멀리 갈수록 덜 반복되게 */
 export function earthy(m: THREE.Material) {
+  const hq = PERF.hq
+  if (hq) m.defines = { ...(m.defines ?? {}), NO_RIM: '' }
   m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = atmos.time; sh.uniforms.uNight = atmos.night; sh.uniforms.uWaterY = atmos.waterY; sh.uniforms.uSeaY = atmos.seaY; sh.uniforms.uSunCol = atmos.sunCol
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWNorm = normalize(mat3(modelMatrix) * objectNormal);')
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm;\n${NOISE}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vWPos; varying vec3 vWNorm; uniform float uSeaY; uniform float uTime; uniform float uNight; uniform float uWaterY; uniform vec3 uSunCol;\n${NOISE}
+        float g_hb(vec2 p){ return a_fbm(p * 0.55) * 0.55 + a_fbm(p * 2.2) * 0.3 + a_n2(p * 7.0) * 0.15; }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+        float gSlope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
+        float gH0 = 0.5, gWet = 0.0, gDist = length(cameraPosition - vWPos);
         {
           vec2 p = vWPos.xz;
           float big = a_n2(p * 0.018) * 0.6 + a_n2(p * 0.07) * 0.4;
@@ -149,10 +261,48 @@ export function earthy(m: THREE.Material) {
           diffuseColor.rgb *= 0.84 + big * 0.3 + (tiny - 0.5) * 0.08;
           // 따뜻한 풀빛과 서늘한 풀빛이 섞여요
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.06, 1.02, 0.86), smoothstep(0.55, 0.8, a_n2(p * 0.03 + 7.0)));
-          float slope = 1.0 - clamp(vWNorm.y, 0.0, 1.0);
           vec3 rockC = vec3(0.52, 0.5, 0.46) * (0.85 + tiny * 0.3);
-          diffuseColor.rgb = mix(diffuseColor.rgb, rockC, smoothstep(0.32, 0.55, slope));
+          diffuseColor.rgb = mix(diffuseColor.rgb, rockC, smoothstep(0.32, 0.55, gSlope));
+          ${hq ? `
+          // 결: 한쪽으로 길게 늘어진 줄무늬 (바람·물이 쓸고 간 자국)
+          vec2 q = vec2(dot(p, vec2(0.83, 0.56)), dot(p, vec2(-0.56, 0.83)));
+          float streak = a_n2(vec2(q.x * 0.35, q.y * 4.5)) * 0.6 + a_n2(vec2(q.x * 1.1, q.y * 13.0)) * 0.4;
+          diffuseColor.rgb *= 0.93 + streak * 0.14;
+          // 얼룩: 흙이 드러난 자리, 젖은 자리
+          float blot = smoothstep(0.66, 0.86, a_fbm(p * 0.21 + 3.1));
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.7, 0.58), blot * 0.45 * (1.0 - gSlope));
+          float speck = step(0.93, a_h21(floor(p * 9.0)));
+          diffuseColor.rgb *= 1.0 - speck * 0.12 * smoothstep(30.0, 6.0, gDist);
+          // 물가는 젖어서 어둡고 반들거려요
+          gWet = max(smoothstep(0.9, 0.0, vWPos.y - uSeaY) * step(-100.0, uSeaY), smoothstep(uWaterY + 1.0, uWaterY + 0.05, vWPos.y) * step(vWPos.y, uWaterY + 1.0) * step(0.3, uWaterY + 0.55));
+          diffuseColor.rgb *= 1.0 - gWet * 0.28;
+          // 틈새: 울퉁불퉁한 높낮이의 낮은 곳을 어둡게 (비탈 바위일수록 깊게)
+          gH0 = g_hb(p);
+          float cav = smoothstep(0.46, 0.18, gH0) * (0.35 + gSlope * 0.9);
+          diffuseColor.rgb *= 1.0 - clamp(cav, 0.0, 1.0) * 0.38;` : ''}
         }`)
+    if (!hq) return
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          float k = (0.55 + smoothstep(0.25, 0.6, gSlope) * 1.6) * smoothstep(90.0, 18.0, gDist);
+          if (k > 0.01) {
+            vec2 p = vWPos.xz; float e = 0.12;
+            float gx = (g_hb(p + vec2(e, 0.0)) - gH0) / e, gz = (g_hb(p + vec2(0.0, e)) - gH0) / e;
+            vec3 wn = normalize(vWNorm - vec3(gx, 0.0, gz) * k * 0.35);
+            normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
+          }
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor + (a_n2(vWPos.xz * 0.9) - 0.5) * 0.12 - gWet * 0.6 - smoothstep(0.5, 0.8, gSlope) * 0.18, 0.18, 1.0);`)
+      .replace('#include <opaque_fragment>', `
+        {
+          // 물결 빛무늬: 얕은 물 밑 바닥에 햇빛이 일렁여요
+          float d1 = uSeaY - vWPos.y, d2 = uWaterY - vWPos.y;
+          float mk = max(smoothstep(0.0, 0.35, d1) * smoothstep(5.0, 0.6, d1), smoothstep(0.0, 0.35, d2) * smoothstep(5.0, 0.6, d2) * step(0.3, uWaterY + 0.55));
+          if (mk > 0.0) outgoingLight += diffuseColor.rgb * uSunCol * a_caus(vWPos.xz, uTime) * mk * 1.6 * (1.0 - uNight);
+        }
+        #include <opaque_fragment>`)
   }
   m.needsUpdate = true
 }

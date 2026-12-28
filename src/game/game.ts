@@ -16,7 +16,8 @@ import { RESEARCH_AT, RESEARCH_BONUS, researchLv, CODEX_ENEMIES, randomSetPiece 
 import { Affinity } from './affinity'
 import { Race, RACE_NPC } from './race'
 import { lifeLevel } from '../content'
-import { levelAt as levelAtC, townAt as townAtC, nationAt } from '../world/continent'
+import { levelAt as levelAtC, townAt as townAtC, nationAt, lakeAt, landN } from '../world/continent'
+import { atmos } from '../engine/atmos'
 import { QUESTS, DIALOG, XP_TABLE, RACES, type QuestDef } from '../data'
 import { writeSave, writeSettings, deleteSave, type SaveData, type Look } from '../save'
 import type { Renderer } from '../engine/renderer'
@@ -571,6 +572,7 @@ export class Game implements EnemyHost, PlayerHost {
   rep!: Rep
   wander!: Wander
   private wanderT = 0
+  private waterT = 0
   gathering!: Gathering
   depth!: Depth
   fest!: Festival
@@ -2290,6 +2292,17 @@ export class Game implements EnemyHost, PlayerHost {
     this.hud.update(rawDt)
     this.touch?.setUltReady(this.player.ult >= 100)
     this.renderer.followSun(this.player.pos)
+    // 물 반사 거울면과 낮은 안개 높이: 호수 옆이면 호수 높이, 아니면 바다 높이
+    if ((this.waterT -= rawDt) < 0) {
+      this.waterT = 0.5
+      const pp2 = this.player.pos, lk = this.world.inDungeon(pp2.x) ? null : lakeAt(pp2.x, pp2.z, 1.08)
+      atmos.waterY.value = lk ? (lk as { y: number }).y : WATER_Y
+      // 바다 물결 빛무늬와 젖은 모래는 진짜 바다 가까이에서만 (바다보다 낮은 마른 땅에는 안 비쳐요)
+      let sea = false
+      for (let i = 0; i < 9 && !sea; i++) { const a = i * 0.785, rr = i ? 160 : 0, x = pp2.x + Math.cos(a) * rr, z = pp2.z + Math.sin(a) * rr; sea = landN(x, z) > 0.96 || seaD(x, z) > -60 }
+      atmos.seaY.value = sea && !this.world.inDungeon(pp2.x) ? WATER_Y : -999
+      this.renderer.setFogBase(this.world.groundAt(pp2.x, pp2.z) - 3)
+    }
     tickAtmos(rawDt)
     this.lampLights?.update(rawDt, this.player.pos)
 

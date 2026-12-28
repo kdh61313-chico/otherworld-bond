@@ -6,6 +6,8 @@ export const PERF = {
   sleepR: 160,
   /** 풀·덤불 양 (1 = 보통) */
   grass: 1,
+  /** 높음 품질의 고급 재질·화면 효과 */
+  hq: false,
   /** 렌더 해상도 배율 */
   scale: 1,
 }

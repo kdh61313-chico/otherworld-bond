@@ -1,4 +1,4 @@
-import { windy, glowGlass } from '../engine/atmos'
+import { windy, glowGlass, stony } from '../engine/atmos'
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { getSync } from '../engine/assets'
@@ -66,6 +66,7 @@ function fixMat(m: THREE.Material) {
     sm.map = t; sm.needsUpdate = true
   }
   if (/WindowGlass/i.test(sm.name)) glowGlass(sm)
+  if (/Rock|Stone|Cliff|Boulder|Pebble/i.test(sm.name) && sm.isMeshStandardMaterial) stony(sm)
   if (sm.roughness !== undefined) sm.roughness = Math.max(0.55, sm.roughness)
   if (sm.metalness !== undefined) sm.metalness = Math.min(0.2, sm.metalness)
   return m

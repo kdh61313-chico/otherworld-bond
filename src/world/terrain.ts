@@ -1,4 +1,5 @@
 import { earthy } from '../engine/atmos'
+import { PERF } from '../engine/perf'
 import * as THREE from 'three'
 
 import { fbm, noise, hash, smooth, clamp01 } from './noise'
@@ -337,12 +338,13 @@ export function groundColor(x: number, z: number, h: number, slope: number, c: T
 }
 
 let detailTex: THREE.Texture | null = null
-let groundMat: THREE.MeshLambertMaterial | null = null
+let groundMat: THREE.Material | null = null
 /** 모든 땅 조각이 함께 쓰는 재질 */
 export function terrainMaterial() {
   if (groundMat) return groundMat
   detailTex ??= groundDetail()
-  groundMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex })
+  // 높음 품질은 거칠기(반들·거칠)가 보이는 물리 재질로 그려요
+  groundMat = PERF.hq ? new THREE.MeshStandardMaterial({ vertexColors: true, map: detailTex, roughness: 0.94, metalness: 0 }) : new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTex })
   earthy(groundMat)
   return groundMat
 }
