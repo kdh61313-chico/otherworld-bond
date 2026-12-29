@@ -188,21 +188,21 @@ export function foesAt(x: number, z: number, r: () => number): EnemyKind[] {
   const m = mountainAmt(x, z)
   const pick = (...opts: EnemyKind[][]) => opts[(r() * opts.length) | 0]
   if (volcanoK(x, z) > 0.5) return pick(['golem'], ['fiend', 'fiend', 'warlock'], ['drake'], ['skknight', 'skmage', 'skeleton'], ['greatknight', 'darkknight'], ['colossus'])
-  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['raider', 'raider', 'crossbowman'], ['mushbrute', 'toadman'], ['bandit', 'crossbowman'])
-  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['mushbrute', 'warlock'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'phantom'], ['warlock', 'warlock', 'cultist'])
-  if (savannaK(x, z) > 0.5) return pick(['bison', 'bison', 'bison'], ['wolf', 'wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'crossbowman'], ['raider', 'raider', 'raider'], ['fox', 'bison'])
+  if (jungleK(x, z) > 0.5) return pick(['assassin', 'assassin'], ['wolf', 'wolf', 'wolf'], ['sporeking', 'mutant'], ['raider', 'raider', 'crossbowman'], ['mushbrute', 'toadman'], ['bandit', 'crossbowman'], ['bat', 'bat', 'spikeblob'])
+  if (mushroomK(x, z) > 0.5) return pick(['sporeking'], ['mushbrute', 'warlock'], ['wraith', 'wraith', 'cultist'], ['skullghost', 'phantom'], ['warlock', 'warlock', 'cultist'], ['spikeblob', 'spikeblob', 'bat'])
+  if (savannaK(x, z) > 0.5) return pick(['bison', 'bison', 'bison'], ['wolf', 'wolf', 'wolf', 'wolf'], ['bandit', 'bandit', 'crossbowman'], ['raider', 'raider', 'raider'], ['fox', 'bison'], ['orcbrute', 'raider'])
   if (plateauK(x, z) > 0.5) return pick(['golem'], ['drake'], ['bandit', 'crossbowman', 'skknight'], ['yeti'], ['raider', 'raider', 'berserker'], ['greatknight'])
-  if (wk > 0.4) return pick(['fiend', 'fiend'], ['mutant', 'mutant', 'mutant'], ['wraith', 'fiend'], ['colossus'], ['golem', 'mutant'], ['darkknight', 'darkknight', 'warlock'])
+  if (wk > 0.4) return pick(['fiend', 'fiend'], ['mutant', 'mutant', 'mutant'], ['wraith', 'fiend'], ['colossus'], ['golem', 'mutant'], ['squid', 'fiend'], ['darkknight', 'darkknight', 'warlock'])
   if (dk > 0.5) return pick(['skeleton', 'skrogue', 'skknight'], ['skmage', 'skrogue', 'skrogue'], ['assassin', 'assassin'], ['golem'], ['bandit', 'bandit', 'crossbowman'], ['raider', 'raider'])
   if (sk > 0.5) return pick(['snowyeti'], ['snowyeti', 'wolf', 'wolf'], ['yeti'], ['wolf', 'wolf', 'wolf'], ['berserker', 'berserker'], ['berserker', 'crossbowman'], ['drake'])
-  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['toadman', 'toadman', 'toadman'], ['phantom', 'phantom'], ['sporeking', 'warlock'], ['skmage', 'skeleton'], ['warlock', 'cultist'])
+  if (wk2 > 0.5) return pick(['skullghost', 'skullghost'], ['toadman', 'toadman', 'toadman'], ['phantom', 'phantom'], ['sporeking', 'warlock'], ['skmage', 'skeleton'], ['warlock', 'cultist'], ['bat', 'bat', 'toadman'])
   if (m > 60) return pick(['drake'], ['golem'], ['skeleton', 'skknight'], ['snowyeti'], ['berserker', 'raider'], ['greatknight'])
   if (ek > 0.5) return pick(['bandit', 'bandit', 'bandit'], ['assassin', 'duelist'], ['wolf', 'wolf'], ['fox', 'fox'], ['crossbowman', 'bandit'], ['skrogue', 'bandit'])
   if (mk > 0.4) return pick(['wraith', 'cultist'], ['wolf', 'wolf', 'wolf'], ['skeleton', 'skmage'], ['phantom', 'phantom'], ['darkknight', 'darkknight'], ['darkknight', 'warlock'], ['greatknight'])
   if (lakeAt(x, z, 1.8)) return pick(['smuggler', 'smuggler'], ['wolf', 'wolf'], ['bison', 'bison'], ['crossbowman', 'smuggler'])
   if (z > coastZ(x) - 160) return pick(['corsair', 'smuggler'], ['smuggler', 'smuggler'], ['corsair', 'crossbowman'], ['raider', 'corsair'])
   if (forestK(x, z) > 0.5) return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'wolf'], ['bandit', 'bandit', 'crossbowman'], ['mushbrute'], ['raider', 'raider'], ['bandit', 'crossbowman', 'crossbowman'])
-  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit', 'crossbowman'], ['cultist', 'wolf'], ['skrogue', 'skeleton'], ['raider', 'raider'], ['darkknight', 'wolf'])
+  return pick(['wolf', 'wolf', 'wolf'], ['fox', 'fox', 'fox'], ['bison', 'bison'], ['bandit', 'bandit', 'crossbowman'], ['cultist', 'wolf'], ['skrogue', 'skeleton'], ['raider', 'raider'], ['darkknight', 'wolf'], ['orcbrute', 'raider', 'raider'])
 }
 
 /** 천천히 도는 풍차 날개 */

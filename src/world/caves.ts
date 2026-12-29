@@ -26,10 +26,10 @@ export const CAVE_LOOK: Record<CaveTheme, Look> = {
   ice: { floor: 0x9ab4c4, rock: 0xb8d4e8, glow: 0x9fe8ff, light: 0xb8e0ff, foes: [['wolf', 'wolf'], ['yeti']], boss: 'yeti' },
   crystal: { floor: 0x4e4854, rock: 0x7a6a8a, glow: 0xc08aff, light: 0xc8a8ff, foes: [['skeleton', 'skeleton'], ['skknight']], boss: 'guardian' },
   lava: { floor: 0x2e2420, rock: 0x4a3a32, glow: 0xff6a1a, light: 0xffa070, foes: [['mutant', 'mutant'], ['skknight', 'skeleton']], boss: 'colossus' },
-  moss: { floor: 0x3e5a3a, rock: 0x5a7a56, glow: 0x7affb0, light: 0xa8ffc8, foes: [['assassin', 'assassin'], ['wraith']], boss: 'wraith' },
-  bat: { floor: 0x6a5a48, rock: 0x857462, glow: 0xffc070, light: 0xffd8a0, foes: [['bandit', 'bandit'], ['bandit', 'assassin']], boss: 'banditchief' },
-  tomb: { floor: 0xa48a62, rock: 0xb8a078, glow: 0xffd070, light: 0xffe0a0, foes: [['skeleton', 'skeleton'], ['wraith', 'skeleton']], boss: 'skknight' },
-  shroom: { floor: 0x4a3a52, rock: 0x6a5a6a, glow: 0xb090ff, light: 0xd0b8ff, foes: [['wraith', 'cultist'], ['mutant']], boss: 'cultist' },
+  moss: { floor: 0x3e5a3a, rock: 0x5a7a56, glow: 0x7affb0, light: 0xa8ffc8, foes: [['assassin', 'assassin'], ['wraith'], ['spikeblob', 'spikeblob', 'bat']], boss: 'wraith' },
+  bat: { floor: 0x6a5a48, rock: 0x857462, glow: 0xffc070, light: 0xffd8a0, foes: [['bandit', 'bandit'], ['bandit', 'assassin'], ['bat', 'bat', 'squid']], boss: 'banditchief' },
+  tomb: { floor: 0xa48a62, rock: 0xb8a078, glow: 0xffd070, light: 0xffe0a0, foes: [['skeleton', 'skeleton'], ['wraith', 'skeleton'], ['squid', 'skmage']], boss: 'skknight' },
+  shroom: { floor: 0x4a3a52, rock: 0x6a5a6a, glow: 0xb090ff, light: 0xd0b8ff, foes: [['wraith', 'cultist'], ['mutant'], ['spikeblob', 'mushbrute']], boss: 'cultist' },
 }
 
 // 굴 안쪽은 지도 밖 x = 40000 부근에 줄지어 있어요 (던전은 60000)

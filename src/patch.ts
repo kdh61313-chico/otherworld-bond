@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.32.0', date: '2026-12', title: '몬스터 도감 확장', code: 'BEAST032',
+    notes: [
+      '몬스터 도감이 18종에서 46종으로 늘었어요. 비룡, 골렘, 광전사, 타락한 기사, 우두머리 그롬·이미르·사르칸까지 게임에 나오는 모든 몬스터의 설명과 사는 곳이 실려요.',
+      '도감 완성도도 그만큼 칸이 늘었어요. 이미 쓰러뜨린 몬스터는 바로 채워져요.',
+      '고친 것: 들판 먹깨비, 그늘 박쥐마, 가시 독액, 독침 날벌레는 모양은 있는데 어디에도 나오지 않았어요. 이제 사바나·들판(먹깨비), 정글·늪·버섯숲(날벌레·가시 독액), 황무지(박쥐마), 동굴 여러 곳에서 만날 수 있어요.',
+    ],
+  },
+  {
     ver: '0.31.0', date: '2026-12', title: '도감 완성 보상', code: 'CODEX031',
     notes: [
       '도감 맨 위에 완성도가 생겼어요. 만난 몬스터, 낚은 물고기, 만난 인물, 찾은 비밀, 가 본 지역을 모두 합쳐서 몇 %를 모았는지 보여 줘요.',
@@ -399,6 +407,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  BEAST032: { gold: 1800, items: [['whetstone', 3], ['potion', 5]], text: '0.32.0 업데이트 선물: 금화 1800, 숫돌 3개, 회복약 5개' },
   CODEX031: { gold: 2000, items: [['tmap', 1], ['potion', 6]], text: '0.31.0 업데이트 선물: 금화 2000, 보물 지도 1장, 회복약 6개' },
   SMOOTH030: { gold: 1500, items: [['potion', 8], ['whetstone', 2]], text: '0.30.0 업데이트 선물: 금화 1500, 회복약 8개, 숫돌 2개' },
   LIGHT029: { gold: 2000, items: [['whetstone', 3], ['potion', 6]], text: '0.29.0 업데이트 선물: 금화 2000, 숫돌 3개, 회복약 6개' },
