@@ -1,5 +1,6 @@
 // 날씨·빛의 공용 상태: 바람에 흔들리는 풀잎, 물결, 밤에 켜지는 창문과 가로등
 import * as THREE from 'three'
+import { onForget } from './dispose'
 import { PERF } from './perf'
 
 export const atmos = {
@@ -26,6 +27,7 @@ export function setNightGlow(n: number) {
 
 /** 간판 글씨: 밤이면 은은하게 빛나서 불빛이 번져요 */
 const SIGNS: THREE.MeshStandardMaterial[] = []
+onForget((x) => { for (const L of [SIGNS, WATER_MATS] as unknown[][]) { const i = L.indexOf(x); if (i >= 0) L.splice(i, 1) } })
 export function glowSign(m: THREE.MeshStandardMaterial) {
   if (!PERF.hq) return
   m.emissive = new THREE.Color(0xffd9a0); m.emissiveMap = m.map; m.emissiveIntensity = atmos.night.value * 1.7

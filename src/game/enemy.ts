@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { disposeSkeletons } from '../engine/dispose'
 import { beastify, isBeast } from './beasts'
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { getSync } from '../engine/assets'
@@ -1179,6 +1180,9 @@ export class Enemy {
   dispose() {
     this.clearAttack()
     this.root.removeFromParent()
+    disposeSkeletons(this.root)
+    // 몬스터마다 따로 만든 몸 모양을 비워요 (같이 쓰는 모양이면 다음에 그릴 때 다시 올라가요)
+    this.root.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (g) g.dispose() })
   }
 }
 

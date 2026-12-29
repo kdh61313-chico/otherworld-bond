@@ -2,6 +2,9 @@
 // 모두 머리뼈(또는 가슴뼈) 받침 기준 위치. 받침은 T자 자세의 모델 공간 방향을 쓴다.
 import * as THREE from 'three'
 
+// 망토 그림은 색마다 하나만 만들어 같이 써요
+const CAPES = new Map<string, THREE.CanvasTexture>()
+
 export const HATS = ['없음', '여행자 두건', '삿갓', '마법사 모자', '머리띠', '금관', '꽃 장식', '깃털 모자', '비녀', '기사 투구', '복면 두건', '뿔 투구', '가면 두건']
 export const EARRINGS = ['없음', '금 고리', '옥 구슬', '깃털', '은 귀걸이']
 export const DECOS = ['없음', '목도리', '짧은 망토', '목걸이', '어깨 두름', '기사 망토']
@@ -199,9 +202,11 @@ export function buildDeco(i: number, accent: THREE.Color, f: boolean) {
     tilt.rotation.z = 0.75; tilt.position.set(0, 0.0, 0.0)
     g.add(tilt)
   } else if (i === 5) { // 기사 망토: 무릎까지 늘어지는 긴 망토, 금테와 문장, 양 어깨 걸쇠
+    const base = '#' + accent.getHexString()
+    let tex = CAPES.get(base)
+    if (!tex) {
     const c = document.createElement('canvas'); c.width = 128; c.height = 256
     const x = c.getContext('2d')!
-    const base = '#' + accent.getHexString()
     const grd = x.createLinearGradient(0, 0, 0, 256); grd.addColorStop(0, base); grd.addColorStop(1, '#' + accent.clone().multiplyScalar(0.55).getHexString())
     x.fillStyle = grd; x.fillRect(0, 0, 128, 256)
     for (let k = 0; k < 128; k += 6) { x.fillStyle = 'rgba(0,0,0,0.07)'; x.fillRect(k, 0, 2, 256) } // 주름결
@@ -215,7 +220,9 @@ export function buildDeco(i: number, accent: THREE.Color, f: boolean) {
     x.fillStyle = base; x.fillRect(-3, -20, 6, 40); x.fillRect(-12, -8, 24, 5) // 검
     x.fillStyle = '#e8c45a'; x.beginPath(); x.arc(0, 24, 3, 0, Math.PI * 2); x.fill()
     x.restore()
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace
+    tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace
+    CAPES.set(base, tex)
+    }
     // 위는 좁고 아래로 넓게 퍼지며, 몸을 감싸듯 휘어진 판
     const W = 10, H = 16
     const geo = new THREE.PlaneGeometry(1, 1, W, H)

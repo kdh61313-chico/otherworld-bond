@@ -1,5 +1,6 @@
 import { LAMP_MAT, LAMPS, beamMaterial, watery, glowSign } from '../engine/atmos'
 // 교역 도시: 반듯한 거리와 구역(시장, 여관, 길드 회관, 신전, 대장간, 공원, 마구간, 창고, 부두)을 지어요
+import { onForget } from '../engine/dispose'
 import * as THREE from 'three'
 import { Batcher, buildHouse, buildTower, houseSizes, src, type Box } from './kit'
 import { heightAt, CITY_R, WALL_R, QUAY_Z, WATER_Y, seaD, fbm } from './terrain'
@@ -133,6 +134,7 @@ function drawSign(s: (typeof signs)[number]) {
   s.tex.needsUpdate = true
 }
 if (typeof document !== 'undefined') document.fonts?.ready.then(() => signs.forEach(drawSign))
+onForget((x) => { const i = signs.findIndex((s) => s.tex === x); if (i >= 0) signs.splice(i, 1) })
 export function signBoard(text: string, sub?: string, w = 2.6) {
   const cv = document.createElement('canvas')
   cv.width = 512; cv.height = sub ? 220 : 180

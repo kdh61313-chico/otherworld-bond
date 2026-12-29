@@ -1,5 +1,6 @@
 // 넓은 대륙을 조각(256m)으로 나눠, 가까운 곳만 그때그때 만들고 먼 곳은 치워요
 // 땅 조각 → 나무·풀·바위 → 몬스터 순서로 채우고, 도시와 마을은 가까이 가면 지어요
+import { disposeUnshared } from '../engine/dispose'
 import * as THREE from 'three'
 import { heightAt, groundColor, terrainMaterial, coastZ, WATER_Y } from './terrain'
 import { CAVES } from './caves'
@@ -424,7 +425,7 @@ export class Streamer {
       if (d > 1000) {
         this.townJobs.delete(t.id)
         const b = this.towns.get(t.id)
-        if (b) { b.group.removeFromParent(); b.dispose(); this.towns.delete(t.id); this.host.removeDynamic('town:' + t.id); this.onTownRemoved(t) }
+        if (b) { const top = rootOf(b.group); b.group.removeFromParent(); b.dispose(); disposeUnshared(b.group, top); this.towns.delete(t.id); this.host.removeDynamic('town:' + t.id); this.onTownRemoved(t) }
       }
     }
     for (const l of LANDMARKS) {
@@ -433,7 +434,7 @@ export class Streamer {
       if (d > 800) {
         this.markJobs.delete(l.id)
         const b = this.marks.get(l.id)
-        if (b) { b.group.removeFromParent(); b.dispose(); this.marks.delete(l.id); this.host.removeDynamic('mark:' + l.id); this.onMarkRemoved(l.id) }
+        if (b) { const top = rootOf(b.group); b.group.removeFromParent(); b.dispose(); disposeUnshared(b.group, top); this.marks.delete(l.id); this.host.removeDynamic('mark:' + l.id); this.onMarkRemoved(l.id) }
       }
     }
   }
@@ -907,3 +908,5 @@ function swampWater() {
   return swampMat
 }
 export { smooth, clamp01, WATER_Y }
+
+function rootOf(o: THREE.Object3D) { let t = o; while (t.parent) t = t.parent; return t }

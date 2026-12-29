@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { disposeSkeletons } from '../engine/dispose'
 import { FOLK, TOWNS, TOWN_LINES, ROLE_TALK } from './realms'
 import type { RaceId } from '../data'
 import { Avatar, HAIR_COLORS, SKIN_TONES, OUTFIT_COLORS, type Anim } from '../char/avatar'
@@ -161,7 +162,7 @@ export class Townsfolk {
     }
   }
   removeTown(id: string) {
-    this.walkers = this.walkers.filter((w) => { if (w.town !== id) return true; w.avatar.root.removeFromParent(); w.label.remove(); return false })
+    this.walkers = this.walkers.filter((w) => { if (w.town !== id) return true; w.avatar.root.removeFromParent(); disposeSkeletons(w.avatar.root); w.label.remove(); return false })
   }
 
   private add(o: { town: Walker['town']; name: string; role: string; body: 'm' | 'f'; x: number; z: number; kid?: boolean; still?: Walker['still']; outfit?: string; style?: 'peasant' | 'ranger'; hat?: number; race?: RaceId; skin?: string; realm?: string }) {
@@ -319,7 +320,7 @@ export class Townsfolk {
     w.avatar.play('walk', false, w.speed / 1.25)
   }
 
-  dispose() { for (const w of this.walkers) { w.avatar.root.removeFromParent(); w.label.remove() } }
+  dispose() { for (const w of this.walkers) { w.avatar.root.removeFromParent(); disposeSkeletons(w.avatar.root); w.label.remove() } }
 }
 
 // 잔교 위 앉은 어부가 물에 빠지지 않게 (잔교 높이)

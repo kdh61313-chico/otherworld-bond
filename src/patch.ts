@@ -3,6 +3,16 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.34.0', date: '2026-12', title: '오래 해도 가볍게', code: 'LONG034',
+    notes: [
+      '대륙을 오래 돌아다닐수록 그래픽 메모리가 조금씩 쌓여 점점 무거워지던 문제를 고쳤어요.',
+      '몬스터와 마을 사람이 사라질 때 움직임용 뼈대 그림과 몸 모양을 남겨 두던 것을 이제 깨끗이 비워요.',
+      '멀어진 마을이 사라질 때 간판과 재질도 함께 비워요.',
+      '마을 사람의 무기 손잡이와 기사 망토 그림을 사람마다 새로 그리지 않고 같은 색끼리 같이 써요.',
+      '시험해 보니 두 지역을 여러 번 오가도 메모리가 더 늘지 않아요. 예전에는 갈 때마다 늘었어요.',
+    ],
+  },
+  {
     ver: '0.33.0', date: '2026-12', title: '도감: 인물과 지역', code: 'ATLAS033',
     notes: [
       '도감의 지역이 51곳에서 121곳으로 늘었어요. 대륙의 열두 나라, 마을과 도시 40여 곳, 명소, 동굴까지 가 보면 모두 기록돼요. 이미 가 본 곳은 바로 채워져요.',
@@ -415,6 +425,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  LONG034: { gold: 1500, items: [['potion', 6], ['whetstone', 2]], text: '0.34.0 업데이트 선물: 금화 1500, 회복약 6개, 숫돌 2개' },
   ATLAS033: { gold: 2000, items: [['tmap', 2], ['potion', 4]], text: '0.33.0 업데이트 선물: 금화 2000, 보물 지도 2장, 회복약 4개' },
   BEAST032: { gold: 1800, items: [['whetstone', 3], ['potion', 5]], text: '0.32.0 업데이트 선물: 금화 1800, 숫돌 3개, 회복약 5개' },
   CODEX031: { gold: 2000, items: [['tmap', 1], ['potion', 6]], text: '0.31.0 업데이트 선물: 금화 2000, 보물 지도 1장, 회복약 6개' },

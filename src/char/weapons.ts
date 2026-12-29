@@ -35,13 +35,18 @@ function bladeGeo(shape: THREE.Shape, thick: number) {
 }
 
 // 감은 손잡이 (줄무늬)
+// 같은 색 조합은 그림 하나를 같이 써요 (마을 사람마다 새로 만들면 메모리에 쌓여요)
+const WRAPS = new Map<string, THREE.CanvasTexture>()
 function wrapTex(a: string, b: string) {
+  const hit = WRAPS.get(a + b)
+  if (hit) return hit
   const c = document.createElement('canvas')
   c.width = 8; c.height = 64
   const x = c.getContext('2d')!
   for (let i = 0; i < 8; i++) { x.fillStyle = i % 2 ? a : b; x.fillRect(0, i * 8, 8, 8) }
   const t = new THREE.CanvasTexture(c)
   t.colorSpace = THREE.SRGBColorSpace
+  WRAPS.set(a + b, t)
   return t
 }
 function handle(len: number, r: number, a = '#3a2418', b = '#6a4030') {
