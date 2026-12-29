@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.33.0', date: '2026-12', title: '도감: 인물과 지역', code: 'ATLAS033',
+    notes: [
+      '도감의 지역이 51곳에서 121곳으로 늘었어요. 대륙의 열두 나라, 마을과 도시 40여 곳, 명소, 동굴까지 가 보면 모두 기록돼요. 이미 가 본 곳은 바로 채워져요.',
+      '도감의 인물이 11명에서 20명으로 늘었어요. 8·9장의 하랄드, 은소하, 나디아와 교관 가렌, 균열 감시자 세라, 떠돌이 상인 마르코, 노름꾼 루크, 경주 관리인 타냐, 투기장 관리인 볼크가 실려요. 말을 걸면 채워져요.',
+      '고친 것: 도감에 있던 「서쪽 왕국 · 북쪽 구릉」은 지금 지도에 없는 곳이라 영영 채울 수 없었어요. 목록에서 뺐어요. 이제 도감 100%를 채울 수 있어요.',
+    ],
+  },
+  {
     ver: '0.32.0', date: '2026-12', title: '몬스터 도감 확장', code: 'BEAST032',
     notes: [
       '몬스터 도감이 18종에서 46종으로 늘었어요. 비룡, 골렘, 광전사, 타락한 기사, 우두머리 그롬·이미르·사르칸까지 게임에 나오는 모든 몬스터의 설명과 사는 곳이 실려요.',
@@ -407,6 +415,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  ATLAS033: { gold: 2000, items: [['tmap', 2], ['potion', 4]], text: '0.33.0 업데이트 선물: 금화 2000, 보물 지도 2장, 회복약 4개' },
   BEAST032: { gold: 1800, items: [['whetstone', 3], ['potion', 5]], text: '0.32.0 업데이트 선물: 금화 1800, 숫돌 3개, 회복약 5개' },
   CODEX031: { gold: 2000, items: [['tmap', 1], ['potion', 6]], text: '0.31.0 업데이트 선물: 금화 2000, 보물 지도 1장, 회복약 6개' },
   SMOOTH030: { gold: 1500, items: [['potion', 8], ['whetstone', 2]], text: '0.30.0 업데이트 선물: 금화 1500, 회복약 8개, 숫돌 2개' },

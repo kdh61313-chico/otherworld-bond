@@ -8,6 +8,8 @@ import { CONTENT_HOOKS, GEAR_SLOT_NAME, GEAR_SETS, wornSets, setPieces, ACHIEVEM
 import { esc } from './screens'
 import type { PanelCtx } from './panels'
 import type { SaveData } from '../save'
+import { CTOWNS, NATIONS, LANDMARKS, nationAt } from '../world/continent'
+import { CAVES } from '../world/caves'
 import { EGGS } from '../game/secrets'
 
 export interface SocialHooks {
@@ -71,6 +73,17 @@ export const CODEX_STEPS: { pct: number; gold: number; items: [string, number][]
   { pct: 80, gold: 12000, items: [['mutant_shard', 12], ['whetstone', 8]], text: '금화 12000, 변이 조각 12개, 숫돌 8개' },
   { pct: 100, gold: 30000, items: [['pet_egg_gold', 2], ['mutant_shard', 25]], text: '금화 30000, 빛나는 알 2개, 변이 조각 25개' },
 ]
+/** 도감에 실리는 모든 지역: 옛 지역 목록 + 대륙의 나라·마을·명소·동굴 (지역 이름 표시와 똑같은 이름으로) */
+let ZALL: string[] | null = null
+export function allZones() {
+  if (ZALL) return ZALL
+  const set = new Set<string>(ZONES)
+  for (const n of NATIONS) set.add(n.name)
+  for (const t of CTOWNS) set.add(`${nationAt(t.x, t.z).short} · ${t.name}`)
+  for (const l of LANDMARKS) set.add(l.name)
+  for (const c of CAVES) set.add(c.name)
+  return (ZALL = [...set])
+}
 export function codexProgress(s: SaveData) {
   const k = s.kills ?? {}, dex = s.fishDex ?? {}, zones = new Set(s.zones)
   const parts = {
@@ -78,7 +91,7 @@ export function codexProgress(s: SaveData) {
     '물고기': [FISH.filter((f) => dex[f.dex]).length, FISH.length],
     '인물': [CODEX_PEOPLE.filter((p) => s.flags?.['met_' + p.id]).length, CODEX_PEOPLE.length],
     '비밀': [EGGS.filter((e) => s.eggs?.includes(e.id)).length, EGGS.length],
-    '지역': [ZONES.filter((z) => zones.has(z)).length, ZONES.length],
+    '지역': [allZones().filter((z) => zones.has(z)).length, allZones().length],
   } as Record<string, [number, number]>
   let got = 0, all = 0
   for (const [g, n] of Object.values(parts)) { got += g; all += n }
@@ -104,7 +117,7 @@ export function codexHtml(c: ExtraCtx) {
     ${fishDexHtml(s)}
     <h4>인물</h4>${CODEX_PEOPLE.map((p) => s.flags?.['met_' + p.id] ? `<div class="cx"><b>${p.name}</b><p class="note">${p.desc}</p></div>` : `<div class="cx un"><b>???</b></div>`).join('')}
     <h4>비밀 <small class="note">${(s.eggs ?? []).length} / ${EGGS.length}</small></h4>${EGGS.filter((e) => s.eggs?.includes(e.id)).map((e) => `<div class="cx"><b>✦ ${e.name}</b><p class="note">${e.desc}</p></div>`).join('')}${EGGS.length > (s.eggs?.length ?? 0) ? `<div class="cx un"><b>??? × ${EGGS.length - (s.eggs?.length ?? 0)}</b><p class="note">아직 아무도 모르는 곳이 있어요.</p></div>` : ''}
-    <h4>지역 <small class="note">${zones.size} / ${ZONES.length}</small></h4><div class="zl">${ZONES.map((z) => `<span class="${zones.has(z) ? 'on' : ''}">${zones.has(z) ? z : '???'}</span>`).join('')}</div>
+    <h4>지역 <small class="note">${allZones().filter((z) => zones.has(z)).length} / ${allZones().length}</small></h4><div class="zl">${allZones().map((z) => `<span class="${zones.has(z) ? 'on' : ''}">${zones.has(z) ? z : '???'}</span>`).join('')}</div>
   </div>`
 }
 
