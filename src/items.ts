@@ -48,6 +48,7 @@ const TIERS: { rarity: Rarity; atk: number; spd: number; crit: number; hp: numbe
 export const ITEMS: Record<string, ItemDef> = {
   potion: { id: 'potion', name: '회복약', type: 'potion', rarity: '일반', desc: '체력을 40% 회복해요', price: 15 },
   wolf_fang: { id: 'wolf_fang', name: '늑대 송곳니', type: 'material', rarity: '일반', desc: '사나운 늑대의 이빨. 상인이 사 가요', price: 6 },
+  moon_shard: { id: 'moon_shard', name: '달빛 조각', type: 'material', rarity: '희귀', desc: '밤에만 나타나는 그믐달의 사냥감이 지닌 서늘한 조각. 공방에서 귀한 것으로 바꿀 수 있어요', price: 120 },
   mutant_shard: { id: 'mutant_shard', name: '변이 조각', type: 'material', rarity: '고급', desc: '보랏빛으로 빛나는 이상한 조각', price: 25 },
   tmap: { id: 'tmap', name: '보물 지도', type: 'material', rarity: '희귀', desc: '낡은 양피지에 X 표시가 있어요. 메뉴 → 일일 과제에서 펼쳐요', price: 60 },
   iron_plate: { id: 'iron_plate', name: '철갑 비늘', type: 'material', rarity: '희귀', desc: '철갑 짐승의 단단한 비늘', price: 80 },

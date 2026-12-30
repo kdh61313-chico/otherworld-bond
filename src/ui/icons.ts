@@ -115,7 +115,7 @@ const ART: Record<string, Art> = {
   pouch: (u) => `${G('#b88a5a', '#5a3a1a', u)}${SH}<path d="M22 18h20l-2 6c8 4 12 12 10 20-2 8-10 10-18 10s-16-2-18-10c-2-8 2-16 10-20z" fill="url(#${u})" stroke="#2a1408" stroke-width="1.5"/><path d="M22 22q10 4 20 0" stroke="#e8c060" stroke-width="2.5" fill="none"/>`,
   sword: (u) => `${G('#f0f4f8', '#7a8898', u)}${SH}<path d="M46 8l10 0 0 10L26 48l-10-10z" fill="url(#${u})" stroke="#1a2430" stroke-width="1.5"/><path d="M12 36l16 16M18 46l-8 8" stroke="#6a4a28" stroke-width="5" stroke-linecap="round"/>`,
 }
-const CRYSTAL_TINT: Record<string, [string, string]> = { cave_gem: ['#bff8ff', '#1a7aa8'], mutant_shard: ['#f0a8ff', '#6a1a8a'], crystal: ['#e8c8ff', '#5a2aa8'] }
+const CRYSTAL_TINT: Record<string, [string, string]> = { cave_gem: ['#bff8ff', '#1a7aa8'], mutant_shard: ['#f0a8ff', '#6a1a8a'], moon_shard: ['#e8f6ff', '#3a6aa8'], crystal: ['#e8c8ff', '#5a2aa8'] }
 
 function artKey(id: string): string {
   const it = ITEMS[id]
@@ -130,7 +130,7 @@ function artKey(id: string): string {
     return /비녀/.test(n) ? 'pin' : /반지/.test(n) ? 'ring' : /종/.test(n) ? 'bell' : /송곳니/.test(n) ? 'fang' : 'necklace'
   }
   const byId: Record<string, string> = {
-    wolf_fang: 'fang', mutant_shard: 'crystal', crystal: 'crystal', cave_gem: 'gem', iron_plate: 'scale', mithril: 'ingot', ore: 'ore', whetstone: 'stone',
+    wolf_fang: 'fang', mutant_shard: 'crystal', moon_shard: 'crystal', crystal: 'crystal', cave_gem: 'gem', iron_plate: 'scale', mithril: 'ingot', ore: 'ore', whetstone: 'stone',
     hide: 'hide', meat: 'meat', fish: 'fish', herb: 'leaf', moonleaf: 'moonleaf', coral: 'coral', elf_dew: 'drop', tide_pearl: 'pearl', ale_mug: 'mug',
     beast_totem: 'totem', lost_ring: 'ring', sylvia_ring: 'ring', red_kite: 'kite', lost_crate: 'crate', fin_box: 'crate', knight_shield: 'shield',
     bell_clapper: 'bell', old_map: 'map', c4_note: 'scroll', c4_letter: 'letter', c5_order: 'letter', c6_letter: 'letter', orban_note: 'book', crystal_north: 'crystal', crystal_west: 'crystal', nadia_map: 'map',

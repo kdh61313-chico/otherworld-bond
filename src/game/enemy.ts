@@ -27,6 +27,7 @@ export interface EnemyHost {
   hurtPlayer(dmg: number, from: THREE.Vector3): void
   onKill(e: Enemy): void
   shake(amount: number): void
+  isNight?(): boolean
 }
 
 type Shape =
@@ -471,6 +472,10 @@ export class Enemy {
   static nextId = 1
 
   rank: Rank = 'normal'
+  /** 밤에 나타난 몬스터: 더 사납고 보상도 커요 */
+  night = false
+  /** 그믐달 사냥감: 밤에만 나오는 희귀 몬스터 */
+  moon = false
   // 한꺼번에 덤비지 않게: 동시에 공격 준비할 수 있는 일반 적 수를 제한해요
   static windups = 0
   private holdsToken = false
@@ -501,12 +506,19 @@ export class Enemy {
       variant = tag ? VARIANTS[tag] : null
       const short = ENEMY_SHORT[kind] ?? this.def.name
       if (variant) { this.def.name = `${variant.pre} ${short}`; this.def.hp *= variant.hp; this.def.atk *= variant.atk; this.def.speed *= variant.spd }
+      const night = !!host.isNight?.()
+      this.night = night
+      if (night) { this.def.hp *= 1.15; this.def.atk *= 1.12; this.def.xp *= 1.3 }
       const roll = Math.random()
-      if (roll < 0.012) {
+      if (night && roll < 0.006) {
+        this.rank = 'rare'; this.moon = true; grow = 1.5
+        this.def.name = `그믐달의 ${short}`
+        this.def.hp *= 6.5; this.def.atk *= 1.7; this.def.xp *= 12; this.def.scale *= grow
+      } else if (roll < (night ? 0.02 : 0.012)) {
         this.rank = 'rare'; grow = 1.45
         this.def.name = `${RARE_TITLES[(Math.random() * RARE_TITLES.length) | 0]} ${short}`
         this.def.hp *= 6; this.def.atk *= 1.6; this.def.xp *= 10; this.def.scale *= grow
-      } else if (roll < 0.08) {
+      } else if (roll < (night ? 0.11 : 0.08)) {
         this.rank = 'elite'; grow = 1.25
         this.def.name = `정예 ${this.def.name}`
         this.def.hp *= 3.2; this.def.atk *= 1.35; this.def.xp *= 4; this.def.scale *= grow
@@ -536,12 +548,14 @@ export class Enemy {
     if (grow !== 1) {
       g.scale.multiplyScalar(grow)
       // 정예는 금빛, 희귀는 보랏빛 기운이 발밑에서 피어올라요
-      const col = this.rank === 'rare' ? 0xb060ff : 0xffc040
+      const col = this.moon ? 0x8ad0ff : this.rank === 'rare' ? 0xb060ff : 0xffc040
       this.aura = new THREE.Mesh(new THREE.RingGeometry(0.6, 1.25, 40), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }))
       this.aura.rotation.x = -Math.PI / 2; this.aura.position.y = 0.06; this.aura.scale.setScalar(this.def.scale * 1.2)
       this.root.add(this.aura)
       for (const m of mats) if (!/Eye/.test(m.name)) { m.emissive.lerp(new THREE.Color(col), 0.5); m.emissiveIntensity = Math.max(m.emissiveIntensity, 0.18) }
     }
+    // 밤의 몬스터는 눈이 푸르게 빛나요
+    if (this.night) for (const m of mats) if (/Eye/.test(m.name)) { m.emissive = new THREE.Color(this.moon ? 0x9ae0ff : 0x5aa8ff); m.emissiveIntensity = this.moon ? 4 : 2.2 }
     this.root.add(g)
     for (const m of mats) m.userData.baseEm = m.emissive.clone()
     this.anim('idle')

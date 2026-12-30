@@ -40,6 +40,8 @@ export interface SaveData {
   equip: [string, string] // 낀 무기 (무기 1, 무기 2)
   gold: number
   caveDay?: Record<string, string> // 굴 보물 상자를 연 날
+  nightKills?: number // 밤에 잡은 몬스터 수
+  moonKills?: number // 그믐달의 사냥감 처치 수
   stats?: Record<'str' | 'vit' | 'agi' | 'spi', number> // 분배한 능력치
   statPts?: number
   skillPts?: number

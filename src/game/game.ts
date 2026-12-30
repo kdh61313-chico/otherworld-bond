@@ -936,6 +936,12 @@ export class Game implements EnemyHost, PlayerHost {
     }
     if (e.rank === 'elite') { this.giveGold(40 + e.lv * 6); this.giveWeapon(r() < 0.25 ? '영웅' : '희귀'); if (r() < 0.6) this.give('mutant_shard', 2) }
     if (e.rank === 'rare' && r() < 0.4) this.give(r() < 0.3 ? 'pet_egg_gold' : 'pet_egg', 1)
+    // 밤 사냥: 금화를 조금 더, 가끔 달빛 조각. 그믐달의 사냥감은 달빛 조각을 꼭 줘요
+    if (e.night) {
+      this.giveGold(Math.max(2, Math.round(e.lv * 0.8)))
+      if (e.moon) { this.give('moon_shard', 2 + (r() < 0.4 ? 1 : 0)); this.toast('그믐달의 사냥감을 쓰러뜨렸어요! 달빛 조각은 공방에서 귀한 것으로 바꿀 수 있어요') }
+      else if (r() < (e.rank === 'elite' ? 0.25 : 0.015)) this.give('moon_shard', 1)
+    }
     if (e.rank === 'elite' && r() < 0.03) this.give('pet_egg', 1)
     if (e.rank === 'rare') { this.giveGold(200 + e.lv * 20); this.giveWeapon(r() < 0.35 ? '전설' : '영웅'); this.give('mutant_shard', 4); this.toast(`희귀 몬스터 「${e.def.name}」를 쓰러뜨렸어요!`) }
     if (k === 'wolf') {
@@ -1007,6 +1013,8 @@ export class Game implements EnemyHost, PlayerHost {
   }
   onKill(e: Enemy) {
     const kk = this.save.kills!; kk[e.def.kind] = (kk[e.def.kind] ?? 0) + 1
+    if (e.night) this.save.nightKills = (this.save.nightKills ?? 0) + 1
+    if (e.moon) this.save.moonKills = (this.save.moonKills ?? 0) + 1
     if (RESEARCH_AT.includes(kk[e.def.kind])) {
       const lv = researchLv(kk[e.def.kind]), nm = CODEX_ENEMIES.find((c) => c.kind === e.def.kind)?.name ?? e.def.name
       this.toast(`사냥 연구 「${nm}」 ${'★'.repeat(lv)}: 이 몬스터에게 주는 피해 +${RESEARCH_BONUS[lv]}%`)
@@ -1783,6 +1791,7 @@ export class Game implements EnemyHost, PlayerHost {
   // ───── 낮과 밤 (현실 1분 = 게임 1시간, 모두 같은 시간을 써요) ─────
   timeShift = 0
   hour() { return (((Date.now() / 60000 + this.timeShift) % 24) + 24) % 24 }
+  private wasNight?: boolean
   isNight() { const h = this.hour(); return h >= 20 || h < 5 }
   private dayT = 1
   private slowT = 0
@@ -2258,6 +2267,12 @@ export class Game implements EnemyHost, PlayerHost {
       this.applyDaylight()
       this.weather?.set(this.pickWeather())
       const h = this.hour()
+      const nn = this.isNight()
+      if (this.wasNight !== undefined && nn !== this.wasNight && !this.world.inDungeon(this.player.pos.x)) {
+        if (nn) this.hud.banner('밤이 깊었어요', '몬스터가 사나워지지만 경험치와 금화가 늘어요. 그믐달의 사냥감이 나타날지도 몰라요')
+        else this.toast('날이 밝았어요. 밤의 몬스터들이 물러가요')
+      }
+      this.wasNight = nn
       this.hud.setClock(`${this.isNight() ? '☾' : '☀'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}${this.save.settings.showFps ? ` · ${this.renderer.fps} FPS${this.renderer.resScale < 0.99 ? ` · 화질 ${Math.round(this.renderer.resScale * 100)}%` : ''}` : ''}`)
       if (this.canControl() && !this.dialogOpen) checkSecrets({ save: this.save, hour: () => h, playerPos: () => this.player.pos, emote: () => this.player.emote, found: (e) => this.findEgg(e.id) })
       for (const n of this.npcs) n.label.dataset.mark = this.side.mark(n.id)
