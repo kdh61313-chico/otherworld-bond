@@ -4,6 +4,7 @@ import { CTOWNS, LANDMARKS, NATIONS, nationAt, townAt, levelAt, coreDist, type C
 import type { TownBuilt } from '../world/stream'
 import type { SaveData } from '../save'
 import { inkTransition } from '../ui/screens'
+import { heightAt, WATER_Y } from '../world/terrain'
 
 export interface TravelHost {
   save: SaveData
@@ -124,10 +125,27 @@ export class Travel {
       this.s.gold -= c
       inkTransition(() => {
         if (id === 'trade') this.g.teleport(CORE_STONE.x + 2.5, CORE_STONE.z + 2.5)
-        else { const t = CTOWNS.find((k) => k.id === id)!; this.g.teleport(t.x + 3, t.z + 3) }
+        else { const t = CTOWNS.find((k) => k.id === id)!; this.g.teleport(t.x + 3, t.z + 3); this.arrive(id, 'waystone') }
+        this.g.persist()
       })
-      this.g.persist()
     })
+  }
+
+  /** 마을 한가운데(분수·성) 대신 그 마을 석판 옆이나 선착장에 내려요. 마을이 막 지어지는 중이면 잠깐 기다려요 */
+  private arrive(id: string, at: 'waystone' | 'ferry', tries = 12) {
+    const sp = this.built.get(id)
+    const v = sp?.[at]
+    if (v) {
+      // 석판 바로 옆, 마을 한가운데 쪽으로 한 걸음
+      const t = CTOWNS.find((k) => k.id === id)!
+      const dx = t.x - v.x, dz = t.z - v.z, d = Math.hypot(dx, dz) || 1
+      let off = at === 'ferry' ? 1.5 : 2.6
+      // 선착장 끝은 깊은 바다 위일 수 있어요: 마을 쪽으로 걸어 들어가 뭍이 시작되는 곳에 내려요
+      if (at === 'ferry') while (off < d && heightAt(v.x + (dx / d) * off, v.z + (dz / d) * off) < WATER_Y + 0.3) off += 2
+      this.g.teleport(v.x + (dx / d) * off, v.z + (dz / d) * off)
+      return
+    }
+    if (tries > 0) setTimeout(() => this.arrive(id, at, tries - 1), 250)
   }
 
   private ports() {
@@ -144,10 +162,10 @@ export class Travel {
       this.s.gold -= c
       inkTransition(() => {
         if (id === 'gull') this.g.teleport(CORE_FERRY.x, CORE_FERRY.z - 4)
-        else { const t = CTOWNS.find((k) => k.id === id)!; this.g.teleport(t.x + 2, t.z + 2) }
+        else { const t = CTOWNS.find((k) => k.id === id)!; this.g.teleport(t.x + 2, t.z + 2); this.arrive(id, 'ferry') }
+        this.g.persist()
       })
       this.g.toast('배를 타고 바다를 건넜어요')
-      this.g.persist()
     })
   }
 

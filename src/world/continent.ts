@@ -66,7 +66,7 @@ export const CTOWNS: CTown[] = [
   T('rosevale', '들장미 마을', -950, -70, 34, 'village', 'west', 'trade', '서쪽 큰길 첫 마을. 울타리마다 들장미가 피어요'),
   T('silverford', '은빛여울', -1750, -270, 48, 'town', 'west', 'west', '여울가 장터 마을. 서쪽 큰길의 쉼터'),
   T('greyfont', '성채 마을 그레이폰트', -2450, -1150, 46, 'town', 'west', 'west', '회색 돌 성채를 둘러싼 북쪽 길목 마을'),
-  T('berin', '포도원 마을 베린', -2650, 180, 36, 'village', 'west', 'west', '남쪽 언덕 포도원 마을. 왕도의 포도주가 여기서 나요'),
+  T('berin', '포도원 마을 베린', -2870, -30, 36, 'village', 'west', 'west', '남쪽 언덕 포도원 마을. 왕도의 포도주가 여기서 나요'),
   T('solen', '항구 마을 솔렌', -4300, 0, 50, 'port', 'west', 'west', '서쪽 왕국의 항구. 남쪽 군도로 가는 배가 떠요', { port: true }),
   T('irongate', '아이언게이트 요새', -5650, -420, 44, 'fort', 'west', 'west', '사막으로 넘어가는 서쪽 장벽 고개를 지키는 요새'),
   // 개척령
@@ -297,12 +297,12 @@ export const LANDMARKS: Landmark[] = [
   { id: 'giant', name: '거인의 무덤', x: -3800, z: -2080, kind: 'giant', desc: '쓰러진 거인의 뼈가 언덕처럼 누운 곳' },
   { id: 'tower', name: '잊힌 마법탑', x: -5750, z: -1850, kind: 'tower', desc: '꼭대기가 무너진 옛 마법사의 탑' },
   { id: 'starshrine', name: '별의 제단', x: 850, z: -3150, kind: 'shrine', desc: '밤하늘을 올려다보던 옛 제단' },
-  { id: 'nest', name: '용의 둥지', x: 3400, z: -3450, kind: 'nest', desc: '산꼭대기의 거대한 둥지. 무언가가 아직 산다' },
+  { id: 'nest', name: '용의 둥지', x: 3100, z: -2850, kind: 'nest', desc: '산꼭대기의 거대한 둥지. 무언가가 아직 산다' },
   { id: 'crystal1', name: '결정 폐허', x: 4300, z: -5300, kind: 'crystal', desc: '보랏빛 결정에 먹힌 옛 도시' },
   { id: 'crystal2', name: '붉은 첨탑', x: 3150, z: -5950, kind: 'crystal', desc: '하늘을 찌르는 붉은 결정 기둥' },
   { id: 'pyramid', name: '모래 피라미드', x: -8900, z: 150, kind: 'pyramid', desc: '모래에 반쯤 묻힌 옛 왕의 무덤' },
   { id: 'icecave', name: '얼음 동굴', x: -250, z: -7300, kind: 'cave', desc: '얼어붙은 폭포 뒤에 숨은 동굴' },
-  { id: 'wreck2', name: '해골 난파선', x: -5000, z: 0, kind: 'wreck', desc: '서쪽 바닷가에 얹힌 해적선' },
+  { id: 'wreck2', name: '해골 난파선', x: -5000, z: 424, kind: 'wreck', desc: '서쪽 바닷가에 얹힌 해적선' },
   { id: 'statues', name: '석상 정원', x: -1400, z: -1250, kind: 'statues', desc: '이름 모를 영웅들의 석상이 늘어선 언덕' },
   { id: 'greatwall', name: '무너진 장성', x: 3000, z: -1900, kind: 'wall', desc: '옛 제국이 쌓다 버린 장성' },
   { id: 'sunken', name: '가라앉은 신전', x: 7600, z: -950, kind: 'temple', desc: '늪 밑으로 반쯤 가라앉은 신전' },
@@ -310,7 +310,7 @@ export const LANDMARKS: Landmark[] = [
   { id: 'sandrift', name: '모래 속 균열', x: -9600, z: -300, kind: 'rift', desc: '모래에 반쯤 먹힌 옛 신전. 밤마다 보랏빛으로 빛나요' },
   { id: 'elder', name: '천년 고목', x: -4100, z: -3700, kind: 'elder', desc: '검은 숲 가장 깊은 곳의 거대한 나무' },
 ]
-for (const l of LANDMARKS) if (l.kind === 'wreck') l.z = Math.round(coastMacro(l.x) - 10)
+// 난파선은 해변 얕은 물에 얹혀 있어요 (해안선이 구불구불해서 자리를 직접 정했어요)
 
 // ───── 대륙 모양 ─────
 /** 1보다 작으면 대륙 땅, 크면 바다 (남쪽 해안은 coastMacro가 따로 정해요) */
