@@ -728,3 +728,14 @@ body.cine #hud, body.cine .hud, body.cine .touch, body.cine .npc-tag, body.cine 
 .cxs.done { opacity: .85; }
 .cxs span { font-size: 11px; color: #9fd38a; }
 .cxs button { align-self: flex-start; margin-top: 2px; }
+
+/* 연속 사냥 */
+#hud .streak { position: absolute; left: 22px; top: 30%; text-align: left; font-family: var(--serif); color: #f8e6b8; opacity: 0; transform: translateX(-16px); transition: opacity .25s, transform .25s; pointer-events: none; text-shadow: 0 2px 6px rgba(0,0,0,.8); }
+#hud .streak.on { opacity: 1; transform: none; }
+#hud .streak b { display: block; font-size: 26px; letter-spacing: .04em; color: #ffd27a; }
+#hud .streak.pop b { animation: streakPop .28s ease-out; }
+#hud .streak .sb { display: block; width: 120px; height: 3px; margin: 4px auto 3px 0; background: rgba(255,255,255,.15); }
+#hud .streak .sb i { display: block; height: 100%; background: linear-gradient(90deg, #ffb347, #ffe08a); }
+#hud .streak small { font-size: 12px; color: #e8d8b0; }
+@keyframes streakPop { 0% { transform: scale(1.35); color: #fff; } 100% { transform: scale(1); } }
+.is-touch #hud .streak { top: 26%; left: 12px; }

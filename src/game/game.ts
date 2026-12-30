@@ -1027,14 +1027,15 @@ export class Game implements EnemyHost, PlayerHost {
     this.extras?.progress('kill')
     if (e.rank === 'elite' || e.rank === 'rare') this.extras?.progress('elite')
     this.events?.onKill((sp) => (sp as { enemy?: unknown }).enemy === e, e.bounty)
-    this.player.gainXp(e.def.xp)
+    const sx = this.streakKill(e)
+    this.player.gainXp(e.def.xp + sx)
     if (e.bounty !== 'hall_boss' && !this.world.inDungeon(e.pos.x)) {
       const nid = nationAt(e.pos.x, e.pos.z).id
       this.rep?.add(nid, e.rank === 'rare' ? 20 : e.rank === 'elite' ? 6 : 1)
       if ((this.rep?.tier(nid) ?? 0) >= 3) this.player.gainXp(Math.round(e.def.xp * 0.1))
     }
     this.drop(e)
-    this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp} 경험치`, 'info')
+    this.fx.number(e.pos.clone().setY(e.pos.y + 2.5 * e.def.scale), `+${e.def.xp + sx} 경험치`, 'info')
     const q = this.quest
     const match = q?.kind === 'kill' && (q.target === e.def.kind || (q.target === 'skel' && (e.def.kind === 'skeleton' || e.def.kind === 'skknight')) || (q.target === 'smug' && (e.def.kind === 'smuggler' || e.def.kind === 'corsair')) || (q.target === 'mask' && (e.def.kind === 'cultist' || e.def.kind === 'wraith')) || (q.target === 'ruin' && (e.def.kind === 'cultist' || e.def.kind === 'wraith' || e.def.kind === 'mutant') && Math.hypot(e.pos.x - PLACES.portal.x, e.pos.z - PLACES.portal.y) < 45) || this.riftMatch(q.target, e) || this.s2Match(q.target, e))
     if (q && match) {
@@ -1792,6 +1793,29 @@ export class Game implements EnemyHost, PlayerHost {
   timeShift = 0
   hour() { return (((Date.now() / 60000 + this.timeShift) % 24) + 24) % 24 }
   private wasNight?: boolean
+  // ───── 연속 사냥: 8초 안에 다음 몬스터를 잡으면 이어져요 ─────
+  streak = 0
+  private streakUntil = 0
+  static STREAK_STEPS: [number, number, number][] = [[10, 10, 150], [25, 20, 500], [50, 35, 1500], [100, 50, 4000]] // [연속 수, 경험치 +%, 금화]
+  private streakKill(e: Enemy) {
+    if (e.bounty === 'hall_boss') return 0
+    const now = performance.now()
+    this.streak = now < this.streakUntil ? this.streak + 1 : 1
+    this.streakUntil = now + 8000
+    if (this.streak > (this.save.bestStreak ?? 0)) this.save.bestStreak = this.streak
+    let pct = 0
+    for (const [n, p, gold] of Game.STREAK_STEPS) {
+      if (this.streak >= n) pct = p
+      if (this.streak === n) { this.giveGold(gold); this.hud.banner(`연속 사냥 ${n}`, `경험치 +${p}% · 금화 ${gold}. 8초 안에 다음 몬스터를 잡으면 계속 이어져요`) }
+    }
+    this.hud.setStreak(this.streak, 1, pct)
+    return Math.round(e.def.xp * pct / 100)
+  }
+  private streakTick() {
+    if (!this.streak) return
+    const left = (this.streakUntil - performance.now()) / 8000
+    if (left <= 0) { this.streak = 0; this.hud.setStreak(0, 0, 0) } else this.hud.setStreak(this.streak, left, -1)
+  }
   isNight() { const h = this.hour(); return h >= 20 || h < 5 }
   private dayT = 1
   private slowT = 0
@@ -2260,6 +2284,7 @@ export class Game implements EnemyHost, PlayerHost {
     if (!this.weather) this.weather = new Weather(this.scene)
     this.weather.update(rawDt, this.player.pos)
     if (this.zone === 'field' && !this.sys.inHome) (this.renderer.scene.fog as THREE.Fog).far = this.fogBase * this.weather.fogScale()
+    this.streakTick()
     if ((this.slowT += rawDt) > 0.5) {
       this.slowT = 0
       if (!this.world.inDungeon(this.player.pos.x) && !this.sys.inHome) this.fog.reveal(this.player.pos.x, this.player.pos.z, Math.abs(this.player.pos.x) < 500 && Math.abs(this.player.pos.z) < 450 ? 70 : 180)

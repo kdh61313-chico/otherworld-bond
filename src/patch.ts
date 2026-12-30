@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.36.0', date: '2026-12', title: '연속 사냥', code: 'CHAIN036',
+    notes: [
+      '몬스터를 잡고 8초 안에 다음 몬스터를 잡으면 「연속 사냥」이 이어져요. 화면 왼쪽에 연속 수와 남은 시간 막대가 보여요(3마리부터).',
+      '연속 10부터 그 뒤로 잡는 몬스터의 경험치가 늘어요: 10마리 +10%, 25마리 +20%, 50마리 +35%, 100마리 +50%.',
+      '각 단계에 처음 닿을 때 금화를 받아요: 150 / 500 / 1500 / 4000.',
+      '가장 긴 연속 기록이 저장되고, 새 업적 「끊이지 않는 사냥」(연속 50, 칭호 「쉬지 않는 칼날」: 공격력 +3%, 치명타 +1%)이 생겼어요.',
+    ],
+  },
+  {
     ver: '0.35.0', date: '2026-12', title: '밤 사냥', code: 'MOON035',
     notes: [
       '밤(저녁 8시~새벽 5시)에 나타나는 들판 몬스터는 눈이 푸르게 빛나요. 체력 +15%, 공격력 +12%로 더 사납지만 경험치가 30% 더 많고, 금화도 조금 더 줘요.',
@@ -436,6 +445,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  CHAIN036: { gold: 1800, items: [['potion', 8], ['whetstone', 2]], text: '0.36.0 업데이트 선물: 금화 1800, 회복약 8개, 숫돌 2개' },
   MOON035: { gold: 1500, items: [['moon_shard', 2], ['potion', 5]], text: '0.35.0 업데이트 선물: 금화 1500, 달빛 조각 2개, 회복약 5개' },
   LONG034: { gold: 1500, items: [['potion', 6], ['whetstone', 2]], text: '0.34.0 업데이트 선물: 금화 1500, 회복약 6개, 숫돌 2개' },
   ATLAS033: { gold: 2000, items: [['tmap', 2], ['potion', 4]], text: '0.33.0 업데이트 선물: 금화 2000, 보물 지도 2장, 회복약 4개' },

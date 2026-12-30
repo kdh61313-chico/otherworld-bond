@@ -86,6 +86,7 @@ export class Hud {
       <div class="party" data-k="party"></div>
       <div class="compass panel" data-k="compass"><div class="strip" data-k="strip"></div></div>
       <div class="clock" data-k="clock"></div>
+      <div class="streak" data-k="streak"><b></b><span class="sb"><i></i></span><small></small></div>
       <div class="bossbar panel hidden" data-k="boss"><div class="bossrow"><span class="bphase" data-k="bossphase"></span><span data-k="bossname"></span></div><div class="bar hp"><b data-k="bosslag"></b><i data-k="bosshp"></i><u class="tick t50"></u><u class="tick t25"></u></div><div class="bar stag"><i data-k="bossstag"></i></div><div class="bosscall" data-k="bosscall"></div></div>
       <div class="bosscard hidden" data-k="bosscard"><small data-k="bctitle"></small><h2 data-k="bcname"></h2><span class="bcline"></span></div>
       <div class="pdflash" data-k="pdflash"></div>
@@ -263,6 +264,21 @@ export class Hud {
   }
   setDead(on: boolean) { this.el.dead.classList.toggle('hidden', !on) }
 
+  private streakPct = 0
+  /** 연속 사냥 표시: n=0이면 숨겨요. pct<0이면 보너스 글씨는 그대로 둬요 */
+  setStreak(n: number, left: number, pct: number) {
+    const el = this.el.streak as HTMLElement | undefined
+    if (!el) return
+    if (n < 3) { el.classList.remove('on'); return }
+    el.classList.add('on')
+    if (pct >= 0) {
+      this.streakPct = pct
+      el.querySelector('b')!.textContent = `연속 ${n}`
+      el.querySelector('small')!.textContent = pct ? `경험치 +${pct}%` : `10에서 보너스`
+      el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop')
+    }
+    ;(el.querySelector('i') as HTMLElement).style.width = `${Math.round(left * 100)}%`
+  }
   setClock(t: string) { if (this.el.clock && this.el.clock.textContent !== t) this.el.clock.textContent = t }
 
   setPrompt(text: string | null) {

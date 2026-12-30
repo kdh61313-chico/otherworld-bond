@@ -210,6 +210,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'a_rep_hero', name: '나라의 영웅', desc: '한 나라에서 「나라의 영웅」 평판을 얻어요', title: '나라의 영웅', titleBonus: { atk: 3 }, check: (s) => repTiers(s).some((t) => t >= 4) },
   { id: 'a_rep_five', name: '대륙의 이웃', desc: '다섯 나라에서 「친근한 이웃」 평판 이상을 얻어요', title: '대륙의 이웃', titleBonus: { hp: 4 }, check: (s) => repTiers(s).filter((t) => t >= 2).length >= 5, progress: (s) => [Math.min(5, repTiers(s).filter((t) => t >= 2).length), 5] },
   { id: 'a_wander', name: '길 위의 단골', desc: '떠돌이 상인 마르코를 다섯 번 찾아가요', title: '길 위의 단골', titleBonus: { def: 3 }, check: (s) => (s.wander?.found ?? 0) >= 5, progress: (s) => [Math.min(5, s.wander?.found ?? 0), 5] },
+  { id: 'a_streak50', name: '끊이지 않는 사냥', desc: '연속 사냥 50 달성', title: '쉬지 않는 칼날', titleBonus: { atk: 3, crit: 1 }, check: (s) => (s.bestStreak ?? 0) >= 50, progress: (s) => [s.bestStreak ?? 0, 50] },
   { id: 'a_moon', name: '그믐달 사냥꾼', desc: '밤에만 나오는 그믐달의 사냥감 5마리 처치', title: '그믐달 사냥꾼', titleBonus: { atk: 2, crit: 2 }, check: (s) => (s.moonKills ?? 0) >= 5, progress: (s) => [s.moonKills ?? 0, 5] },
   { id: 'a_night300', name: '밤을 걷는 자', desc: '밤에 몬스터 300마리 처치', title: '밤을 걷는 자', titleBonus: { hp: 2, def: 2 }, check: (s) => (s.nightKills ?? 0) >= 300, progress: (s) => [s.nightKills ?? 0, 300] },
   { id: 'a_codex', name: '대륙의 기록자', desc: '도감 완성도 60%를 넘겨요', title: '대륙의 기록자', titleBonus: { hp: 3, def: 2 }, check: (s) => CONTENT_HOOKS.codexPct(s) >= 60 },
