@@ -357,13 +357,18 @@ export class Systems {
     p.camYaw = 0
     this.g.toast('내 집이에요. B로 꾸미기, 문 앞에서 F로 나가기')
   }
+  /** 집 문 바로 앞 자리 (나갈 때와 저장할 때 써요) */
+  homeExit() {
+    const v = HOME_DOOR.clone().add(new THREE.Vector3(Math.sin(HOME_YAW) * 1.8, 0, Math.cos(HOME_YAW) * 1.8))
+    v.y = heightAt(v.x, v.z)
+    return v
+  }
   leaveHome() {
     this.inHome = false
     this.editing = false
     if (this.ghost) { this.homeGroup.remove(this.ghost); this.ghost = null }
     const p = this.g.player
-    p.pos.copy(HOME_DOOR).add(new THREE.Vector3(Math.sin(HOME_YAW) * 1.8, 0, Math.cos(HOME_YAW) * 1.8))
-    p.pos.y = heightAt(p.pos.x, p.pos.z)
+    p.pos.copy(this.homeExit())
   }
   // 집 안 벽 안쪽에만 있게
   clampHome(pos: THREE.Vector3) {

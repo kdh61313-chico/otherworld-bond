@@ -3,6 +3,15 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.36.1', date: '2026-12', title: '버그 고침', code: 'FIX0361',
+    notes: [
+      '고친 것: 내 집 안에서 저장되고 게임을 다시 켜면 지도 밖 빈 곳에 떨어져 갇히던 문제. 이제 집 문 앞에서 시작해요.',
+      '고친 것: 지하 투기장에서 저장되고 다시 켜면 엉뚱하게 「철갑 짐승의 굴」에서 시작하던 문제. 이제 투기장에 들어가기 전 자리에서 시작해요.',
+      '폰: 연속 사냥 표시가 메뉴·채팅 버튼과 겹쳐서 시계 아래 가운데로 옮겼어요.',
+      '폰: 「검기 날리기」처럼 긴 스킬 이름이 버튼 원 밖으로 삐져나와 옆 버튼과 겹치던 것을 고쳤어요.',
+    ],
+  },
+  {
     ver: '0.36.0', date: '2026-12', title: '연속 사냥', code: 'CHAIN036',
     notes: [
       '몬스터를 잡고 8초 안에 다음 몬스터를 잡으면 「연속 사냥」이 이어져요. 화면 왼쪽에 연속 수와 남은 시간 막대가 보여요(3마리부터).',
@@ -445,6 +454,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  FIX0361: { gold: 1000, items: [['potion', 5]], text: '0.36.1 버그 고침 선물: 금화 1000, 회복약 5개' },
   CHAIN036: { gold: 1800, items: [['potion', 8], ['whetstone', 2]], text: '0.36.0 업데이트 선물: 금화 1800, 회복약 8개, 숫돌 2개' },
   MOON035: { gold: 1500, items: [['moon_shard', 2], ['potion', 5]], text: '0.35.0 업데이트 선물: 금화 1500, 달빛 조각 2개, 회복약 5개' },
   LONG034: { gold: 1500, items: [['potion', 6], ['whetstone', 2]], text: '0.34.0 업데이트 선물: 금화 1500, 회복약 6개, 숫돌 2개' },

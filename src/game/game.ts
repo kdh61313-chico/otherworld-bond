@@ -2187,7 +2187,8 @@ export class Game implements EnemyHost, PlayerHost {
 
   persist() {
     const p = this.player
-    const pos = p.dead ? CITY_SPAWN : p.boat ? this.lastLand : this.depth?.active ? this.depth.ret : p.pos
+    // 집·투기장·균열처럼 지도 밖 먼 곳에 있으면, 다시 켰을 때 들어오기 전 자리에서 시작해요
+    const pos = p.dead ? CITY_SPAWN : p.boat ? this.lastLand : this.depth?.active ? this.depth.ret : this.sys?.inHome ? this.sys.homeExit() : this.arena ? this.arena.ret : p.pos
     this.save.pos = [pos.x, pos.y, pos.z]
     if (this.fog) this.save.fog = this.fog.serialize()
     if (this.events) this.save.fieldEvent = this.events.snapshot()

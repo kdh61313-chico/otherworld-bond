@@ -20,6 +20,8 @@ export class TouchControls {
       const b = document.createElement('div')
       b.className = 'tb'
       b.innerHTML = label
+      // 긴 스킬 이름은 원 안에 들어가게 글씨를 줄여요
+      if (label.length >= 5) { b.style.fontSize = '9.5px'; b.style.lineHeight = '1.15'; b.style.padding = '0 4px'; b.style.wordBreak = 'keep-all' }
       const a = (deg * Math.PI) / 180
       const x = cx + Math.sin(a) * r, y = cy + Math.cos(a) * r
       b.style.width = b.style.height = size + 'px'
