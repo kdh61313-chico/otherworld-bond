@@ -3,6 +3,14 @@ export interface Patch { ver: string; date: string; title: string; notes: string
 
 export const PATCHES: Patch[] = [
   {
+    ver: '0.36.3', date: '2026-12', title: '상점·제작 고침', code: 'SHOP0363',
+    notes: [
+      '고친 것: 상점 팔기 목록에 지금 쓰고 있는 투구·갑옷·장신구도 떠서, 팔면 낀 채로 사라졌어요. 이제 끼고 있는 장비는 팔기 목록에 나오지 않아요.',
+      '고친 것: 회복약을 20개 꽉 채운 상태에서 회복약을 만들면 재료만 사라졌어요. 이제 가득 찼으면 만들기 전에 알려 줘요.',
+      '고친 것: 제작·요리 숙련이 모자라도 버튼을 빠르게 누르면 만들어지던 문제를 막았어요.',
+    ],
+  },
+  {
     ver: '0.36.2', date: '2026-12', title: '석판·배편·지도 고침', code: 'ROUTE0362',
     notes: [
       '고친 것: 포도원 마을 베린이 대륙 모양이 바뀔 때 바닷속에 잠겨 있었어요. 석판으로 가면 바로 교역 도시로 되돌아왔어요. 마을을 조금 북쪽 뭍으로 옮겼어요.',
@@ -465,6 +473,7 @@ export const PATCHES: Patch[] = [
 
 // 코드마다 한 번만 받을 수 있어요
 export const GIFT_CODES: Record<string, { gold: number; items: [string, number][]; text: string }> = {
+  SHOP0363: { gold: 1000, items: [['ore', 6], ['herb', 6]], text: '0.36.3 고침 선물: 금화 1000, 철광석 6개, 약초 6개' },
   ROUTE0362: { gold: 1200, items: [['tmap', 1], ['potion', 4]], text: '0.36.2 고침 선물: 금화 1200, 보물 지도 1장, 회복약 4개' },
   FIX0361: { gold: 1000, items: [['potion', 5]], text: '0.36.1 버그 고침 선물: 금화 1000, 회복약 5개' },
   CHAIN036: { gold: 1800, items: [['potion', 8], ['whetstone', 2]], text: '0.36.0 업데이트 선물: 금화 1800, 회복약 8개, 숫돌 2개' },

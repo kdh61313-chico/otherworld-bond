@@ -236,7 +236,8 @@ export function extraAct(c: ExtraCtx, a: string, v: string, root: HTMLElement): 
     }
     case 'craft': case 'cook': {
       const r = RECIPES.find((x) => x.id === v)
-      if (!r || !r.need.every(([id, n]) => itemCount(s, id) >= n)) return false
+      if (!r || !r.need.every(([id, n]) => itemCount(s, id) >= n) || lifeLevel(s.life![r.kind]) < r.lv) return false
+      if (r.out === 'potion' && s.potions + (r.n ?? 1) > 20) { c.toast('회복약은 20개까지 들 수 있어요. 재료가 아까우니 먼저 써 주세요'); return false }
       for (const [id, n] of r.need) removeItem(s, id, n)
       addItem(s, r.out, r.n ?? 1)
       s.life![r.kind] += 6 + r.lv * 3

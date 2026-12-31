@@ -254,6 +254,8 @@ export function panelAct(c: PanelCtx, a: string, v: string, inTown: boolean, nea
     case 'sell': {
       const it = ITEMS[v]
       if (!it || !nearMerchant) { c.toast('상인 근처에서만 팔 수 있어요'); return false }
+      const worn = s.equip.filter((e) => e === v).length + Object.values(s.gear ?? {}).filter((g) => g === v).length
+      if ((s.inv[v] ?? 0) <= worn) { c.toast('끼고 있는 장비는 팔 수 없어요. 먼저 벗어 주세요'); return false }
       removeItem(s, v); s.gold += Math.round((it.price ?? 0) / 2)
       return true
     }
@@ -295,7 +297,9 @@ export function panelAct(c: PanelCtx, a: string, v: string, inTown: boolean, nea
 // ───── 상점 ─────
 export function shopHtml(c: PanelCtx) {
   const s = c.save
-  const sell = Object.keys(s.inv).filter((id) => ITEMS[id] && !s.equip.includes(id) && (ITEMS[id].type === 'material' || ITEMS[id].job !== s.job))
+  // 끼고 있는 무기·방어구는 그 수만큼 남겨 둬요 (마지막 하나를 팔면 낀 채로 사라져요)
+  const worn = (id: string) => s.equip.filter((e) => e === id).length + Object.values(s.gear ?? {}).filter((g) => g === id).length
+  const sell = Object.keys(s.inv).filter((id) => ITEMS[id] && (s.inv[id] ?? 0) > worn(id) && (ITEMS[id].type === 'material' || ITEMS[id].job !== s.job))
   const stock = (c.stock ?? ['potion', `${s.job}.1.0`, `${s.job}.0.1`, `${s.job}.1.1`]).filter((id) => ITEMS[id])
   return `<div class="shop"><div class="gold">금화 <b>${s.gold}</b> · 회복약 <b>${s.potions}</b>/20</div>
     <h4>사기</h4>${stock.map((id) => { const it = ITEMS[id]; return `<div class="srow"><span class="inm" style="color:${RARITY_COLOR[it.rarity]}">${itemIcon(id, 'sm')}${esc(it.name)}</span><small class="note">${esc(it.desc)}${it.atk ? ` · 공격력 +${it.atk}%` : ''}${it.def ? ` · 방어 +${it.def}%` : ''}${it.hp ? ` · 체력 +${it.hp}%` : ''}</small><button class="btn" data-act="buy" data-v="${id}">${it.price} 금화</button></div>` }).join('')}
